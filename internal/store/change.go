@@ -87,10 +87,8 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 }
 
 func (e *Edit) check() error {
-	if e.Ask != nil {
-		if err := e.Ask.check(); err != nil {
-			return err
-		}
+	if err := e.Ask.check(e.Document || e.State != ""); err != nil {
+		return err
 	}
 	switch {
 	case e.Keep < 0:
@@ -101,8 +99,6 @@ func (e *Edit) check() error {
 		return checkPath("path", e.To.Path)
 	case e.Document && e.State != "":
 		return invalid("document", errcode.FieldDuplicate)
-	case e.Ask != nil && (e.Document || e.State != ""):
-		return invalid("ask", errcode.FieldDuplicate)
 	case e.To.Item == 0 && e.Keep == 0 && !e.words() && !e.plans() && e.Ask == nil:
 		return invalid("", errcode.FieldRequired)
 	}
@@ -138,18 +134,8 @@ func (w work) allowed(n *node, e Edit) error {
 // turns makes a document, work or a question of a message, or an idea of work, and work of an idea.
 func (w work) turns(n *node, e Edit) error {
 	switch {
-	case e.Ask != nil && n.Ended:
-		return refuse(WasClosed, Facts{})
-	case e.Ask != nil && n.Asks && len(e.Ask.Who) > 0:
-		return refuse(NoMessage, Facts{}) // whoever is asked stays the same
-	case e.Ask != nil && !n.Asks:
-		if len(e.Ask.Who) == 0 {
-			return invalid("ask", errcode.FieldRequired)
-		}
-		if err := n.refuse(cmp.Or(n.Become(e.By), n.Change(e.By, w.time())), e.By, w.time()); err != nil {
-			return err
-		}
-		n.Asks = true
+	case e.Ask != nil:
+		return e.Ask.turns(n, e.By, w.time())
 	case e.Document && !n.Document:
 		if err := n.refuse(n.Become(e.By), e.By, w.time()); err != nil {
 			return err
@@ -443,10 +429,13 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) 
 func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) (Posted, error) {
 	v := &wave{by: by}
 	words := "title = '', text = '', "
+	var err error
 	if n.Asks {
 		words = "" // what somebody has answered says nothing without them
+	} else {
+		err = w.run(ctx, "update clock set wiped_at = ?", w.now)
 	}
-	err := w.run(ctx, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
+	err = w.runIf(ctx, err, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
 	if err == nil && n.Asks {
 		err = w.note(ctx, n.id, by, "dropped", reason)
 		if err == nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -59,6 +60,7 @@ func (s *Server) pass(ctx context.Context) {
 	if len(roots) > 0 {
 		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
 	}
+	s.night(ctx)
 	err = errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
 	switch {
 	case ctx.Err() != nil: // the server stops
@@ -69,6 +71,22 @@ func (s *Server) pass(ctx context.Context) {
 		s.numbers.passed.Set(float64(s.now().Unix()))
 	}
 	s.clock.Set(err == nil)
+}
+
+// night does what can hold everybody up for some seconds. When it fails, as with too little room for a second copy of the
+// file, nothing else does, and it comes again a night later.
+func (s *Server) night(ctx context.Context) {
+	began := s.now()
+	if began.Before(s.notBefore) {
+		return
+	}
+	switch did, err := s.store.Night(ctx); {
+	case err != nil:
+		s.notBefore = rule.Night(began)
+		s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
+	case did:
+		s.log.InfoContext(ctx, "store.rewrite.done", "seconds", s.now().Sub(began).Seconds())
+	}
 }
 
 // tell tells the store whose watcher is gone, which wakes brought no reaction, and who can

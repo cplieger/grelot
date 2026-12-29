@@ -18,6 +18,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/store"
 )
 
 // The two programs, built once: what an agent runs, and the server it talks to.
@@ -107,6 +110,26 @@ func start(t testing.TB, dir, addr string) *server {
 		return m != nil
 	})
 	return s
+}
+
+// later is the same server when all that was said and done is that much longer ago, as if it had run all the while.
+func (s *server) later(d time.Duration) {
+	s.t.Helper()
+	s.stop(syscall.SIGTERM)
+	ctx := s.t.Context()
+	st, err := store.Open(ctx, store.Config{Dir: s.dir, Version: "v9.8.7"})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	err = st.DB().Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update items set created_at = created_at - ?1, said_at = said_at - ?1, opened_at = opened_at - ?1, ends_at = ends_at - ?1, finished_at = finished_at - ?1,
+			rests_at = rests_at - ?1, closes_at = closes_at - ?1, closed_at = closed_at - ?1`, d.Milliseconds())
+		return err
+	})
+	if err = errors.Join(err, st.Close(ctx)); err != nil {
+		s.t.Fatal(err)
+	}
+	*s = *start(s.t, s.dir, s.addr)
 }
 
 // stop ends it, at once or as it should end.

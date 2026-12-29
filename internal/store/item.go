@@ -45,6 +45,7 @@ type Item struct {
 	Document  bool
 	First     bool // it is given out before others
 	TakenBack bool
+	Left      bool // all else that it lay in has gone, and it ends by itself
 
 	facts facts
 	key   int64 // where it stands in the list that gave it
@@ -108,7 +109,7 @@ type Word struct {
 // gives.
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision || '-' || (select mark from clock),
-		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
+		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, iif(i.left_over = 1, i.ends_at, r.ends_at), r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + questionOf + `, ` + factFields
@@ -151,7 +152,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")
 	f := &i.facts
 	i.Created, i.Author, i.Owner, i.Finisher, i.Finished, i.Since, i.TakenBack = f.Created, f.author, f.owner, f.finisher, f.finished, f.since, f.TakenBack
-	i.State, i.Document, i.key = f.Stands(), f.Document || f.Dropped, i.ID
+	i.State, i.Document, i.Left, i.key = f.Stands(), f.Document || f.Dropped, f.Left, i.ID
 	if f.Dropped {
 		i.State = rule.StateDropped
 	}
@@ -170,7 +171,7 @@ func (i *Item) read(needs string) error {
 	}
 	err := json.Unmarshal([]byte(needs), &all)
 	for _, n := range all {
-		of := Needed{Need: Need{Item: n.Item, Day: when(n.Day), Words: n.Words}, Met: when(n.Met), Dropped: when(n.Dropped), Title: n.Title, Question: n.Asks == 1}
+		of := Needed{Item: n.Item, Day: when(n.Day), Words: n.Words, Met: when(n.Met), Dropped: when(n.Dropped), Title: n.Title, Question: n.Asks == 1}
 		if of.State = n.State; !of.Question {
 			of.State = rule.Item{State: n.State, Owner: n.Owner, Begun: n.Begun == 1, Ready: n.Ready == 1}.Stands()
 		}

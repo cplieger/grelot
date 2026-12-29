@@ -42,7 +42,11 @@ func (s *Store) Follow(ctx context.Context, agent int64, spot Spot) error {
 			return err
 		}
 		if spot.Item != 0 {
-			if _, err := w.item(ctx, agent, spot.Item); err != nil {
+			n, err := w.item(ctx, agent, spot.Item)
+			if err == nil && n.Left {
+				err = refuse(Over, Facts{})
+			}
+			if err != nil {
 				return err
 			}
 		}

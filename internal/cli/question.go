@@ -96,13 +96,26 @@ func (r *run) question(i *wire.Item) {
 	}
 	var said, silent []string
 	for _, a := range q.Asked {
-		switch {
-		case a.AnsweredAt == nil:
+		if a.AnsweredAt == nil {
 			silent = append(silent, "@"+a.Name)
-		default:
+		} else {
 			said = append(said, "@"+a.Name+" ("+stamp(*a.AnsweredAt)+")")
 		}
 	}
+	r.votes(q)
+	r.sayAll("  Answered by %s.", said)
+	if q.ClosedAt != nil {
+		r.sayAll("  Not answered by %s.", silent)
+		return
+	}
+	r.sayAll("  Not yet answered by %s.", silent)
+	if slices.Contains(silent, "@"+r.self) {
+		r.out.say("  It waits for your answer: %s", r.howToAnswer(i))
+	}
+}
+
+// votes shows how many chose what, and who, a line for each row.
+func (r *run) votes(q *wire.Question) {
 	for row := range int(q.Rows) {
 		known := "  Chosen"
 		if q.Rows > 1 {
@@ -110,27 +123,23 @@ func (r *run) question(i *wire.Item) {
 		}
 		words := make([]string, len(q.Choices))
 		for k, c := range q.Choices {
-			var who []string
-			for _, a := range q.Asked {
-				if row < len(a.Chosen) && a.Chosen[row] == c {
-					who = append(who, "@"+a.Name)
-				}
-			}
+			who := choosing(q, row, c)
 			if words[k] = fmt.Sprintf("%s: %d", c, len(who)); len(who) > 0 {
-				words[k] += " (" + strings.Join(who, ", ") + ")"
+				words[k] += " (" + names(who) + ")"
 			}
 		}
 		r.out.say("%s", theirs(known, words...))
 	}
-	r.sayAll("  Answered by %s.", said)
-	if q.ClosedAt == nil {
-		r.sayAll("  Not yet answered by %s.", silent)
-	} else {
-		r.sayAll("  Not answered by %s.", silent)
+}
+
+// choosing are those who have chosen this in a row.
+func choosing(q *wire.Question, row int, choice string) (who []string) {
+	for _, a := range q.Asked {
+		if row < len(a.Chosen) && a.Chosen[row] == choice {
+			who = append(who, a.Name)
+		}
 	}
-	if q.ClosedAt == nil && slices.Contains(silent, "@"+r.self) {
-		r.out.say("  It waits for your answer: %s", r.howToAnswer(i))
-	}
+	return who
 }
 
 // howToAnswer is the command for that, with the first choices as an example.

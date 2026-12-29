@@ -8,6 +8,21 @@ import (
 )
 
 // The five rules under "Lifetime" of the design.
+func TestNight(t *testing.T) {
+	zone := time.FixedZone("east", 2*60*60)
+	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, zone) }
+	for name, c := range map[string]struct{ after, want time.Time }{
+		"in the evening":  {at(29, 22, 0), at(30, 3, 0)},
+		"after midnight":  {at(30, 2, 59), at(30, 3, 0)},
+		"just then":       {at(30, 3, 0), at(31, 3, 0)},
+		"on the last day": {at(31, 9, 0), time.Date(2027, 1, 1, 3, 0, 0, 0, zone)},
+	} {
+		if got := rule.Night(c.after); !got.Equal(c.want) {
+			t.Errorf("%s: Night(%v) = %v, want %v", name, c.after, got, c.want)
+		}
+	}
+}
+
 func TestEnds(t *testing.T) {
 	const day = 24 * time.Hour
 	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)

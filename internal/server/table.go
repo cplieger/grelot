@@ -175,6 +175,7 @@ var areas = []httpwire.Area{
 		"`count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.",
 		"`said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.",
 		"`taken_back`: true when it was taken back.",
+		"`left`: true for what is left of something that has ended. Nothing can be done with it any more, and `ends_at` is its own end.",
 	) + "\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\n" + explained("A call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without title and text:",
 		"`woken`: whom it wakes.",
 		"`cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.",

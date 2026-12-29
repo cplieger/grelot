@@ -45,6 +45,8 @@ func (i Item) Stands() State {
 // [Item.Close].
 func (i Item) Done(by Who) No {
 	switch {
+	case i.Left:
+		return Over
 	case i.Asks:
 		return i.Close(by)
 	case i.State == "":
@@ -62,7 +64,7 @@ func (i Item) Done(by Who) No {
 // Drop says whether by can drop the item, or take a message back: whoever can change it, and work only
 // while nobody else has begun something of it, but for the user. A question is taken back at any time while it is open.
 func (i Item) Drop(by Who, now time.Time) No {
-	if i.Asks {
+	if i.Asks && !i.Left {
 		if no := i.Close(by); no != "" || !i.Ended {
 			return no
 		}

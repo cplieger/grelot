@@ -162,6 +162,56 @@ func TestChange_refused(t *testing.T) {
 	refused(t, err, store.NotYours)
 }
 
+// "Taken back and gone: once a night ... only when a message was taken back since the last time." Until then its words can
+// be in the log beside the file.
+func TestNight(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	const word = "xylophone-4711"
+	inFiles := func() (found bool) {
+		ok(t, filepath.WalkDir(c.dir, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			found = found || bytes.Contains(b, []byte(word))
+			return err
+		}))
+		return found
+	}
+	night := func(when string, want bool) {
+		t.Helper()
+		if did, err := c.Night(t.Context()); err != nil || did != want {
+			t.Errorf("%s: Night() = %t, %v, want %t", when, did, err, want)
+		}
+	}
+	taken := c.post("ann", atX, word+" "+strings.Repeat("a", 6000)).Item.ID
+	kept := c.post("ann", atX, "this stays").Item.ID
+	question := c.ask("ann", atX, store.Ask{Who: []string{"eve"}}).ID
+	c.drop("ann", question)
+	c.forward(day)
+	night("nothing was taken back but a question, which keeps its words", false)
+	c.drop("ann", c.post("ann", atX, word).Item.ID)
+	c.put("update items set created_at = ? where id = ?", c.now().UnixMilli(), taken)
+	c.drop("ann", taken)
+	c.forward(18*time.Hour - time.Millisecond) // it was nine in the morning
+	night("before three in the night", false)
+	if !inFiles() {
+		t.Fatal("the word is not in the files, so the test would see nothing")
+	}
+	c.forward(time.Millisecond)
+	night("at three", true)
+	if inFiles() {
+		t.Error("what was taken back is still in the files")
+	}
+	night("once is enough", false)
+	c.forward(day)
+	night("the night after", false)
+	if got := c.show("eve", kept).Item.Text; got != "this stays" {
+		t.Errorf("the other message is %q", got)
+	}
+}
+
 // "What was taken back or ended also leaves the file."
 func TestDrop_leavesTheFile(t *testing.T) {
 	t.Parallel()

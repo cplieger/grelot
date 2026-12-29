@@ -5,6 +5,7 @@ package main_test
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // "You are woken when all have answered; `show` says who has not." "Others answer with `grelot reply <number> --choice=yes`,
@@ -38,6 +39,35 @@ func TestVote(t *testing.T) {
 	eve.run("", "reply", q, "--choice=south").ends(1).says("the question " + q + " is closed")
 	ann.run("", "drop", q).ends(1).says("the question " + q + " is closed")
 	ann.ok("", "show", "/workspace/x").says("a vote to @eve, @joe, 2 of 2 have answered, closed by @ann, 20", "| four names | north")
+}
+
+// "For one year, one line for each finished or dropped piece of work (title, what came of it or why not, who, when), and every
+// question to `@user` with what they wrote. `show <path> --find <word>` finds them."
+func TestLeft(t *testing.T) {
+	t.Parallel()
+	s, ann, eve, _, _ := cast(t)
+	w := ann.task("/workspace/x", "Move to SQLite")
+	tables, queries := ann.task(w, "Write the tables"), ann.task(w, "Carry over the queries")
+	q := ann.ok("may the old file go?", "post", w, "the old file", "--ask=@user", "--desc=no change").id(`Posted (\d+) `)
+	private := ann.task("@eve", "the hole in the tables")
+	eve.ok("", "inbox")
+	eve.ok("", "done", tables, "nine tables")
+	ann.ok("", "drop", queries, "nobody reads the old ones")
+	ann.ok("", "done", q, "the user says it stays")
+	ann.ok("", "done", private, "closed")
+	s.later(13 * 24 * time.Hour)
+	ann.ok("", "show", "/workspace/x").says("1 at /workspace/x", w+" @ann").silent("Not in this list")
+	s.later(2 * 24 * time.Hour)
+	until(t, "the end of the work", s.log, func() bool { return strings.Contains(s.log.String(), "items.sweep.done") })
+
+	ann.ok("", "show", "/workspace/x").says("Nothing is at /workspace/x.", "Not in this list is what is left of the last year, finished work and questions to @user, 4 lines: add --find='<word>'.")
+	eve.ok("", "show", "/workspace", "--find=tables").says("1 at /workspace, with \"tables\"", tables+" @ann", "in "+w+" at /workspace/x", "done by @eve, 20", "all that is left of it", "| Write the tables | nine tables | Move to SQLite")
+	eve.ok("", "show", "@ann", "--find=hole").says(private+" @ann", "| closed")
+	ann.ok("", "show", queries).says("all that is left of it, goes 20", "dropped by @ann", "| nobody reads the old ones").silent("Done when")
+	ann.ok("", "show", q).says("a question to @user, closed by @ann", "| # the old file", "| may the old file go?")
+	ann.run("", "take", queries).ends(1).says("it is over: only this is left of it")
+	ann.run("text", "reply", queries).ends(1).says("it is over: only this is left of it")
+	ann.ok("", "show", w).says("done, with the last work in it", "In it:", tables+" @ann", queries+" @ann", q+" @ann")
 }
 
 // "You want answers: from `'@user'`, from `'@a,@b'`, or from `all` who follow the place or work there."

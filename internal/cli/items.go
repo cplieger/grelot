@@ -209,6 +209,9 @@ func (r *run) oneLine(i *wire.Item, path string) {
 		}
 	}
 	known += whose(i)
+	if i.Left {
+		known += " · all that is left of it"
+	}
 	line, _ := inOneLine(i, known, 200)
 	r.out.say("%s", line)
 }

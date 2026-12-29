@@ -125,6 +125,9 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	if l.find != "" {
 		is += fmt.Sprintf(", with %q", l.find)
 	}
+	if p.Left > 0 {
+		defer r.out.say("Not in this list is what is left of the last year, finished work and questions to @user, %s: add --find='<word>'.", count(p.Left, "line"))
+	}
 	if len(p.Items) == 0 {
 		r.out.say("Nothing is %s.", is)
 		return
@@ -178,6 +181,9 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 		why := ""
 		if e := got.Item.EndsAt; e != nil {
 			why = "goes " + stamp(*e)
+		}
+		if got.Item.Left {
+			why = "all that is left of it, " + why
 		}
 		if len(got.Inside) > 0 {
 			room /= 2

@@ -50,6 +50,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.NoDocument:      {Status: http.StatusConflict, Remediation: "This is a message, and only work or a document belongs to somebody."},
 	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work, a document or a question, and stays that. Only a message becomes something else."},
 	store.NoWork:          {Status: http.StatusConflict, Remediation: "This is no work and no question: only those can be finished or needed. A field, if one is given, names the need."},
+	store.Over:            {Status: http.StatusConflict, Remediation: "What this lay in has ended, and it is what is left of it. Post something new."},
 	store.WasClosed:       {Status: http.StatusConflict, Remediation: "The question is closed. Answer it in words, or ask anew."},
 	store.NobodyThere:     {Status: http.StatusConflict, Remediation: "Nobody but you follows the place or works there. Name who is asked, or ask the user."},
 	store.NoVote:          {Status: http.StatusConflict, Remediation: "There is nothing to choose in this item. Answer it in words, without choice."},
@@ -106,7 +107,7 @@ func refusal(err error, r *row) error {
 			out.Code = httpwire.CodeBadQuery
 		}
 		out.Fields = fieldsOf(e, e.Problem)
-	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NobodyThere, store.NoItem, store.NoWork, store.OtherReaders, store.Circle:
+	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NobodyThere, store.Over, store.NoItem, store.NoWork, store.OtherReaders, store.Circle:
 		out.Fields = fieldsOf(e, out.Code)
 	case store.Newer:
 		out.Code = httpwire.CodeStaleVersion

@@ -96,11 +96,7 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 	if err != nil {
 		return Posted{}, err
 	}
-	names := append(rule.Names(n.Title), rule.Names(n.Text)...)
-	for i := range n.Inside {
-		names = slices.Concat(names, rule.Names(n.Inside[i].Title), rule.Names(n.Inside[i].Text))
-	}
-	calls, err := w.called(ctx, names)
+	calls, err := w.called(ctx, n.names())
 	if err != nil {
 		return Posted{}, err
 	}
@@ -108,14 +104,7 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 	if n.Where.Inside == 0 {
 		fresh, err = w.postAt(ctx, me, n, &calls)
 	} else {
-		var in node
-		if in, err = w.item(ctx, n.By.Agent, n.Where.Inside); err != nil {
-			return Posted{}, err
-		}
-		if in.depth == rule.MaxDepth {
-			return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
-		}
-		fresh, err = w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, document: n.Document, first: n.First, parent: in.id, depth: in.depth + 1}, calls)
+		fresh, err = w.postIn(ctx, n, calls)
 	}
 	if err == nil && n.Ask != nil {
 		fresh.event.Asked, err = w.asks(ctx, n.By, fresh.id, fresh.root, fresh.event.Readers, n.Ask, &calls)
@@ -133,6 +122,26 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 		}
 	}
 	return w.grown(ctx, fresh, &n, owners, calls)
+}
+
+// names are those that it calls, in all that comes with it.
+func (n *New) names() []string {
+	names := append(rule.Names(n.Title), rule.Names(n.Text)...)
+	for i := range n.Inside {
+		names = slices.Concat(names, rule.Names(n.Inside[i].Title), rule.Names(n.Inside[i].Text))
+	}
+	return names
+}
+
+func (w work) postIn(ctx context.Context, n New, calls people) (planted, error) {
+	in, err := w.item(ctx, n.By.Agent, n.Where.Inside)
+	if err != nil {
+		return planted{}, err
+	}
+	if in.depth == rule.MaxDepth {
+		return planted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
+	}
+	return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, document: n.Document, first: n.First, parent: in.id, depth: in.depth + 1}, calls)
 }
 
 // grown makes a new item what it is meant to be, and then tells it to those who hear of it.
@@ -214,19 +223,23 @@ func (r *Reply) leaf(to *node) leaf {
 }
 
 func (n *New) check() error {
-	if err := n.Where.check(); err != nil {
-		return err
+	for _, err := range []error{
+		n.Where.check(), oneLine("title", n.Title, rule.MaxTitle), n.Ask.check(n.Document || n.State != ""), n.checkKind(), checkText(n.Text, n.Document),
+	} {
+		if err != nil {
+			return err
+		}
 	}
-	if err := oneLine("title", n.Title, rule.MaxTitle); err != nil {
-		return err
-	}
+	return n.checkTree()
+}
+
+// checkKind refuses what goes with another kind of item only.
+func (n *New) checkKind() error {
 	switch {
 	case n.Keep < 0:
 		return invalid("keep_ms", errcode.FieldMalformed)
 	case n.Document && n.State != "":
 		return invalid("document", errcode.FieldDuplicate)
-	case n.Ask != nil && (n.Document || n.State != ""):
-		return invalid("ask", errcode.FieldDuplicate)
 	case n.Ask != nil && len(n.Ask.Who) == 0:
 		return invalid("ask", errcode.FieldRequired)
 	case n.State == "" && n.Needs != nil:
@@ -236,15 +249,7 @@ func (n *New) check() error {
 	case n.Keep > 0 && (n.Where.Inside != 0 || n.Document || n.State != ""): // it stays as long as what it lies in, or until it is dropped
 		return invalid("keep_ms", errcode.FieldUnknown)
 	}
-	if err := checkText(n.Text, n.Document); err != nil {
-		return err
-	}
-	if n.Ask != nil {
-		if err := n.Ask.check(); err != nil {
-			return err
-		}
-	}
-	return n.checkTree()
+	return nil
 }
 
 // check refuses all but one place.
@@ -393,6 +398,9 @@ func (w work) newIn(ctx context.Context, in node, by rule.Who, named []rule.Who)
 // add puts an item inside another. to is the one it was said to, which is the one
 // it lies in, or lies beside it.
 func (w work) add(ctx context.Context, to node, l leaf, calls people) (planted, error) {
+	if to.Left {
+		return planted{}, refuse(Over, Facts{})
+	}
 	e, err := w.newIn(ctx, to, l.by, calls.who)
 	if err != nil {
 		return planted{}, err

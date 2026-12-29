@@ -36,6 +36,32 @@ type (
 	}
 )
 
+// changes says what a change of an item can hold.
+func changes(can *store.Can) saveOffer {
+	change := saveOffer{Fields: []string{"path", "in"}}
+	if no, ok := errors.AsType[*store.Error](can.Words); ok {
+		change.WordsBlocked = no.Code
+	} else {
+		change.Fields, change.WordsUntil = append(change.Fields, "title", "text"), moment(can.Until)
+	}
+	for _, f := range []struct {
+		can    bool
+		fields []string
+	}{
+		{can.Become, []string{"document", fieldTask, fieldIdea}},
+		{can.Ask, []string{"ask", "choices", "rows"}},
+		{can.Ask || can.Closes, []string{"closes_ms", "closes_after"}},
+		{can.Keep, []string{"keep_ms"}},
+		{can.Plan, []string{fieldTask, "first", "needs"}},
+		{can.Shelve, []string{fieldIdea}},
+	} {
+		if f.can {
+			change.Fields = append(change.Fields, f.fields...)
+		}
+	}
+	return change
+}
+
 // offers says what the caller can do with an item now.
 func (s *Server) offers(ctx context.Context, me *caller, i *store.Item) (httpwire.Offers[itemOffers], error) {
 	can, save := i.Can(me.who(), s.now()), s.guard.rows["items.save"]
@@ -45,32 +71,9 @@ func (s *Server) offers(ctx context.Context, me *caller, i *store.Item) (httpwir
 		}
 		return refusal(err, &save)
 	}
-	change := saveOffer{Fields: []string{"path", "in"}}
-	if no, ok := errors.AsType[*store.Error](can.Words); ok {
-		change.WordsBlocked = no.Code
-	} else {
-		change.Fields, change.WordsUntil = append(change.Fields, "title", "text"), moment(can.Until)
-	}
-	if can.Become {
-		change.Fields = append(change.Fields, "document", "task", "idea")
-	}
-	if can.Ask {
-		change.Fields = append(change.Fields, "ask", "choices", "rows")
-	}
-	if can.Ask || can.Closes {
-		change.Fields = append(change.Fields, "closes_ms", "closes_after")
-	}
-	if can.Keep {
-		change.Fields = append(change.Fields, "keep_ms")
-	}
-	if can.Plan {
-		change.Fields = append(change.Fields, "task", "first", "needs")
-	}
-	if can.Shelve {
-		change.Fields = append(change.Fields, "idea")
-	}
+	change := changes(&can)
 	drop := dropOffer{}
-	if !can.Until.IsZero() {
+	if !can.Until.IsZero() && !can.Asks {
 		drop.OfferEnds = httpwire.OfferEnds{At: can.Until, Code: store.HourOver}
 	}
 	take, give, done := httpwire.ErrNotOffered, httpwire.ErrNotOffered, httpwire.ErrNotOffered

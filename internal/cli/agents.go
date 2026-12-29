@@ -131,6 +131,7 @@ type page[T any] struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	Items      []T    `json:"items"`
 	Total      int64  `json:"total"`
+	Left       int    `json:"left,omitempty"` // of items: how many lines of ended work it does not list
 }
 
 func (r *run) agents(ctx context.Context, c *client.Call) (all page[wire.Agent], err error) {

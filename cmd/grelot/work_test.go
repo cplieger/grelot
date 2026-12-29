@@ -86,7 +86,7 @@ func TestNeeds(t *testing.T) {
 	ann.run("", "change", a, "--needs=2027-02-30").ends(2).says("there is no day 2027-02-30")
 	ann.run("", "change", a, "--needs="+b+",when it rains").ends(2).says("Give words in a --needs of their own")
 	ann.run("text", "post", "/workspace/x", "t", "--needs="+a, "--desc", "no change").ends(1).says("--needs is for work: say --task with it")
-	ann.run("text", "post", "/workspace/x", "t", "--task", "--doc", "--desc", "no change").ends(1).says("only one of --task, --idea and --doc")
+	ann.run("text", "post", "/workspace/x", "t", "--task", "--doc", "--desc", "no change").ends(1).says("only one of --task, --idea, --doc and --ask")
 	ann.ok("", "drop", b).says(c + " needs " + b + ", and that was dropped. It never starts so: `grelot change " + c + " --needs='<what it needs instead>'`")
 	ann.ok("", "show", c).says(b+", which was dropped: that does not count as done", "`grelot change "+c+" --needs=''`")
 	ann.ok("", "change", a, "--idea").says(c + " needs " + a + ", and that is an idea. It waits as long as it is one")

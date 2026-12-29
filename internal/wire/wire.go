@@ -543,6 +543,8 @@ type ItemsQuery struct {
 	Since time.Time `json:"since,omitzero"`
 	// State gives only work that stands so, also what lies in others.
 	State States `json:"state,omitempty"`
+	// Left gives only what is left of work that has ended, and of questions to the user.
+	Left bool `json:"left,omitempty"`
 }
 
 // Item is an item. Where it lies is said of the outermost one it lies in: at a path,
@@ -594,6 +596,8 @@ type Item struct {
 	Everyone  bool      `json:"everyone,omitempty"`
 	Document  bool      `json:"document,omitempty"`
 	TakenBack bool      `json:"taken_back,omitempty"`
+	// Left says that all else that it lay in has gone. EndsAt is its own end then.
+	Left bool `json:"left,omitempty"`
 }
 
 // OfferedItem is an item with what the one who asks can do with it now.

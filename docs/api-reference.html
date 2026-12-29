@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="c833f97dc3fab0a3">
+<meta name="document-digest" content="49d5478682e9afd0">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -181,6 +181,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeNotTaken">Shape <code>Envelope.not_taken</code></a></li>
 <li><a href="#shapeEnvelopeNotYours">Shape <code>Envelope.not_yours</code></a></li>
 <li><a href="#shapeEnvelopeOtherReaders">Shape <code>Envelope.other_readers</code></a></li>
+<li><a href="#shapeEnvelopeOver">Shape <code>Envelope.over</code></a></li>
 <li><a href="#shapeEnvelopeRepositoryTaken">Shape <code>Envelope.repository_taken</code></a></li>
 <li><a href="#shapeEnvelopeSomeoneHasIt">Shape <code>Envelope.someone_has_it</code></a></li>
 <li><a href="#shapeEnvelopeStaleVersion">Shape <code>Envelope.stale_version</code></a></li>
@@ -1040,6 +1041,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>count</code>, <code>last_word</code>: how many items lie in it, and the newest of them: when (<code>at</code>), <code>who</code>, and its title or first <code>line</code>.</li>
 <li><code>said_at</code>, <code>ends_at</code>: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.</li>
 <li><code>taken_back</code>: true when it was taken back.</li>
+<li><code>left</code>: true for what is left of something that has ended. Nothing can be done with it any more, and <code>ends_at</code> is its own end.</li>
 </ul>
 <p>The <code>tag</code> beside an item names the state it is in, for If-Match.</p>
 <p>A call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the <code>item</code> without title and text:</p>
@@ -1122,7 +1124,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_asked</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_agent</code></a>, <a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>circle</code></a>, <a href="#errors"><code>nobody_there</code></a>, <a href="#errors"><code>no_vote</code></a>, <a href="#errors"><code>no_choice</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>circle</code></a>, <a href="#errors"><code>nobody_there</code></a>, <a href="#errors"><code>no_vote</code></a>, <a href="#errors"><code>no_choice</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
@@ -1186,7 +1188,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_yours</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>still_open</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>still_open</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
@@ -1247,7 +1249,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_yours</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>begun</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>begun</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -1434,7 +1436,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_yours</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_agent</code></a>, <a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>no_document</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>no_document</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
@@ -1453,6 +1455,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>find</code>: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.</li>
 <li><code>state</code>: only work that stands in one of these ways, also what lies in other items.</li>
 <li><code>since</code>: only what was said since then, or had something said to it.</li>
+<li><code>left</code>: true for what is left of work that has ended, for a year after it was finished or dropped: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for <code>find</code>, and its <code>left</code> says how many of them there are.</li>
 <li><code>offers</code>: true for what the agent can do with each of them now.</li>
 </ul>
 <dl>
@@ -1478,6 +1481,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>find</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>200</code> bytes</td><td></td></tr>
 <tr><td><code>since</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
 <tr><td><code>state</code></td><td>query</td><td>no</td><td>array of <a href="#shapeState"><code>State</code></a></td><td><code>1</code> to <code>7</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>left</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>Grelot-Machine</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>128</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The name of the machine that calls, the same in every call from it.</td></tr>
 <tr><td><code>Grelot-Session</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[^:]&#43;:.&#43;$&#34;</code></td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
 <tr><td><code>Grelot-As</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>48</code> characters; pattern <code>&#34;^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$&#34;</code></td><td>The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent.</td></tr>
@@ -1569,7 +1573,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_yours</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>no_agent</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>no_message</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>begun</code></a>, <a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>circle</code></a>, <a href="#errors"><code>in_itself</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>nobody_there</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>no_message</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>begun</code></a>, <a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>circle</code></a>, <a href="#errors"><code>in_itself</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>nobody_there</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -1629,7 +1633,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>someone_has_it</code></a>, <a href="#errors"><code>no_document</code></a>, <a href="#errors"><code>all_finished</code></a>, <a href="#errors"><code>idea</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>someone_has_it</code></a>, <a href="#errors"><code>no_document</code></a>, <a href="#errors"><code>all_finished</code></a>, <a href="#errors"><code>idea</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -1881,6 +1885,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>not_yours</code></td><td>403</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeNotYours"><code>Envelope.not_yours</code></a></td><td>The agent that the detail names wrote it, or has it. Answer it instead.</td></tr>
 <tr><td><code>other_readers</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Not exactly the same agents could read it there. What was sent to certain agents stays among them.</td></tr>
 <tr><td><code>outcome_unknown</code></td><td>502</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run. Read its result before you send it again.</td></tr>
+<tr><td><code>over</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>What this lay in has ended, and it is what is left of it. Post something new.</td></tr>
 <tr><td><code>rate_limited</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td><code>replaced</code></td><td>410</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>A newer watcher of this session has taken over. Stop this one.</td></tr>
 <tr><td><code>repository_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepositoryTaken"><code>Envelope.repository_taken</code></a></td><td>The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine.</td></tr>
@@ -2640,6 +2645,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeOver">Shape <code>Envelope.over</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.over</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;over&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeRepositoryTaken">Shape <code>Envelope.repository_taken</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -2944,6 +2968,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>in</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>last_word</code></td><td><a href="#shapeWord"><code>Word</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>left</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>needs</code></td><td>array of <a href="#shapeNeeded"><code>Needed</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>open</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>owned_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
@@ -3437,7 +3462,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;no_work&#34;</code>, <code>&#34;still_open&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;no_work&#34;</code>, <code>&#34;still_open&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.done&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -3451,7 +3476,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;hour_over&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;begun&#34;</code>, <code>&#34;closed&#34;</code>, <code>&#34;not_registered&#34;</code>, <code>&#34;taken&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;hour_over&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;begun&#34;</code>, <code>&#34;closed&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;not_registered&#34;</code>, <code>&#34;taken&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>blocked_from</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.drop&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
@@ -3466,7 +3491,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_agent&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;cannot_read&#34;</code>, <code>&#34;no_document&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_agent&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;cannot_read&#34;</code>, <code>&#34;no_document&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.give&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -3480,7 +3505,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;no_message&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;hour_over&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;begun&#34;</code>, <code>&#34;no_work&#34;</code>, <code>&#34;circle&#34;</code>, <code>&#34;in_itself&#34;</code>, <code>&#34;other_readers&#34;</code>, <code>&#34;too_deep&#34;</code>, <code>&#34;no_agent&#34;</code>, <code>&#34;cannot_read&#34;</code>, <code>&#34;nobody_there&#34;</code>, <code>&#34;closed&#34;</code>, <code>&#34;not_registered&#34;</code>, <code>&#34;taken&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;no_message&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;hour_over&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;begun&#34;</code>, <code>&#34;no_work&#34;</code>, <code>&#34;circle&#34;</code>, <code>&#34;in_itself&#34;</code>, <code>&#34;other_readers&#34;</code>, <code>&#34;too_deep&#34;</code>, <code>&#34;no_agent&#34;</code>, <code>&#34;cannot_read&#34;</code>, <code>&#34;nobody_there&#34;</code>, <code>&#34;closed&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;not_registered&#34;</code>, <code>&#34;taken&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.save&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of string or null</td><td>no</td><td></td></tr>
@@ -3497,7 +3522,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;no_item&#34;</code>, <code>&#34;someone_has_it&#34;</code>, <code>&#34;no_document&#34;</code>, <code>&#34;all_finished&#34;</code>, <code>&#34;idea&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;no_item&#34;</code>, <code>&#34;someone_has_it&#34;</code>, <code>&#34;no_document&#34;</code>, <code>&#34;all_finished&#34;</code>, <code>&#34;idea&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.take&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -3512,6 +3537,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeOfferedItem"><code>offeredItem</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>left</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -3541,6 +3567,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>in</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>last_word</code></td><td><a href="#shapeWord"><code>Word</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>left</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>needs</code></td><td>array of <a href="#shapeNeeded"><code>Needed</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>offers</code></td><td><a href="#shapeItemOffers"><code>itemOffers</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>open</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>

@@ -174,7 +174,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if i := c.ann.post(wire.NewItem{Everyone: true, KeepMS: 3_600_000}).Item; !i.Everyone || i.EndsAt.Sub(i.CreatedAt).Hours() != 1 {
 				t.Errorf("to everyone for an hour: %+v", i)
 			}
-			vote := c.ann.post(wire.NewItem{Path: "/workspace/x", Asking: wire.Asking{Ask: wire.Names{"all"}, Choices: wire.Choices{"yes", "no"}, Rows: 2, ClosesMS: 3_600_000, ClosesAfter: 1}})
+			vote := c.ann.post(wire.NewItem{Path: "/workspace/x", Ask: wire.Names{"all"}, Choices: wire.Choices{"yes", "no"}, Rows: 2, ClosesMS: 3_600_000, ClosesAfter: 1})
 			if q := vote.Item.Question; q == nil || q.Rows != 2 || q.ClosesAfter != 1 || !slices.Equal(q.Choices, []string{"yes", "no"}) || len(q.Asked) != 1 || q.Asked[0].Name != "eve" || q.Asked[0].AnsweredAt != nil || q.ClosesAt.Sub(vote.Item.CreatedAt).Hours() != 1 {
 				t.Errorf("a vote: %+v", q)
 			}
@@ -200,7 +200,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Answers: id, Text: "t", Title: "t"}), "title", "unknown")
 			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Answers: id, Text: "t", Path: "/x"}), "path", "duplicate")
 			who := func(who ...wire.Name) wire.NewItem {
-				return wire.NewItem{Path: "/x", Title: "t", Asking: wire.Asking{Ask: who}}
+				return wire.NewItem{Path: "/x", Title: "t", Ask: who}
 			}
 			field(t, c.ann.refused("nobody_there", "POST", "/api/items", who("all")), "ask", "nobody_there")
 			field(t, c.ann.refused("no_agent", "POST", "/api/items", who("eve", "nobody")), "ask[1]", "no_agent")

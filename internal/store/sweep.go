@@ -9,7 +9,7 @@ import (
 )
 
 // Sweep ends the roots whose time is over, each with all that lies in it and in a
-// save of its own, and returns them. Like [Store.EndNames] it finds nothing while the
+// save of its own, and the lines that are left of others, and returns them. Like [Store.EndNames] it finds nothing while the
 // last beat is further away than [rule.OffAfter]: the next one moves every deadline.
 func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
@@ -28,20 +28,44 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	return gone, err
 }
 
-// end ends a root when its time is still over. One with work or a question in it
-// stays whole: what has to be left of those is not written yet.
-func (w work) end(ctx context.Context, root int64) (bool, error) {
-	r, alone, found, err := w.ending(ctx, root)
+// Night writes the file anew when a message was taken back since the last time and the next night has come, so that none of
+// its words are left in it. Saves wait for that, some seconds in a large store. It says whether it did.
+func (s *Store) Night(ctx context.Context) (bool, error) {
+	wiped, err := seen(ctx, s, func(ctx context.Context, w work) (maybe, error) {
+		var at maybe
+		_, err := scanned(ctx, w, []any{&at}, "select wiped_at from clock")
+		return at, err
+	})
+	now := s.now()
+	if err != nil || wiped.IsZero() || now.Before(rule.Night(wiped.In(now.Location()))) {
+		return false, err
+	}
+	if err := s.db.Rewrite(ctx); err != nil {
+		return false, err
+	}
+	return true, s.save(ctx, func(ctx context.Context, w work) error {
+		return w.run(ctx, "update clock set wiped_at = null where wiped_at = ?", wiped.UnixMilli())
+	})
+}
+
+// end ends a root, or a line that is left of one, when its time is still over.
+func (w work) end(ctx context.Context, id int64) (bool, error) {
+	var root int64
+	line, err := scanned(ctx, w, []any{&root}, "select root from items where id = ? and left_over = 1 and ends_at <= ?", id, w.now)
+	if err != nil || line {
+		if err == nil {
+			err = w.lineOver(ctx, id, root)
+		}
+		return line, err
+	}
+	r, found, err := w.ending(ctx, id)
 	if err != nil || !found {
 		return false, err
 	}
 	if end, ends := r.Ends(); !ends || end.After(w.time()) {
-		return false, w.reckon(ctx, root)
+		return false, w.reckon(ctx, id)
 	}
-	if !alone {
-		return false, nil
-	}
-	return true, w.run(ctx, endRoot, root)
+	return true, w.leave(ctx, id)
 }
 
 // waitsFor works out anew the ends of what is private to an agent that has still to
@@ -65,5 +89,4 @@ const (
 	waiting = `select distinct i.root from news n join items i on i.id = n.item join items r on r.id = i.root
 		where n.agent = ? and n.printed_at is null and r.path is null and r.everyone = 0`
 	overRoots = "select id from items where ends_at <= ?1 and " + beating + " order by ends_at limit 1000"
-	endRoot   = "delete from items where root = ?"
 )

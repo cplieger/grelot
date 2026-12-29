@@ -456,7 +456,7 @@ func TestWaking_questions(t *testing.T) {
 						name = "one it was sent to"
 					}
 					var want []string
-					for _, line := range strings.Split(b.want[name], ", ") {
+					for line := range strings.SplitSeq(b.want[name], ", ") {
 						why, what, _ := strings.Cut(line, " ")
 						what, quietly, _ := strings.Cut(what, " ")
 						if n := 0; what == "Q" {

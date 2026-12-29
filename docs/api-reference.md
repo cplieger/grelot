@@ -89,6 +89,7 @@ Version\: `1.0`
   - [Shape `Envelope.not_taken`](#shape-envelopenot_taken)
   - [Shape `Envelope.not_yours`](#shape-envelopenot_yours)
   - [Shape `Envelope.other_readers`](#shape-envelopeother_readers)
+  - [Shape `Envelope.over`](#shape-envelopeover)
   - [Shape `Envelope.repository_taken`](#shape-enveloperepository_taken)
   - [Shape `Envelope.someone_has_it`](#shape-envelopesomeone_has_it)
   - [Shape `Envelope.stale_version`](#shape-envelopestale_version)
@@ -913,6 +914,7 @@ Messages, answers, documents and all else that is written. An item lies at a pat
 - `count`, `last_word`\: how many items lie in it, and the newest of them\: when (`at`), `who`, and its title or first `line`.
 - `said_at`, `ends_at`\: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.
 - `taken_back`\: true when it was taken back.
+- `left`\: true for what is left of something that has ended. Nothing can be done with it any more, and `ends_at` is its own end.
 
 The `tag` beside an item names the state it is in, for If-Match.
 
@@ -988,7 +990,7 @@ Errors of items.create
 | 403 Forbidden | [`not_asked`](#errors), [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_agent`](#errors), [`no_item`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`too_deep`](#errors), [`no_work`](#errors), [`other_readers`](#errors), [`cannot_read`](#errors), [`circle`](#errors), [`nobody_there`](#errors), [`no_vote`](#errors), [`no_choice`](#errors), [`closed`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`too_deep`](#errors), [`no_work`](#errors), [`other_readers`](#errors), [`cannot_read`](#errors), [`circle`](#errors), [`nobody_there`](#errors), [`no_vote`](#errors), [`no_choice`](#errors), [`closed`](#errors), [`over`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
@@ -1043,7 +1045,7 @@ Errors of items.done
 | 403 Forbidden | [`not_yours`](#errors), [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`no_work`](#errors), [`still_open`](#errors), [`dropped`](#errors), [`taken_back`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`no_work`](#errors), [`still_open`](#errors), [`dropped`](#errors), [`taken_back`](#errors), [`over`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
@@ -1095,7 +1097,7 @@ Errors of items.drop
 | 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`closed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`closed`](#errors), [`over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1255,7 +1257,7 @@ Errors of items.give
 | 403 Forbidden | [`not_yours`](#errors), [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_agent`](#errors), [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`cannot_read`](#errors), [`no_document`](#errors), [`dropped`](#errors), [`finished`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`cannot_read`](#errors), [`no_document`](#errors), [`dropped`](#errors), [`finished`](#errors), [`over`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
@@ -1275,6 +1277,7 @@ Lists what lies at a path and below it, what was sent to an agent or to everyone
 - `find`\: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.
 - `state`\: only work that stands in one of these ways, also what lies in other items.
 - `since`\: only what was said since then, or had something said to it.
+- `left`\: true for what is left of work that has ended, for a year after it was finished or dropped\: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.
 - `offers`\: true for what the agent can do with each of them now.
 
 Access\: an API key
@@ -1296,6 +1299,7 @@ Parameters of items.list
 | `find` | query | no | string | `1` to `200` bytes | |
 | `since` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
 | `state` | query | no | array of [`State`](#shape-state) | `1` to `7` items; one name=value per element | |
+| `left` | query | no | boolean | | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
 | `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
@@ -1372,7 +1376,7 @@ Errors of items.save
 | 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`no_agent`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`no_work`](#errors), [`circle`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`cannot_read`](#errors), [`nobody_there`](#errors), [`closed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`no_work`](#errors), [`circle`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`cannot_read`](#errors), [`nobody_there`](#errors), [`closed`](#errors), [`over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1424,7 +1428,7 @@ Errors of items.take
 | 403 Forbidden | [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`someone_has_it`](#errors), [`no_document`](#errors), [`all_finished`](#errors), [`idea`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`someone_has_it`](#errors), [`no_document`](#errors), [`all_finished`](#errors), [`idea`](#errors), [`over`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -1646,6 +1650,7 @@ Every error code
 | `not_yours` | 403 | yes | no | | [`Envelope.not_yours`](#shape-envelopenot_yours) | The agent that the detail names wrote it, or has it. Answer it instead. |
 | `other_readers` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Not exactly the same agents could read it there. What was sent to certain agents stays among them. |
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
+| `over` | 409 | yes | no | | [the error envelope](#the-error-envelope) | What this lay in has ended, and it is what is left of it. Post something new. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `replaced` | 410 | yes | no | | [the error envelope](#the-error-envelope) | A newer watcher of this session has taken over. Stop this one. |
 | `repository_taken` | 409 | yes | no | | [`Envelope.repository_taken`](#shape-enveloperepository_taken) | The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine. |
@@ -2365,6 +2370,24 @@ Members of Envelope.other\_readers
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.over`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.over
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"over"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.repository_taken`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2654,6 +2677,7 @@ Members of Item
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `in` | integer | no | `1` to `9007199254740991` |
 | `last_word` | [`Word`](#shape-word) | no | |
+| `left` | boolean | no | |
 | `needs` | array of [`Needed`](#shape-needed) | no | |
 | `open` | integer | no | `0` to `9007199254740991` |
 | `owned_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
@@ -3124,7 +3148,7 @@ Members of itemOffers.items.done
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"no_work"`, `"still_open"`, `"dropped"`, `"taken_back"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"no_work"`, `"still_open"`, `"dropped"`, `"taken_back"`, `"over"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.done"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -3137,7 +3161,7 @@ Members of itemOffers.items.drop
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"finished"`, `"begun"`, `"closed"`, `"not_registered"`, `"taken"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"finished"`, `"begun"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"not_found"`, or a value a later version adds | no | |
 | `blocked_from` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `call` | `"items.drop"` | yes | |
 | `detail` | any JSON value | no | |
@@ -3151,7 +3175,7 @@ Members of itemOffers.items.give
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_agent"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"cannot_read"`, `"no_document"`, `"dropped"`, `"finished"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_agent"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"cannot_read"`, `"no_document"`, `"dropped"`, `"finished"`, `"over"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.give"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -3164,7 +3188,7 @@ Members of itemOffers.items.save
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.save"` | yes | |
 | `detail` | any JSON value | no | |
 | `fields` | array of string or null | no | |
@@ -3180,7 +3204,7 @@ Members of itemOffers.items.take
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"no_item"`, `"someone_has_it"`, `"no_document"`, `"all_finished"`, `"idea"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"no_item"`, `"someone_has_it"`, `"no_document"`, `"all_finished"`, `"idea"`, `"over"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.take"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -3194,6 +3218,7 @@ Members of itemsPage
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`offeredItem`](#shape-offereditem) or null | yes | |
+| `left` | integer | no | `0` to `9007199254740991` |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -3222,6 +3247,7 @@ Members of offeredItem
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `in` | integer | no | `1` to `9007199254740991` |
 | `last_word` | [`Word`](#shape-word) | no | |
+| `left` | boolean | no | |
 | `needs` | array of [`Needed`](#shape-needed) | no | |
 | `offers` | [`itemOffers`](#shape-itemoffers) | no | |
 | `open` | integer | no | `0` to `9007199254740991` |

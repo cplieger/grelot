@@ -30,7 +30,7 @@ func TestDocument(t *testing.T) {
 	message := ann.post("/workspace/x", "notes", "what I found")
 	ann.ok("", "change", message, "--doc").says("Changed "+message, "It is a document, and yours")
 	ann.ok("", "show", message).says("a document of @ann", "| what I found").silent("goes 20")
-	ann.ok("", "show", "mine").says("2 yours, your work, your documents and then what you have posted", message+" @ann", id+" @ann")
+	ann.ok("", "show", "mine").says("2 yours, what waits for your answer, your work, your documents and then what you have posted", message+" @ann", id+" @ann")
 	ann.run("", "change", message, "--keep=14d").ends(1).says("--keep is for a message that lies in no other item")
 	short := ann.post("/workspace/x", "short", "text")
 	ann.ok("", "change", short, "--keep=14d").says("Changed "+short+". It ends on 20", "unless something is said to it")

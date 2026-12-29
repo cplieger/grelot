@@ -38,7 +38,7 @@ func (h *home) plan(query string) string {
 			var skip any
 			err = r.Scan(&skip, &skip, &skip, &line)
 			return line, err
-		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%", nil)
+		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%", nil, 0)
 		return err
 	})
 	ok(h.t, err)
@@ -51,7 +51,13 @@ const measured = `
 agents|agents_ends|2000 1000
 agents|agents_here|2000 40 20
 agents|agents_session|2000 40 40 1
+asked|asked|5000 5 1
+asked|asked_open|2000 40 1
 items|items_answers|100000 100000
+items|items_asks|2000 2 1
+items|items_closes|100 1
+items|items_left|40000 20
+items|items_left_by|40000 2000
 items|items_begun|200 2
 items|items_called|100 10
 items|items_first|100 1
@@ -109,6 +115,11 @@ func TestQueries_large(t *testing.T) {
 		"the next task at a path looks at what is free there":    {"the next task at a path", "items_free_in", "items_root"},
 		"what waits at a path looks at the work there":           {"what waits at a path", "items_work", "items_root"},
 		"what one has to do is looked up":                        {"the work of an agent", "items_owner (owner=? AND state=?)", "SCAN i "},
+		"how much is left at a path is counted from its roots":   {"what is left at a path", "items_left", "items_root"},
+		"how much is left of one is looked up":                   {"what is left by one", "items_left_by", "SCAN i "},
+		"what a root leaves is its work and its questions":       {"what a root leaves", "items_asks", "items_root"},
+		"the questions that wait for one are looked up":          {"how many questions wait for one", "asked_open", "SCAN"},
+		"an answer looks only at what answers the same":          {"what one has answered", "items_answers", "items_author"},
 		"what lies in an item is looked up by its number":        {"what lies in an item", "i USING INTEGER PRIMARY KEY (rowid=?)", "rowid>?"},
 	} {
 		if plan := h.plan(lists[q.list].SQL); !strings.Contains(plan, q.want) || strings.Contains(plan, q.not) {

@@ -282,31 +282,35 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 		return Posted{}, err
 	}
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (Posted, error) {
-		err := n.refuse(n.Done(h.By), h.By, w.time())
-		if err == nil && n.Asks {
-			return w.closed(ctx, &n, h)
-		}
-		if err == nil {
-			err = w.note(ctx, n.id, h.By, "done", h.Result)
-		}
-		if err == nil {
-			err = w.run(ctx, "update items set owner = coalesce(owner, ?2), result = ?3 where id = ?1", n.id, h.By.Agent, h.Result)
-		}
-		v := &wave{by: h.By}
-		if err == nil && n.State != rule.StateDone { // else it was finished with the last work in it, and has its sentence now
-			err = w.finished(ctx, v, n.id, rule.StateDone, h.Result, w.now)
-			if err == nil {
-				err = w.lookedAfter(ctx, n.root)
-			}
-		}
-		if err == nil {
-			err = w.word(ctx, n.root)
-		}
-		if err != nil {
+		if err := n.refuse(n.Done(h.By), h.By, w.time()); err != nil {
 			return Posted{}, err
 		}
-		return w.tell(ctx, v, n.id, n.root, nil, people{})
+		if n.Asks {
+			return w.closed(ctx, &n, h)
+		}
+		return w.done(ctx, &n, h)
 	})
+}
+
+func (w work) done(ctx context.Context, n *node, h Hand) (Posted, error) {
+	err := w.note(ctx, n.id, h.By, "done", h.Result)
+	if err == nil {
+		err = w.run(ctx, "update items set owner = coalesce(owner, ?2), result = ?3 where id = ?1", n.id, h.By.Agent, h.Result)
+	}
+	v := &wave{by: h.By}
+	if err == nil && n.State != rule.StateDone { // else it was finished with the last work in it, and has its sentence now
+		err = w.finished(ctx, v, n.id, rule.StateDone, h.Result, w.now)
+		if err == nil {
+			err = w.lookedAfter(ctx, n.root)
+		}
+	}
+	if err == nil {
+		err = w.word(ctx, n.root)
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	return w.tell(ctx, v, n.id, n.root, nil, people{})
 }
 
 // dropWork drops work with all that is unfinished in it. Who had something of it hears that.

@@ -112,6 +112,13 @@ func Lists() map[string]Query {
 		"what nobody took after the call":   {askedRoots, items},
 		"what lost its owner with its name": {lostRoots, items},
 
+		"what is left at a path":     {leftAt, items},
+		"what is left with one":      {leftWith, append(items, "receivers")},
+		"what is left with everyone": {leftEveryone, items},
+		"what is left by one":        {leftBy, append(items, "receivers")},
+		"what a root leaves":         {leftLines, append(items, "asked")},
+		"what the user said in it":   {leftWords, append(items, "asked")},
+
 		"which questions are over":        {overQuestions, items},
 		"which questions something is in": {openAbove, append(items, "asked")},
 		"what one has answered":           {answersOf, items},

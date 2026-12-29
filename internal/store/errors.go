@@ -31,6 +31,7 @@ const (
 	NoMessage       errcode.Code = "no_message"      // it is work, a document or a question
 	NoWork          errcode.Code = "no_work"         // it is no work and no question
 	WasClosed       errcode.Code = "closed"          // the question is closed
+	Over            errcode.Code = "over"            // it has ended, and a line is left of it
 	NobodyThere     errcode.Code = "nobody_there"    // nobody follows the place or works there
 	NoVote          errcode.Code = "no_vote"         // there is nothing to choose
 	NotAsked        errcode.Code = "not_asked"       // the one who answers was not asked

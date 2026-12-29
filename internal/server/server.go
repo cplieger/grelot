@@ -57,6 +57,8 @@ type Server struct {
 	key      httpserver.StaticTokenVerifier
 	machines sync.Map // the number of each machine by its name
 	clock    *health.Status
+
+	notBefore time.Time // when the file is written anew at the earliest, after that has failed
 }
 
 // New builds the server of an open store.

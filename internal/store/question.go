@@ -43,22 +43,33 @@ type Asked struct {
 	Chosen []string // for each row, empty where nothing was chosen
 }
 
-func (a *Ask) check() error {
+// check looks at what somebody asks, when they do. other says that the item is meant to be something else too.
+func (a *Ask) check(other bool) error {
 	switch {
+	case a == nil:
+		return nil
+	case other:
+		return invalid("ask", errcode.FieldDuplicate)
 	case a.Closes < 0:
 		return invalid("closes_ms", errcode.FieldMalformed)
 	case a.Enough < 0:
 		return invalid("closes_after", errcode.FieldMalformed)
 	case a.Rows < 0 || a.Rows > rule.MaxRows:
 		return tooLong("rows", rule.MaxRows, errcode.RangeItems)
-	case len(a.Choices) > rule.MaxChoices:
-		return tooLong("choices", rule.MaxChoices, errcode.RangeItems)
 	case a.Rows > 0 && a.Choices == nil:
 		return invalid("rows", errcode.FieldUnknown)
-	case a.Choices != nil && len(a.Choices) < rule.MinChoices:
-		return invalid("choices", errcode.FieldRequired)
 	case len(a.Who) == 0 && a.Choices != nil:
 		return invalid("choices", errcode.FieldUnknown)
+	}
+	return a.checkChoices()
+}
+
+func (a *Ask) checkChoices() error {
+	switch n := len(a.Choices); {
+	case n > rule.MaxChoices:
+		return tooLong("choices", rule.MaxChoices, errcode.RangeItems)
+	case a.Choices != nil && n < rule.MinChoices:
+		return invalid("choices", errcode.FieldRequired)
 	}
 	for i, c := range a.Choices {
 		field := fmt.Sprintf("choices[%d]", i)
@@ -73,6 +84,23 @@ func (a *Ask) check() error {
 		}
 	}
 	return nil
+}
+
+// turns says whether by can make a question of a message now, or say of an open one when it closes.
+func (a *Ask) turns(n *node, by rule.Who, now time.Time) error {
+	switch {
+	case n.Ended:
+		return refuse(WasClosed, Facts{})
+	case n.Asks && len(a.Who) > 0: // whoever is asked stays the same
+		return refuse(NoMessage, Facts{})
+	case n.Asks:
+		return nil
+	case len(a.Who) == 0:
+		return invalid("ask", errcode.FieldRequired)
+	}
+	err := n.refuse(cmp.Or(n.Become(by), n.Change(by, now)), by, now)
+	n.Asks = true
+	return err
 }
 
 // asks makes a question of an item, and gives those who are asked. They stay the same from then on.
@@ -197,28 +225,7 @@ func (w work) recount(ctx context.Context, v *wave, question, who int64) error {
 	if err != nil {
 		return err
 	}
-	var at any
-	var chosen []string
-	err = sqlitestore.Each(ctx, w, func(r *sql.Rows) error {
-		var when int64
-		var choices sql.Null[string]
-		err := r.Scan(&when, &choices)
-		if err != nil || before.vote && !choices.Valid {
-			return err
-		}
-		at = when
-		var rows []string
-		if choices.Valid {
-			err = json.Unmarshal([]byte(choices.V), &rows)
-		}
-		if chosen == nil {
-			chosen = rows
-		}
-		for i, c := range rows {
-			chosen[i] = cmp.Or(c, chosen[i])
-		}
-		return err
-	}, answersOf, question, who)
+	at, chosen, err := w.answersOf(ctx, question, who, before.vote)
 	if err == nil && who == rule.User {
 		var last int64
 		_, err = scanned(ctx, w, []any{&last}, lastIn, question)
@@ -244,6 +251,31 @@ func (w work) recount(ctx context.Context, v *wave, question, who int64) error {
 		_, err = w.hears(ctx, v, question, author, why)
 	}
 	return err
+}
+
+// answersOf is what the answers of one who was asked come to, and when the newest was given, nil without any.
+func (w work) answersOf(ctx context.Context, question, who int64, vote bool) (at any, chosen []string, err error) {
+	err = sqlitestore.Each(ctx, w, func(r *sql.Rows) error {
+		var when int64
+		var choices sql.Null[string]
+		scanned := r.Scan(&when, &choices)
+		if scanned != nil || vote && !choices.Valid {
+			return scanned
+		}
+		at = when
+		var rows []string
+		if choices.Valid {
+			scanned = json.Unmarshal([]byte(choices.V), &rows)
+		}
+		if chosen == nil {
+			chosen = rows
+		}
+		for i, c := range rows {
+			chosen[i] = cmp.Or(c, chosen[i])
+		}
+		return scanned
+	}, answersOf, question, who)
+	return at, chosen, err
 }
 
 type asking struct {
@@ -352,7 +384,7 @@ const (
 	overQuestions = "select id from items indexed by items_closes where closes_at <= ?3 and closes_at is not null and closed_at is null and closes_at <= ?1 and " + beating + " limit 1000"
 	openAbove     = `select q.id, a.who from items q cross join asked a on a.item = q.id
 		where q.id in (select value from json_each(?1)) and q.asks = 1 and q.closed_at is null and (a.who = 1 or q.id = ?2 and a.who = ?3)`
-	answersOf = "select created_at, choices from items where answers = ?1 and author = ?2 and taken_back_at is null order by id"
+	answersOf = "select created_at, choices from items indexed by items_answers where answers = ?1 and author = ?2 and taken_back_at is null order by id"
 	// lastIn is who said the last word in a question.
 	lastIn = `with recursive lies(id) as (select id from items where parent = ?1 union select id from items where answers = ?1
 			union select c.id from lies cross join items c on c.parent = lies.id)

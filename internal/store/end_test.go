@@ -163,16 +163,6 @@ func TestSweep(t *testing.T) {
 			t.Errorf("with its only task done it ends %v, want %v", got, want)
 		}
 	})
-	t.Run("nothing of finished work is lost yet", func(t *testing.T) {
-		c := newCast(t)
-		id := c.post("ann", atX, "").Item.ID
-		c.put("update items set state = 'done', finished_at = ?1, rests_at = ?1 where id = ?2", c.now().UnixMilli(), id)
-		c.reply("eve", id, "good")
-		c.forward(400 * day)
-		if gone := c.sweep(); len(gone) != 0 {
-			t.Errorf("%v ended, and what has to stay of it for a year is gone with it", gone)
-		}
-	})
 }
 
 // "One that was sent to certain agents waits until each of them has read it or can

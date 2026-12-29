@@ -115,6 +115,8 @@ func (w work) placeIn(ctx context.Context, n node, by rule.Who, id int64) (node,
 	switch {
 	case err != nil:
 		return in, err
+	case in.Left:
+		return in, refuse(Over, Facts{Field: "in"})
 	case slices.Contains(above, n.id):
 		return in, refuse(InItself, Facts{})
 	case !n.readers.Same(in.readers):

@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -541,6 +543,21 @@ func TestRun_minutes(t *testing.T) {
 		l.Handler().ServeHTTP(w, l.request("ann", "GET", "/api/items/1", nil))
 		if p.Item.ID != 1 || w.Code != http.StatusNotFound {
 			l.t.Errorf("item %d is still there: %d", p.Item.ID, w.Code)
+		}
+	})
+	minutes(t, "what was taken back leaves the file in the night", func(l *lab) {
+		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
+		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{})
+		night := rule.Night(time.Now())
+		time.Sleep(time.Until(night) - time.Second)
+		synctest.Wait()
+		if strings.Contains(l.log.String(), "store.rewrite") {
+			l.t.Errorf("before the night: %s", l.log)
+		}
+		time.Sleep(beat + time.Second)
+		synctest.Wait()
+		if n := strings.Count(l.log.String(), "store.rewrite.done"); n != 1 {
+			l.t.Errorf("it was written anew %d times: %s", n, l.log)
 		}
 	})
 	t.Run("its health hangs on it", func(t *testing.T) {

@@ -60,7 +60,7 @@ func (w work) beat(ctx context.Context, most time.Duration) (off time.Duration, 
 // When work was finished stays true: rests_at moves in its place.
 func (w work) move(ctx context.Context, by int64) error {
 	for _, query := range []string{
-		`update items set said_at = said_at + ?1, opened_at = opened_at + ?1, ends_at = ends_at + ?1 where parent is null`,
+		`update items set said_at = said_at + ?1, opened_at = opened_at + ?1, ends_at = ends_at + ?1 where parent is null or ends_at is not null`,
 		`update items set rests_at = rests_at + ?1 where rests_at is not null`,
 		`update items set closes_at = closes_at + ?1 where closes_at is not null and closed_at is null`,
 		`update items set free_at = free_at + ?1, ready_at = ready_at + ?1, called_at = called_at + ?1 where free_at is not null or ready_at is not null or called_at is not null`,

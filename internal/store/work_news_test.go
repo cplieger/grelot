@@ -264,7 +264,7 @@ func (p *player) atPlace(d *deed, now forest, heard map[int64]map[int64]rule.Why
 				}
 				want[agent][ids[i]] = true
 				// a root can be called out in the same minute, and that is said of the same item
-				if why := heard[agent][ids[i]]; why != rule.Frees && !(why == rule.Unkept && ids[i] == root) {
+				if why := heard[agent][ids[i]]; why != rule.Frees && (why != rule.Unkept || ids[i] != root) {
 					says(ids[i], "it is free for five minutes, and %s, who is at the place, is not told so but %q", name, why)
 				}
 			}

@@ -1754,6 +1754,51 @@
         ],
         "type": "object"
       },
+      "Envelope.over": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "over",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.repository_taken": {
         "additionalProperties": true,
         "properties": {
@@ -2433,6 +2478,9 @@
           },
           "last_word": {
             "$ref": "#/components/schemas/Word"
+          },
+          "left": {
+            "type": "boolean"
           },
           "needs": {
             "items": {
@@ -3582,6 +3630,7 @@
               "still_open",
               "dropped",
               "taken_back",
+              "over",
               "idempotency_key_reused",
               "idempotency_in_flight",
               "idempotency_credential_changed",
@@ -3617,6 +3666,7 @@
               "finished",
               "begun",
               "closed",
+              "over",
               "not_registered",
               "taken",
               "not_found"
@@ -3656,6 +3706,7 @@
               "no_document",
               "dropped",
               "finished",
+              "over",
               "idempotency_key_reused",
               "idempotency_in_flight",
               "idempotency_credential_changed",
@@ -3700,6 +3751,7 @@
               "cannot_read",
               "nobody_there",
               "closed",
+              "over",
               "not_registered",
               "taken",
               "stale_version",
@@ -3751,6 +3803,7 @@
               "no_document",
               "all_finished",
               "idea",
+              "over",
               "idempotency_key_reused",
               "idempotency_in_flight",
               "idempotency_credential_changed",
@@ -3781,6 +3834,11 @@
               "array",
               "null"
             ]
+          },
+          "left": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
           "next_cursor": {
             "type": "string"
@@ -3872,6 +3930,9 @@
           },
           "last_word": {
             "$ref": "#/components/schemas/Word"
+          },
+          "left": {
+            "type": "boolean"
           },
           "needs": {
             "items": {
@@ -7276,7 +7337,7 @@
     },
     "/api/items": {
       "get": {
-        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.\n\n- `at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.\n- `find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.\n- `state`: only work that stands in one of these ways, also what lies in other items.\n- `since`: only what was said since then, or had something said to it.\n- `offers`: true for what the agent can do with each of them now.",
+        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.\n\n- `at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.\n- `find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.\n- `state`: only work that stands in one of these ways, also what lies in other items.\n- `since`: only what was said since then, or had something said to it.\n- `left`: true for what is left of work that has ended, for a year after it was finished or dropped: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.\n- `offers`: true for what the agent can do with each of them now.",
         "operationId": "items.list",
         "parameters": [
           {
@@ -7392,6 +7453,14 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "left",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           },
           {
             "description": "The name of the machine that calls, the same in every call from it.",
@@ -8079,6 +8148,7 @@
                       "no_work": "#/components/schemas/Envelope.no_work",
                       "nobody_there": "#/components/schemas/Envelope.nobody_there",
                       "other_readers": "#/components/schemas/Envelope.other_readers",
+                      "over": "#/components/schemas/Envelope.over",
                       "too_deep": "#/components/schemas/Envelope.too_deep",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
@@ -8113,6 +8183,9 @@
                       "$ref": "#/components/schemas/Envelope.closed"
                     },
                     {
+                      "$ref": "#/components/schemas/Envelope.over"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
                     },
                     {
@@ -8139,6 +8212,7 @@
               "no_vote",
               "no_choice",
               "closed",
+              "over",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -9573,6 +9647,7 @@
                       "nobody_there": "#/components/schemas/Envelope.nobody_there",
                       "not_taken": "#/components/schemas/Envelope.not_taken",
                       "other_readers": "#/components/schemas/Envelope.other_readers",
+                      "over": "#/components/schemas/Envelope.over",
                       "taken_back": "#/components/schemas/Envelope.taken_back",
                       "too_deep": "#/components/schemas/Envelope.too_deep",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
@@ -9626,6 +9701,9 @@
                       "$ref": "#/components/schemas/Envelope.closed"
                     },
                     {
+                      "$ref": "#/components/schemas/Envelope.over"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     {
@@ -9652,6 +9730,7 @@
               "cannot_read",
               "nobody_there",
               "closed",
+              "over",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -10181,6 +10260,7 @@
                       "idempotency_credential_changed": "#/components/schemas/Envelope.idempotency_credential_changed",
                       "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
                       "no_work": "#/components/schemas/Envelope.no_work",
+                      "over": "#/components/schemas/Envelope.over",
                       "still_open": "#/components/schemas/Envelope.still_open",
                       "taken_back": "#/components/schemas/Envelope.taken_back",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
@@ -10199,6 +10279,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.taken_back"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.over"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
@@ -10222,6 +10305,7 @@
               "still_open",
               "dropped",
               "taken_back",
+              "over",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -10724,6 +10808,7 @@
                       "finished": "#/components/schemas/Envelope.finished",
                       "hour_over": "#/components/schemas/Envelope.hour_over",
                       "not_taken": "#/components/schemas/Envelope.not_taken",
+                      "over": "#/components/schemas/Envelope.over",
                       "taken_back": "#/components/schemas/Envelope.taken_back",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
@@ -10752,6 +10837,9 @@
                       "$ref": "#/components/schemas/Envelope.closed"
                     },
                     {
+                      "$ref": "#/components/schemas/Envelope.over"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     {
@@ -10770,6 +10858,7 @@
               "finished",
               "begun",
               "closed",
+              "over",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -11258,6 +11347,7 @@
                       "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
                       "no_document": "#/components/schemas/Envelope.no_document",
                       "not_taken": "#/components/schemas/Envelope.not_taken",
+                      "over": "#/components/schemas/Envelope.over",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -11277,6 +11367,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.finished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.over"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
@@ -11301,6 +11394,7 @@
               "no_document",
               "dropped",
               "finished",
+              "over",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -11796,6 +11890,7 @@
                       "idempotency_credential_changed": "#/components/schemas/Envelope.idempotency_credential_changed",
                       "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
                       "no_document": "#/components/schemas/Envelope.no_document",
+                      "over": "#/components/schemas/Envelope.over",
                       "someone_has_it": "#/components/schemas/Envelope.someone_has_it",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
@@ -11813,6 +11908,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.idea"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.over"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
@@ -11836,6 +11934,7 @@
               "no_document",
               "all_finished",
               "idea",
+              "over",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -14300,7 +14399,7 @@
       "name": "inbox"
     },
     {
-      "description": "Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `document`: true for a document. Only the owner and the user change it, at any time.\n- `owner`, `owned_since`: who has a document or work, an agent or user, and since when. Left out while nobody does.\n- `state`: how work stands. `idea`: nobody should take it yet. `waiting`: something it needs, or something it lies in, keeps it from starting. `free`: it can start, and nobody has it. `given`: its owner has not begun. `taken`: its owner is at it. `done` and `dropped`: it is finished. `dropped` also for a document: everybody who can read it still can, and it ends as a message does.\n- `result`, `finished_by`, `finished_at`: what came of it or why it was dropped, who did it and when. Without who it was finished with the last work in it. Taking it opens it again.\n- `first`: true for work that is given out before other work, with all that lies in it.\n- `needs`: what work needs, each an `item` with its `title` and `state`, a moment (`day`) or `words`. `met_at` is since when it does not stand in the way any more, `dropped_at` when the work was dropped: that does not count as done. `held_by` is the item it lies in that keeps it from starting, once all it needs is there.\n- `question`: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out while the question waits for one, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.\n- `open`: how many of the items in it are unfinished work, left out for a message in another item.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.\n- `taken_back`: true when it was taken back.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without title and text:\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.\n- `finished`: work that was finished with the last work in it.\n- `starts`: work of the agent that calls that can start now. All others hear of theirs.\n- `stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.\n- `parts`: what came with a new item, the number (`id`) of each `word`.\n- `at_work`: who else has begun something at the place of what was taken, each with its `name` and the `item`.",
+      "description": "Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `document`: true for a document. Only the owner and the user change it, at any time.\n- `owner`, `owned_since`: who has a document or work, an agent or user, and since when. Left out while nobody does.\n- `state`: how work stands. `idea`: nobody should take it yet. `waiting`: something it needs, or something it lies in, keeps it from starting. `free`: it can start, and nobody has it. `given`: its owner has not begun. `taken`: its owner is at it. `done` and `dropped`: it is finished. `dropped` also for a document: everybody who can read it still can, and it ends as a message does.\n- `result`, `finished_by`, `finished_at`: what came of it or why it was dropped, who did it and when. Without who it was finished with the last work in it. Taking it opens it again.\n- `first`: true for work that is given out before other work, with all that lies in it.\n- `needs`: what work needs, each an `item` with its `title` and `state`, a moment (`day`) or `words`. `met_at` is since when it does not stand in the way any more, `dropped_at` when the work was dropped: that does not count as done. `held_by` is the item it lies in that keeps it from starting, once all it needs is there.\n- `question`: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out while the question waits for one, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.\n- `open`: how many of the items in it are unfinished work, left out for a message in another item.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.\n- `taken_back`: true when it was taken back.\n- `left`: true for what is left of something that has ended. Nothing can be done with it any more, and `ends_at` is its own end.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without title and text:\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.\n- `finished`: work that was finished with the last work in it.\n- `starts`: work of the agent that calls that can start now. All others hear of theirs.\n- `stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.\n- `parts`: what came with a new item, the number (`id`) of each `word`.\n- `at_work`: who else has begun something at the place of what was taken, each with its `name` and the `item`.",
       "name": "items"
     },
     {
@@ -14693,6 +14792,11 @@
       "no_effect": false,
       "remediation": "The request may have run. Read its result before you send it again.",
       "status": 502
+    },
+    "over": {
+      "no_effect": true,
+      "remediation": "What this lay in has ended, and it is what is left of it. Post something new.",
+      "status": 409
     },
     "rate_limited": {
       "no_effect": true,

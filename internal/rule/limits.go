@@ -29,6 +29,8 @@ const (
 	// UnkeptFor is how long unfinished work belongs to nobody before it is called out, and then
 	// again before the user is asked.
 	UnkeptFor = 3 * 24 * time.Hour
+	// LeftFor is how long a line stays of finished work, and of a question to the user what they wrote.
+	LeftFor = 365 * 24 * time.Hour
 	// QuestionLasts is how long a question to agents is open when nobody says how long, and one to the user
 	// after their last word in it.
 	QuestionLasts = 3 * 24 * time.Hour
@@ -43,6 +45,19 @@ const (
 	// off.
 	OffAtStart = 2 * time.Minute
 )
+
+// nightAt is the hour in which nobody misses the server for some seconds.
+const nightAt = 3
+
+// Night is the first moment after a time in which the server can be slow, where that time is read.
+func Night(after time.Time) time.Time {
+	y, m, d := after.Date()
+	night := time.Date(y, m, d, nightAt, 0, 0, 0, after.Location())
+	if !night.After(after) {
+		night = time.Date(y, m, d+1, nightAt, 0, 0, 0, after.Location())
+	}
+	return night
+}
 
 // How large things are.
 const (

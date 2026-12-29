@@ -14,6 +14,7 @@ type Item struct {
 	Asks      bool // it is a question
 	Ended     bool // it is closed
 	TakenBack bool
+	Left      bool // what it lay in has ended, and it is what is left of that
 	Begun     bool // its owner has begun it
 	Ready     bool // all that it needs is done, and nothing above it stands in the way
 	Open      bool // unfinished work lies in it
@@ -33,6 +34,7 @@ const (
 	NoDocument   No = "no_document"    // only work or a document has an owner
 	NoWork       No = "no_work"        // only work and a question can be finished, or needed
 	WasClosed    No = "closed"         // the question is closed
+	Over         No = "over"           // it has ended, and only what is left of it is there
 	NoMessage    No = "no_message"     // it is work, a document or a question
 	WasDropped   No = "dropped"        // somebody dropped it
 	Finished     No = "finished"       // it is done
@@ -62,7 +64,7 @@ func (i Item) Change(by Who, now time.Time) No {
 func (i Item) Move(by Who) No {
 	no := i.Belongs(by)
 	switch {
-	case i.State != "", i.Dropped, no != "" && !by.Is(i.Author):
+	case i.Left, i.State != "", i.Dropped, no != "" && !by.Is(i.Author):
 		return no
 	case i.TakenBack:
 		return WasTakenBack
@@ -74,6 +76,8 @@ func (i Item) Move(by Who) No {
 // has, or that was finished or dropped. The user can take it from who has it.
 func (i Item) Take(by Who) No {
 	switch {
+	case i.Left:
+		return Over
 	case i.Dropped:
 		return ""
 	case !i.Document && i.State == "":
@@ -98,6 +102,8 @@ func (i Item) Take(by Who) No {
 // by everybody.
 func (i Item) Give(by Who) No {
 	switch {
+	case i.Left:
+		return Over
 	case !i.Document && !i.Dropped && i.State == "":
 		return NoDocument
 	case i.State != "" && !i.State.Finished() && i.Owner != 0 && i.Owner != by.Agent && by.Agent != User:
@@ -110,6 +116,8 @@ func (i Item) Give(by Who) No {
 func (i Item) Belongs(by Who) No {
 	owner := by.Agent == i.Owner || by.Agent == User
 	switch {
+	case i.Left:
+		return Over
 	case i.Dropped, i.State == StateDropped:
 		return WasDropped
 	case i.State == StateDone:
