@@ -37,6 +37,7 @@ type player struct {
 	all   []int64
 	where map[int64]bool // the roots that are private to ann and eve
 	log   []string
+	calm  bool     // little is new in this tree
 	gone  []string // whose names have ended
 	is    forest   // as it is before the step
 	deed  *deed
@@ -96,7 +97,11 @@ func (p *player) step() string {
 	mine := func(i *piece) bool { return i.unfinished() && i.owner == h.By.Agent }
 	var err error
 	what := ""
-	switch n := p.IntN(120); {
+	n := p.IntN(120)
+	if p.calm && p.IntN(2) == 0 { // what was begun is finished or given back, and time passes
+		n = []int{55, 75, 100}[p.IntN(3)]
+	}
+	switch {
 	case n < 22:
 		new := store.New{By: h.By, Title: "t", Where: in(id), First: p.IntN(6) == 0, State: []rule.State{rule.StateOpen, rule.StateOpen, rule.StateOpen, rule.StateIdea}[p.IntN(4)], Needs: p.needs()}
 		switch p.IntN(8) {
@@ -154,6 +159,9 @@ func (p *player) step() string {
 		d.got, err = p.Give(ctx, h)
 		what = fmt.Sprintf("gives %d to %q", id, h.To)
 	case n < 84:
+		if p.IntN(2) == 0 {
+			id = p.one(func(i *piece) bool { return i.unfinished() && i.owner == 0 && p.is.around(i) != nil })
+		}
 		e := store.Edit{By: h.By, Item: id, To: store.Spot{Item: p.some()}}
 		if p.IntN(3) == 0 {
 			e.To = store.Spot{Path: "/workspace/x"}
@@ -236,7 +244,7 @@ func (p *player) tree() (all []store.Piece) {
 
 func play(t *testing.T, seed uint64, steps int) *player {
 	t.Helper()
-	p := &player{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 1)), names: []string{"ann", "eve", "joe"}, where: map[int64]bool{}, ears: newEars()}
+	p := &player{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 1)), names: []string{"ann", "eve", "joe"}, where: map[int64]bool{}, ears: newEars(), calm: seed%2 == 1}
 	for _, where := range []store.Where{atX, {To: []string{"eve", "works"}}} {
 		p.deed = &deed{was: p.forest(), by: p.id["ann"]}
 		id := p.task("ann", where)

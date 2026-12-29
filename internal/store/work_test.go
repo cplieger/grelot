@@ -1073,3 +1073,20 @@ func TestBegun_names(t *testing.T) {
 	_, err = c.Change(t.Context(), shelve)
 	says(t, err, store.Begun, store.Facts{Name: "eve"})
 }
+
+// Something was put into dropped work that is finished itself. When what the dropped work lies in is taken again, there
+// is nothing left to do in it.
+func TestTake_nothingLeft(t *testing.T) {
+	c := newCast(t)
+	w := c.task("ann", atX)
+	id := c.task("ann", in(w))
+	c.drop("ann", id)
+	c.forward(time.Minute)
+	c.asks(store.New{By: c.by("ann"), Where: in(id), Title: "old ones", State: rule.StateOpen, Inside: []store.Piece{{Word: "a", Title: "a", State: rule.StateDropped, At: c.now().Add(-day)}}})
+	_, err := c.Take(t.Context(), store.Hand{By: c.by("joe"), Item: w})
+	refused(t, err, store.AllFinished)
+	c.sound(t, "the refusal")
+	c.stands("as before", map[int64]rule.State{w: rule.StateDropped, id: rule.StateDropped})
+	more := c.task("ann", in(id))
+	c.stands("with something open in it", map[int64]rule.State{w: rule.StateFree, id: rule.StateFree, more: rule.StateFree})
+}

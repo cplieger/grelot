@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -81,6 +82,14 @@ func (w work) takeAgain(ctx context.Context, v *wave, n *node) error {
 		if err == nil {
 			err = w.turned(ctx, v, id)
 		}
+	}
+	for _, id := range slices.Backward(back) { // what was put into it since can be finished already
+		if err == nil {
+			err = w.settled(ctx, v, id)
+		}
+	}
+	if s, _, stateErr := one[rule.State](ctx, w, "select state from items where id = ?", n.id); err == nil && s.Finished() {
+		err = cmp.Or(stateErr, refuse(AllFinished, Facts{}))
 	}
 	if err == nil {
 		err = w.refresh(ctx, v, n.id)

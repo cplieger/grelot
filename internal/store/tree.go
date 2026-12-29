@@ -134,6 +134,9 @@ func (w work) plant(ctx context.Context, v *wave, at planted, n *New, owners map
 	if err == nil {
 		err = w.plantNeeds(ctx, at, n, numbers)
 	}
+	if err == nil && len(at.event.Owns) > 0 {
+		err = w.lookedAfter(ctx, at.root)
+	}
 	for _, id := range slices.Backward(works) { // what lies further down comes later
 		if err == nil {
 			err = w.settled(ctx, v, id)

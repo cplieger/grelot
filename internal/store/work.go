@@ -96,7 +96,10 @@ func (w work) finished(ctx context.Context, v *wave, id int64, s rule.State, res
 
 // reopened makes finished work what it was before. Its owner has it still, unless the name has ended.
 func (w work) reopened(ctx context.Context, v *wave, id int64) error {
-	err := w.run(ctx, reopenWork, id, w.now)
+	root, found, err := one[int64](ctx, w, reopenWork+" returning iif(owner is null, 0, root)", id, w.now)
+	if err == nil && found && root != 0 { // its owner has it again
+		err = w.lookedAfter(ctx, root)
+	}
 	if err == nil {
 		err = w.refresh(ctx, v, id)
 	}

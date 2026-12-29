@@ -163,7 +163,7 @@ func (w work) calledAtOnce(ctx context.Context, freed []int64, owner int64) erro
 	roots, err := each[int64](ctx, w, lostRoots, list(freed), owner, w.now-millis(rule.UnkeptFor))
 	for _, root := range roots {
 		if err == nil {
-			err = w.run(ctx, "update items set told_at = ?3 where root = ?1 and ready_at is not null and id in (select value from json_each(?2))", root, list(freed), w.now)
+			err = w.run(ctx, "update items set told_at = ?3 where root = ?1 and id in (select value from json_each(?2))", root, list(freed), w.now)
 		}
 		if err == nil {
 			err = w.callsOut(ctx, root)
