@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -267,11 +268,11 @@ func play(t *testing.T, seed uint64, steps int) *player {
 func TestWork_random(t *testing.T) {
 	t.Parallel()
 	trees, long := asked("GRELOT_TREES", 30)
-	began := time.Now()
+	began := sync.OnceValue(time.Now) // with the first tree: they stand behind other tests
 	for seed := range uint64(trees) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
-			if !long && time.Since(began) > treesLast {
+			if !long && time.Since(began()) > treesLast {
 				t.Skip("the two minutes for this test are over")
 			}
 			p := play(t, seed, 150)

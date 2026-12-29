@@ -50,11 +50,11 @@ func TestWhoCanRead(t *testing.T) {
 		sees func(reader string) []int64
 	}
 	lists := func(name string, list func(reader int64) (store.List, error)) way {
-		return way{name, func(reader string) []int64 {
+		return way{name, once(func(reader string) []int64 {
 			l, err := list(c.id[reader])
 			ok(t, err)
 			return ids(l.Items)
-		}}
+		})}
 	}
 	inbox := map[string][]int64{}
 	count := map[string]int{}
@@ -103,21 +103,25 @@ func TestWhoCanRead(t *testing.T) {
 			return seen
 		}},
 	}
+	wrote := map[string]way{}
+	for _, author := range []string{"ann", "eve", "far"} {
+		wrote[author] = lists("what "+author+" wrote", func(reader int64) (store.List, error) {
+			return c.List(t.Context(), reader, store.Which{By: author}, store.Page{})
+		})
+	}
+	for i := range ways {
+		ways[i].sees = once(ways[i].sees)
+	}
 	for name, i := range items {
+		author := get[string](c.home, "select a.name from items i join agents a on a.id = i.author where i.id = ?", i.id)
 		for reader, want := range i.readers {
 			for _, w := range ways {
 				if got := slices.Contains(w.sees(reader), i.id); got != want {
 					t.Errorf("%s: %s sees it in %s = %t, want %t", name, reader, w.name, got, want)
 				}
 			}
-			for _, author := range []string{"ann", "eve", "far"} {
-				w := lists("what "+author+" wrote", func(reader int64) (store.List, error) {
-					return c.List(t.Context(), reader, store.Which{By: author}, store.Page{})
-				})
-				wrote := get[string](c.home, "select a.name from items i join agents a on a.id = i.author where i.id = ?", i.id) == author
-				if got := slices.Contains(w.sees(reader), i.id); wrote && got != want {
-					t.Errorf("%s: %s sees it in %s = %t, want %t", name, reader, w.name, got, want)
-				}
+			if w := wrote[author]; slices.Contains(w.sees(reader), i.id) != want {
+				t.Errorf("%s: %s sees it in %s = %t, want %t", name, reader, w.name, !want, want)
 			}
 		}
 	}
@@ -126,11 +130,11 @@ func TestWhoCanRead(t *testing.T) {
 		everywhere["found by "+author] = store.Which{By: author, Find: "t"}
 	}
 	for name, which := range everywhere {
-		for _, i := range items {
-			for reader, want := range i.readers {
-				l, err := c.List(t.Context(), c.id[reader], which, store.Page{})
-				ok(t, err)
-				if slices.Contains(ids(l.Items), i.id) && !want || l.Total != len(l.Items) {
+		for _, reader := range []string{"ann", "eve", "user", "joe", "follows", "far", "near"} {
+			l, err := c.List(t.Context(), c.id[reader], which, store.Page{})
+			ok(t, err)
+			for _, i := range items {
+				if want, asked := i.readers[reader]; asked && slices.Contains(ids(l.Items), i.id) && !want || l.Total != len(l.Items) {
 					t.Errorf("%s: %s sees %d, or that there are %d", name, reader, i.id, l.Total)
 				}
 			}
@@ -149,11 +153,12 @@ func TestWhoCanRead(t *testing.T) {
 			t.Errorf("%s sees %s = %t, want %t", reader, with.name, got, want)
 		}
 	}
+	everyone := lists("what everyone was sent", func(reader int64) (store.List, error) {
+		return c.List(t.Context(), reader, store.Which{Everyone: true}, store.Page{})
+	})
 	for name, i := range items {
 		for reader := range i.readers {
-			l, err := c.List(t.Context(), c.id[reader], store.Which{Everyone: true}, store.Page{})
-			ok(t, err)
-			if got := slices.Contains(ids(l.Items), i.id); got != (i.id == here) {
+			if got := slices.Contains(everyone.sees(reader), i.id); got != (i.id == here) {
 				t.Errorf("%s: %s sees it among what was sent to everyone = %t", name, reader, got)
 			}
 		}
@@ -181,6 +186,17 @@ func TestWhoCanRead(t *testing.T) {
 }
 
 // One that cannot read an item is not woken by news of it.
+// once is what each reader sees, looked up once.
+func once(sees func(reader string) []int64) func(string) []int64 {
+	seen := map[string][]int64{}
+	return func(reader string) []int64 {
+		if _, is := seen[reader]; !is {
+			seen[reader] = sees(reader)
+		}
+		return seen[reader]
+	}
+}
+
 func TestWhoCanRead_wake(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
