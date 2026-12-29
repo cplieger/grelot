@@ -66,7 +66,7 @@ const (
 	toUser    = "exists(select 1 from asked a where a.item = q.id and a.who = 1)"
 	leftLines = "select id from items i indexed by items_work where i.root = ?1 and i.state in ('done', 'dropped') and i.document = 0 union all select q.id from items q indexed by items_asks where q.root = ?1 and q.asks = 1 and " + toUser
 	// leftWords are the items of the user that are no lines, each with the nearest question to them that it was said in.
-	leftWords = `select id, said from (select c.id, coalesce((select q.id from items q where q.id = c.answers and q.asks = 1 and ` + toUser + `),
+	leftWords = `select id, said from (select c.id, coalesce((select q.id from items q where q.id = c.answers and q.root = c.root and q.asks = 1 and ` + toUser + `),
 				(with recursive up(id, parent, n, is_it) as (select q.id, q.parent, 0, q.asks = 1 and ` + toUser + ` from items q where q.id = c.parent
 						union all select q.id, q.parent, up.n + 1, q.asks = 1 and ` + toUser + ` from up cross join items q on q.id = up.parent where not up.is_it)
 					select id from up where is_it)) as said
@@ -82,7 +82,7 @@ const (
 	// plain is what an item is that is no document, no work and no question.
 	plain = `document = 0, state = null, was = null, result = null, owner = null, begun_at = null, finished_at = null, rests_at = null, ready_at = null, free_at = null,
 		asks = 0, rows = null, closes_at = null, closes_after = null, closed_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`
-	emptyShell = "left_over = 1, title = '', text = '', choices = null, ends_at = null, taken_back_at = null, " + plain
+	emptyShell = "left_over = 1, title = '', text = '', answers = null, choices = null, ends_at = null, taken_back_at = null, " + plain
 	inRoots    = "(select id from items where root = ?)"
 	endRoot    = "delete from items where root = ?"
 )

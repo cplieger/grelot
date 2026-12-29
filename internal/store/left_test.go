@@ -264,6 +264,29 @@ func TestLeft_lists(t *testing.T) {
 	}
 }
 
+// What the user has said in a question and then put somewhere else is no word in it any more. Neither root takes anything
+// of the other with it.
+func TestLeft_movedAnswer(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	w := c.task("ann", atX)
+	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
+	word := c.reply("user", q, "yes").Item.ID
+	c.move("user", word, store.Spot{Path: "/workspace/y"})
+	task := c.task("ann", in(word))
+	c.done("ann", w)
+	c.passes(3 * day)
+	c.passes(14 * day)
+	c.done("ann", task)
+	c.passes(14 * day)
+	c.passes(365*day - 28*day)
+	if s := c.show("eve", word); !slices.Equal(ids(s.Inside), []int64{task}) || s.Item.Text != "" || s.Item.Answers != 0 {
+		t.Errorf("the year of the question is over, and where its answer lies now is %+v with %v", s.Item, ids(s.Inside))
+	}
+	_, err := c.Show(t.Context(), c.by("eve"), q, store.Part{})
+	refused(t, err, store.NoItem)
+}
+
 // Nothing can be done any more with what is left, and it says so.
 func TestLeft_isOver(t *testing.T) {
 	t.Parallel()

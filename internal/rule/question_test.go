@@ -83,6 +83,7 @@ func TestAsked(t *testing.T) {
 		"the last answer half a minute before": {rule.Asked{Closes: end, Last: end.Add(-30 * time.Second), All: 2, Answers: 2}, true},
 		"a minute before":                      {rule.Asked{Closes: end, Last: end.Add(-time.Minute), All: 2, Answers: 2}, false},
 		"not the last":                         {rule.Asked{Closes: end, Last: end.Add(-30 * time.Second), All: 3, Answers: 2}, false},
+		"the number that was wanted":           {rule.Asked{Closes: end, Last: end.Add(-30 * time.Second), All: 3, Answers: 2, Enough: 2}, true},
 	} {
 		if got := c.asked.Late(); got != c.want {
 			t.Errorf("%s: Late() = %t, want %t", name, got, c.want)

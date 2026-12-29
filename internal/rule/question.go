@@ -32,10 +32,10 @@ func (a Asked) News(before int) Why {
 	return ""
 }
 
-// Late says of a question that is over whether its last answer came just before that: the one who asked has
-// heard of it in the same moment.
+// Late says of a question that is over whether the one who asked has heard of it in the same moment: its last answer came
+// just before that, or the one that they wanted to wait for.
 func (a Asked) Late() bool {
-	return a.Answers == a.All && a.Closes.Sub(a.Last) < SameMoment
+	return (a.Answers == a.All || a.Answers == a.Enough) && a.Closes.Sub(a.Last) < SameMoment
 }
 
 // Choose reads what somebody chooses in a vote: one choice for all its rows, or as "1 yes, 2 no" one for each row that

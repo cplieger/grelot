@@ -504,9 +504,9 @@ func TestQuestion_user(t *testing.T) {
 	}
 	pass(60 * day)
 	is("after two months", true, time.Time{})
-	c.reply("eve", q, "I would keep them")
+	word := c.reply("eve", q, "I would keep them").Item.ID
 	is("eve has a word on it", true, time.Time{})
-	answer := c.reply("user", q, "the old ones").Item.ID
+	answer := c.reply("user", word, "the old ones").Item.ID // which is a word in the question as well
 	is("the user has answered", false, c.now().Add(3*day))
 	pass(2 * day)
 	c.reply("eve", answer, "all of them?")

@@ -183,7 +183,7 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 			why = "goes " + stamp(*e)
 		}
 		if got.Item.Left {
-			why = "all that is left of it, " + why
+			why = strings.TrimSuffix("all that is left of it, "+why, ", ")
 		}
 		if len(got.Inside) > 0 {
 			room /= 2

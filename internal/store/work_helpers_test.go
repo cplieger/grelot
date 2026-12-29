@@ -149,7 +149,7 @@ func (f forest) around(p *piece) *piece {
 // count as done".
 func (f forest) allows(p *piece) bool {
 	return !slices.ContainsFunc(p.needs, func(n want) bool {
-		if n.other || f[n.item] == nil {
+		if n.other || f[n.item] == nil || f[n.item].is() == "" { // gone, or only the place where it was
 			return !n.met
 		}
 		return f[n.item].is() != rule.StateDone
@@ -257,7 +257,7 @@ func (f forest) wrong() (all []string) {
 			says(p, "it is stored that it can start: %t, and it can: %t", p.ready, can)
 		}
 		for _, n := range p.needs {
-			if x := f[n.item]; !n.other && x != nil && (n.met != (x.is() == rule.StateDone) || n.off != (x.is() == rule.StateDropped)) {
+			if x := f[n.item]; !n.other && x != nil && x.is() != "" && (n.met != (x.is() == rule.StateDone) || n.off != (x.is() == rule.StateDropped)) {
 				says(p, "it needs %d, which is %s, and it is noted as met %t, dropped %t", x.id, x.is(), n.met, n.off)
 			}
 		}

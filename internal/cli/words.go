@@ -104,7 +104,7 @@ var sentences = map[string]any{
 	"someone_has_it":   sentence((*run).hasOwner),
 	"cannot_read":      sentence((*run).cannotRead),
 	"no_document":      "{item} is a message, and only work or a document belongs to somebody. Say it in an answer: `grelot reply {item}`",
-	"no_message":       "{item} is work, a document or a question, and stays that. Only a message becomes something else",
+	"no_message":       sentence((*run).noMessage),
 	"no_work":          sentence((*run).noWork),
 	"over":             "it is over: only this is left of it, for a year after it was finished. Post something new",
 	"closed":           "the question {item} is closed. Say it in words, with `grelot reply {item}`, or ask anew",

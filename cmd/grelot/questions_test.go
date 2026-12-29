@@ -94,6 +94,7 @@ func TestAsk(t *testing.T) {
 	m := ann.post("/workspace/y", "a message", "text")
 	ann.ok("", "change", m, "--ask=@joe").says("Changed "+m, "It is a question, open until 20", "@joe since ")
 	ann.ok("", "change", m, "--closes=2h").says("It is a question, open until 20")
+	ann.run("", "change", m, "--ask=@eve").ends(1).says("who is asked in one stays the same. Post a new one")
 	for want, args := range map[string][]string{
 		"nobody but you follows that place or works there":      {"--ask=all"},
 		"--ask is for the user, or for agents":                  {"--ask=@user,@eve"},

@@ -123,7 +123,7 @@ const (
 	inIt = ` recursive below(id) as (select id from items where parent = i.id
 			union all select c.id from below cross join items c on c.parent = below.id)`
 	needsOf = `iif(i.state is null or i.document = 1, '[]', (select json_group_array(json_object('Item', coalesce(n.needed, 0), 'Day', n.day_at, 'Words', coalesce(n.words, ''), 'Met', n.met_at, 'Dropped', n.dropped_at,
-			'Title', coalesce(x.title, ''), 'State', coalesce(` + asWork + `, ''), 'Asks', coalesce(x.asks, 0), 'Owner', coalesce(x.owner, 0), 'Begun', x.begun_at is not null, 'Ready', x.ready_at is not null) order by n.id)
+			'Title', coalesce(x.title, ''), 'State', iif(x.id is null, '', ` + asWork + `), 'Asks', coalesce(x.asks, 0), 'Owner', coalesce(x.owner, 0), 'Begun', x.begun_at is not null, 'Ready', x.ready_at is not null) order by n.id)
 			from needs n left join items x on x.id = n.needed where n.item = i.id))`
 	// heldBy is the nearest thing that i lies in and that keeps it from starting, once i itself needs nothing any more.
 	heldBy = `iif(i.document = 0 and i.state = 'open' and i.begun_at is null and i.ready_at is null and not exists(select 1 from needs n where n.item = i.id and n.met_at is null), coalesce((

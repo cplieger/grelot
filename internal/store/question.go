@@ -227,10 +227,13 @@ func (w work) recount(ctx context.Context, v *wave, question, who int64) error {
 	}
 	at, chosen, err := w.answersOf(ctx, question, who, before.vote)
 	if err == nil && who == rule.User {
-		var last int64
-		_, err = scanned(ctx, w, []any{&last}, lastIn, question)
-		if last != rule.User {
+		var last, when int64
+		_, err = scanned(ctx, w, []any{&last, &when}, lastIn, question)
+		switch {
+		case last != rule.User:
 			at = nil
+		case !before.vote:
+			at = when
 		}
 		if err == nil {
 			err = w.run(ctx, "update items set closes_at = iif(?2 is null, null, ?3) where id = ?1", question, at, w.now+millis(rule.QuestionLasts))
@@ -385,10 +388,10 @@ const (
 	openAbove     = `select q.id, a.who from items q cross join asked a on a.item = q.id
 		where q.id in (select value from json_each(?1)) and q.asks = 1 and q.closed_at is null and (a.who = 1 or q.id = ?2 and a.who = ?3)`
 	answersOf = "select created_at, choices from items indexed by items_answers where answers = ?1 and author = ?2 and taken_back_at is null order by id"
-	// lastIn is who said the last word in a question.
+	// lastIn is who said the last word in a question, and when.
 	lastIn = `with recursive lies(id) as (select id from items where parent = ?1 union select id from items where answers = ?1
 			union select c.id from lies cross join items c on c.parent = lies.id)
-		select i.author from lies cross join items i on i.id = lies.id where i.taken_back_at is null order by i.id desc limit 1`
+		select i.author, i.created_at from lies cross join items i on i.id = lies.id where i.taken_back_at is null order by i.id desc limit 1`
 	askedIn = `select q.author, q.choices is not null, q.closes_at, coalesce(q.closes_after, 0), count(*), count(a.answered_at), max(a.answered_at), max(a.who = 1)
 		from items q cross join asked a on a.item = q.id where q.id = ?`
 	// waitsForMe says of an item i that ?1 is asked in it, and the question waits for the answer.

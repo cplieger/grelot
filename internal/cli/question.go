@@ -174,6 +174,13 @@ func someNames(all []string) string {
 	return names(all)
 }
 
+func (r *run) noMessage(no *client.RefusedError) string {
+	if len(r.asked.asks) > 0 {
+		return r.say("only a message becomes a question, and who is asked in one stays the same. Post a new one", no)
+	}
+	return r.say("{item} is work, a document or a question, and stays that. Only a message becomes something else", no)
+}
+
 func (r *run) noChoice(no *client.RefusedError) string {
 	text := "there is no such choice in " + digits(r.asked.item)
 	if len(no.Facts.Choices) > 1 {

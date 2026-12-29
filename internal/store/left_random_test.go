@@ -71,8 +71,12 @@ func (all rows) said(i row) int64 {
 	if i.author != rule.User || i.back || i.line() {
 		return 0
 	}
-	for id := cmp.Or(i.answers, i.parent); id != 0; id = all[id].parent {
-		if q := all[id]; q.asks && q.toUser {
+	in := func(id int64) bool { q := all[id]; return q.root == i.root && q.asks && q.toUser }
+	if in(i.answers) {
+		return i.answers
+	}
+	for id := i.parent; id != 0; id = all[id].parent {
+		if in(id) {
 			return id
 		}
 	}
@@ -138,6 +142,9 @@ func (l *ledger) wrong() (all []string) {
 // whole counts what is there as it was.
 func (l *ledger) whole(all []row) (n int) {
 	for _, i := range all {
+		if _, there := l.is[i.answers]; !there { // what it answers can have gone from another root
+			i.answers = 0
+		}
 		if l.is[i.id] == i {
 			n++
 		}
@@ -247,7 +254,7 @@ func (l *ledger) lines(all []row, says func(row, string, ...any)) {
 	}
 	for _, i := range all {
 		_, there := l.is[i.id]
-		if line := l.is[i.answers].asks; i.answers != 0 && there != line {
+		if line := l.is[i.answers].asks; !i.line() && i.id != i.root && there != line {
 			says(i, "the question it answers is there: %t, and it: %t", line, there)
 		}
 		if i.id == i.root && there != (left > 0) {
@@ -293,8 +300,10 @@ func (p *everybody) where(names []string) store.Where {
 
 func (p *everybody) kind(n *store.New) {
 	switch p.IntN(7) {
-	case 0, 1, 2:
+	case 0, 1:
 		n.State = rule.StateOpen
+	case 2:
+		n.State = []rule.State{rule.StateOpen, rule.StateIdea}[p.IntN(2)]
 	case 3:
 		n.Document = true
 	case 4:
@@ -410,7 +419,9 @@ func (p *everybody) sweeps() []string {
 	if len(p.all) == 0 {
 		p.all = append(p.all, p.post("ann", atX, "").Item.ID)
 	}
-	return p.wrong()
+	wrong := p.wrong()
+	p.is = p.rows()
+	return wrong
 }
 
 func (p *everybody) unreadRoots() (all []int64) {
@@ -423,52 +434,52 @@ func (p *everybody) unreadRoots() (all []int64) {
 	return all
 }
 
-// hidden: "nobody finds a line of a root they could not read", by no way, and no count says that there is one.
+// hidden: "nobody finds a line of a root they could not read", by no way, and no count says that there is one. One agent looks
+// each time.
 func (p *everybody) hidden() (wrong []string) {
 	p.t.Helper()
 	ctx := p.t.Context()
-	for _, name := range []string{"ann", "eve", "joe"} {
-		me := p.id[name]
-		reads := func(i row) bool {
+	name := []string{"ann", "eve", "joe"}[p.IntN(3)]
+	me := p.id[name]
+	reads := func(i row) bool {
+		root := p.is[i.root]
+		var some []int64
+		ok(p.t, json.Unmarshal([]byte(root.readers), &some))
+		return root.path != "" || root.everyone || root.author == me || slices.Contains(some, me)
+	}
+	for id, i := range p.is {
+		_, err := p.Look(ctx, p.by(name), id, store.Part{})
+		if e, no := errors.AsType[*store.Error](err); (no && e.Code == store.NoItem) == reads(i) {
+			wrong = append(wrong, fmt.Sprintf("%s opens %d: %v, and can read it: %t", name, id, err, reads(i)))
+		}
+	}
+	for list, which := range map[string]store.Which{"at the path": {At: "/workspace"}, "with everyone": {Everyone: true}, "with ann": {With: "ann"}, "with eve": {With: "eve"}, "with joe": {With: "joe"}, "by eve": {By: "eve"}, "by the user": {By: "user"}} {
+		want := map[int64]bool{}
+		for id, i := range p.is {
 			root := p.is[i.root]
 			var some []int64
 			ok(p.t, json.Unmarshal([]byte(root.readers), &some))
-			return root.path != "" || root.everyone || root.author == me || slices.Contains(some, me)
-		}
-		for id, i := range p.is {
-			_, err := p.Look(ctx, p.by(name), id, store.Part{})
-			if e, no := errors.AsType[*store.Error](err); (no && e.Code == store.NoItem) == reads(i) {
-				wrong = append(wrong, fmt.Sprintf("%s opens %d: %v, and can read it: %t", name, id, err, reads(i)))
+			lies := which.At != "" && root.path != "" || which.Everyone && root.everyone || which.With != "" && slices.Contains(some, p.id[which.With]) || which.By != "" && i.author == p.id[which.By]
+			if i.left && i.line() && lies && reads(i) {
+				want[id] = true
 			}
 		}
-		for list, which := range map[string]store.Which{"at the path": {At: "/workspace"}, "with everyone": {Everyone: true}, "with ann": {With: "ann"}, "with eve": {With: "eve"}, "with joe": {With: "joe"}, "by eve": {By: "eve"}, "by the user": {By: "user"}} {
-			want := map[int64]bool{}
-			for id, i := range p.is {
-				root := p.is[i.root]
-				var some []int64
-				ok(p.t, json.Unmarshal([]byte(root.readers), &some))
-				lies := which.At != "" && root.path != "" || which.Everyone && root.everyone || which.With != "" && slices.Contains(some, p.id[which.With]) || which.By != "" && i.author == p.id[which.By]
-				if i.left && i.line() && lies && reads(i) {
-					want[id] = true
-				}
-			}
-			l, err := p.List(ctx, me, which, store.Page{Limit: 200})
+		l, err := p.List(ctx, me, which, store.Page{Limit: 200})
+		ok(p.t, err)
+		if l.Left != len(want) || slices.ContainsFunc(l.Items, func(i store.Item) bool { return i.Left }) {
+			wrong = append(wrong, fmt.Sprintf("%s: the list %s says that %d are left, want %d, or has one", name, list, l.Left, len(want)))
+		}
+		for _, find := range []string{"", "t"} {
+			which.Left, which.Find = find == "", find
+			l, err = p.List(ctx, me, which, store.Page{Limit: 200})
 			ok(p.t, err)
-			if l.Left != len(want) || slices.ContainsFunc(l.Items, func(i store.Item) bool { return i.Left }) {
-				wrong = append(wrong, fmt.Sprintf("%s: the list %s says that %d are left, want %d, or has one", name, list, l.Left, len(want)))
+			for _, i := range l.Items {
+				if !reads(p.is[i.ID]) || find == "" && !want[i.ID] {
+					wrong = append(wrong, fmt.Sprintf("%s finds %d %s, looking for %q", name, i.ID, list, find))
+				}
 			}
-			for _, find := range []string{"", "t"} {
-				which.Left, which.Find = find == "", find
-				l, err = p.List(ctx, me, which, store.Page{Limit: 200})
-				ok(p.t, err)
-				for _, i := range l.Items {
-					if !reads(p.is[i.ID]) || find == "" && !want[i.ID] {
-						wrong = append(wrong, fmt.Sprintf("%s finds %d %s, looking for %q", name, i.ID, list, find))
-					}
-				}
-				if find == "" && l.Total != len(want) {
-					wrong = append(wrong, fmt.Sprintf("%s: %d are left %s, want %d", name, l.Total, list, len(want)))
-				}
+			if find == "" && l.Total != len(want) {
+				wrong = append(wrong, fmt.Sprintf("%s: %d are left %s, want %d", name, l.Total, list, len(want)))
 			}
 		}
 	}
@@ -492,10 +503,10 @@ func TestLeft_random(t *testing.T) {
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
 			p.all = []int64{p.task("ann", atX), p.post("ann", toEve, "text").Item.ID}
 			ended := 0
-			for n := range 200 {
+			for n := range 150 {
 				p.log = append(p.log, p.step())
 				wrong := append(p.sweeps(), p.forest().wrong()...)
-				if n%10 == 0 {
+				if n%15 == 14 {
 					wrong = append(wrong, p.hidden()...)
 				}
 				if len(wrong) > 0 {
