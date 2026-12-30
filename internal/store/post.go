@@ -61,6 +61,7 @@ type Posted struct {
 	Part    *Item    // the part that [New.Shows] names
 	Again   bool     // this change was saved before, and nothing happened now
 	Away    int      // how many of those who hear of it sit elsewhere: on another machine, or in another working copy
+	Outside int      // how many of them cannot read its author's files: another machine or container, or the user
 	Same    string   // another agent that just this text went to before, alone, when it goes to one alone
 	Unheard bool     // it is the first at a path that its author neither follows nor works at: they hear of nothing new there
 
@@ -184,7 +185,7 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 		err = w.run(ctx, satThere, fresh.root, fresh.id)
 	}
 	if err == nil {
-		p.Away, _, err = one[int](ctx, w, awayFrom, fresh.id)
+		_, err = scanned(ctx, w, []any{&p.Away, &p.Outside}, awayFrom, fresh.id)
 	}
 	if err == nil {
 		p.Item, err = w.as(ctx, fresh.id)
@@ -472,7 +473,7 @@ const (
 	toEverybody = "select id from agents where id > 1 and (ended_at is null or ends_at > ?) order by name"
 	satThere    = `update items set sat_on = (select machine from agents where id = author),
 		sat_in = (select json_group_object(` + repositoryAt + `, p.copy) from places p where p.agent = author and p.copy is not null) where root = ? and id >= ?`
-	awayFrom = "select count(*) from news n cross join items i on i.id = n.item cross join agents me on me.id = n.agent where n.item = ? and " + elsewhere + " is not null"
+	awayFrom = "select count(" + elsewhere + "), count(iif(me.machine is i.sat_on and me.environment is (select environment from agents where id = i.author), null, 1)) from news n cross join items i on i.id = n.item cross join agents me on me.id = n.agent where n.item = ?"
 	// sentAlone names the only one who got this text, of the last fifty things that somebody wrote
 	sentAlone = `select min(a.name) from (select id from items indexed by items_author where author = ?1 and id < ?2 order by id desc limit 50) l cross join items i on i.id = l.id
 		cross join receivers v on v.item = i.id join agents a on a.id = v.agent

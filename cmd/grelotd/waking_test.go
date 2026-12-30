@@ -231,8 +231,11 @@ func TestInbox_waits(t *testing.T) {
 func TestStop_andStart(t *testing.T) {
 	c := newCast(t)
 	watcher := c.eve.watch(t.Context(), long)
-	reader := make(chan wire.Inbox, 1)
-	go func() { reader <- ask[wire.Inbox](c.joe, "GET", "/api/inbox?wait_ms=55000", nil) }()
+	reader := make(chan answer, 1)
+	go func() {
+		got, _ := c.joe.send(t.Context(), "GET", "/api/inbox?wait_ms=55000", nil)
+		reader <- got
+	}()
 	until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
 	id := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "for later"}).Item.ID
 	page := c.eve.inbox().Page
@@ -241,9 +244,9 @@ func TestStop_andStart(t *testing.T) {
 	if took := time.Since(began); took > 4*time.Second {
 		t.Errorf("it took %v to stop", took)
 	}
-	c.eve.ends(watcher, "")
-	if in := <-reader; len(in.News) != 0 || in.Status == nil {
-		t.Errorf("the inbox that waited ended with %+v", in)
+	c.eve.ends(watcher, "stopping")
+	if got := <-reader; got.status != http.StatusServiceUnavailable || !strings.Contains(string(got.body), `"stopping"`) || got.header.Get("Retry-After") == "" {
+		t.Errorf("the inbox that waited ended with %d %s", got.status, got.body)
 	}
 
 	next := start(t, c.dir)

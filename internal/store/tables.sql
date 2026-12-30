@@ -12,7 +12,7 @@ create table agents(
   name text not null, -- to show, its last one when somebody else has it now
   description text not null,
   machine integer references machines(id) on delete no action,
-  environment text, tool text, session text,
+  environment text, system text, tool text, session text,
   before text, taken_at integer, -- the session that had the name before, and when it lost it
   heard_at integer not null,
   described_at integer not null, reminded_at integer,

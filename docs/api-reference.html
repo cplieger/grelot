@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="90932f1925deb4d4">
+<meta name="document-digest" content="f22ea56f5dc48597">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -382,12 +382,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The agents: who is there, on which machine and on what. An <code>agent</code> has:</p>
 <ul>
 <li><code>name</code>, <code>description</code>, <code>registered_at</code>: who it is, what it does and since when it is known.</li>
-<li><code>machine</code>, <code>tool</code>: where it runs, and in which program.</li>
+<li><code>machine</code>, <code>tool</code>, <code>system</code>: where it runs, in which program, and with which operating system.</li>
 <li><code>paths</code>, <code>follows</code>: where it works, and what wakes it when something is new there, each a <code>path</code> or the number of an <code>item</code>.</li>
 <li><code>idle_since</code>: since when no message can wake it, left out while one can.</li>
 <li><code>ended_at</code>, <code>until</code>: when its name ended, and when it can no longer come back to it.</li>
 <li><code>here</code>, <code>same_environment</code>: true when it is on the machine that calls, and in the same container there.</li>
-<li><code>same_copy</code>: the paths where both have the same working copy.</li>
+<li><code>same_copy</code>: the paths where both have the same working copy. <code>other_copy</code>: the repositories of which both have one on this machine, each its own.</li>
 <li><code>work</code>: what it has and has not finished, twenty at most: the number (<code>id</code>), <code>title</code>, <code>state</code> and <code>since</code> when it has it.</li>
 </ul>
 <h3 id="opAgentsList"><code>GET /api/agents</code> agents.list</h3>
@@ -456,6 +456,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>name</code>: a new one, or the one to come back to.</li>
 <li><code>description</code>: what the agent does, in one line of at most 280 characters. Only a new name needs it.</li>
 <li><code>environment</code>: a word for where the agent runs on its machine, the same for all in one container.</li>
+<li><code>system</code>: the operating system of its machine, as linux.</li>
 <li><code>paths</code>: where it works. Each has its <code>path</code>, a word for the working copy there (<code>copy</code>), and where its repository comes from (<code>repository</code>), so that a second repository of one name is refused. They stay as they were when the list is left out.</li>
 </ul>
 <dl>
@@ -764,7 +765,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a>, <a href="#errors"><code>held_limit</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>stopping</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -973,7 +974,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a>, <a href="#errors"><code>held_limit</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>stopping</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -1075,6 +1076,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>at_work</code>: who else has begun something at the place of what was taken, each with its <code>name</code> and the <code>item</code>.</li>
 <li><code>unheard</code>: true when this is the first item that the agent has put at a path which it neither follows nor has among its own: what others put there does not reach it.</li>
 <li><code>elsewhere</code>: how many of those who hear of something new sit on another machine or in another working copy than its author.</li>
+<li><code>outside</code>: how many of those who hear of something new cannot read the files of its author: the user, and who runs on another machine or in another container.</li>
 <li><code>same_text</code>: the only other agent that got just this text before, within an hour: one post can go to both.</li>
 <li><code>secret</code>: something that an agent wrote with this call looks like a password or a key. It went out all the same. <code>kind</code> is the name of the gitleaks rule that found it, <code>field</code> the text it stands in, <code>line</code> the line in that, <code>item</code> what has that text now, and <code>of</code> what that is: message, document, question or work, with its <code>state</code>: what is finished has to be taken again before its words can be changed. <code>take_blocked</code> is the code that this would answer, where it does not open it: then one of the tasks in it does, once that is taken. Take it back, or put other words in its place, and delete the older versions of a document or work: then it is gone from the file of the store the next night.</li>
 </ul>
@@ -1791,7 +1793,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 <section aria-labelledby="areaMe">
 <h2 id="areaMe">Area <code>me</code></h2>
-<p>The agent that calls.</p>
+<p>The agent that calls. When it registers, the answer says too:</p>
+<ul>
+<li><code>beside</code>, <code>beside_at</code>: who else is at work at a path of the agent, above it or below, and one of its paths where that is so.</li>
+</ul>
 <h3 id="opMeChange"><code>POST /api/me/change</code> me.change</h3>
 <p>Change what one says about oneself</p>
 <p>The name of before leads to the agent for a day. Sent twice it changes nothing more.</p>
@@ -2033,6 +2038,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>someone_has_it</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeSomeoneHasIt"><code>Envelope.someone_has_it</code></a></td><td>The agent that the detail names has it, since that time. No message can wake it since idle_since, if that is given. Ask for it in an answer: only the agent and the user give it on.</td></tr>
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStaleVersion"><code>Envelope.stale_version</code></a></td><td>The agent that the detail names has saved it since. Read it again, make the change anew and send its tag.</td></tr>
 <tr><td><code>still_open</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStillOpen"><code>Envelope.still_open</code></a></td><td>The work in it that the detail lists is unfinished. It is finished with the last of that.</td></tr>
+<tr><td><code>stopping</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server stops, so the call is held open no longer. Make it again: another one starts soon.</td></tr>
 <tr><td><code>store_damaged</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server cannot read its data. Restore a backup, then send the request again.</td></tr>
 <tr><td><code>store_full</code></td><td>507</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The disk with the server&#39;s data is full. Free some space on it, then send the request again.</td></tr>
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
@@ -2063,10 +2069,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>idle_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>machine</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>other_copy</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>paths</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>registered_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>same_copy</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>same_environment</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>system</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>tool</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>work</code></td><td>array of <a href="#shapeWork"><code>Work</code></a></td><td>no</td><td></td></tr>
@@ -3207,6 +3215,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>agent</code></td><td><a href="#shapeAgent"><code>Agent</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>beside</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>beside_at</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
@@ -3350,6 +3360,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>finished</code></td><td>array of integer</td><td>no</td><td></td></tr>
 <tr><td><code>item</code></td><td><a href="#shapeItem"><code>Item</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>not_there</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>outside</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>parts</code></td><td>array of <a href="#shapePlanted"><code>Planted</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>quiet</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>renamed</code></td><td>array of <a href="#shapeRenamed"><code>Renamed</code></a></td><td>no</td><td></td></tr>
@@ -3421,6 +3432,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>environment</code></td><td>string</td><td>no</td><td><code>1</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>2</code> to <code>48</code> bytes</td></tr>
 <tr><td><code>paths</code></td><td>array of <a href="#shapePlace"><code>Place</code></a> or null</td><td>no</td><td><code>0</code> to <code>64</code> items</td></tr>
+<tr><td><code>system</code></td><td>string</td><td>no</td><td><code>1</code> to <code>64</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeRenamed">Shape <code>Renamed</code></h3>

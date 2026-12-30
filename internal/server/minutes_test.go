@@ -528,8 +528,10 @@ func TestHold_once(t *testing.T) {
 			l.t.Helper()
 			return say[wire.Held](l, "eve", "POST", "/api/events/hold", wire.EndOfTurn{Last: last}).Hold
 		}
+		say[wire.Me](l, "eve", "POST", "/api/me/change", wire.ChangeMe{Paths: wire.Places{{Path: "/x"}}})
+		say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "quiet"})
 		if held(false) {
-			l.t.Error("held for nothing")
+			l.t.Error("held for what does not wake")
 		}
 		l.send()
 		if held(true) || !held(false) || held(false) {
@@ -794,7 +796,7 @@ func TestWait_whileItStops(t *testing.T) {
 		stops.Stop()
 		w := httptest.NewRecorder()
 		stops.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", l.asks(time.Second)))
-		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"wake"`) {
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"stopping"`) || strings.Contains(w.Body.String(), `"wake"`) {
 			l.t.Errorf("the wait ended with %d\n%s", w.Code, w.Body)
 		}
 		if wake, err := l.store.Wake(l.t.Context(), l.session("eve"), false); err != nil || wake.Number != 1 {

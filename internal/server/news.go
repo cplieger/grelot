@@ -29,7 +29,7 @@ func newsRows() []row {
 				"`page`: what to confirm it with, left out when nothing is new or with `again`.",
 				"`left`: how much the page had no room for (`new`), and how much of that wakes (`waking`).",
 			),
-			Codes: []errcode.Code{codeEnded},
+			Codes: []errcode.Code{codeEnded, codeStops},
 		}, (*Server).inbox),
 		answers(row{
 			Name: "inbox.read", Method: http.MethodPost, Path: "/inbox/read", Summary: "Confirm a page of the inbox",

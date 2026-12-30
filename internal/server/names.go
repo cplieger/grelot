@@ -23,6 +23,7 @@ func nameRows() []row {
 				"`name`: a new one, or the one to come back to.",
 				"`description`: what the agent does, in one line of at most 280 characters. Only a new name needs it.",
 				"`environment`: a word for where the agent runs on its machine, the same for all in one container.",
+				"`system`: the operating system of its machine, as linux.",
 				"`paths`: where it works. Each has its `path`, a word for the working copy there (`copy`), and where its repository comes from (`repository`), so that a second repository of one name is refused. They stay as they were when the list is left out.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.HasName, store.NameTaken, store.NameWaits, store.RepositoryTaken},
@@ -65,14 +66,15 @@ func nameRows() []row {
 func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wire.Register]) (wire.Me, error) {
 	b := c.Body
 	a, err := s.store.Register(ctx, me.on, store.Details{
-		Name: string(b.Name), Description: string(b.Description), Environment: string(b.Environment), Paths: placesOf(b.Paths),
+		Name: string(b.Name), Description: string(b.Description), Environment: string(b.Environment), System: string(b.System), Paths: placesOf(b.Paths),
 	})
 	if err != nil {
 		return wire.Me{}, err
 	}
 	me.as = a
 	s.sessions.back(me.on, a.ID)
-	return wire.Me{Agent: agentOf(&a)}, nil
+	path, names, err := s.store.Beside(ctx, a.ID)
+	return wire.Me{Agent: agentOf(&a), Beside: names, BesideAt: path}, err
 }
 
 func (s *Server) leave(ctx context.Context, me *caller, _ call[none, none, none]) (wire.Gone, error) {
@@ -163,7 +165,7 @@ func placesOf(all wire.Places) []store.Place {
 func agentOf(a *store.Agent) wire.Agent {
 	out := wire.Agent{
 		RegisteredAt: a.Registered, IdleSince: moment(a.Idle), EndedAt: moment(a.Ended),
-		Name: a.Name, Description: a.Description, Machine: a.Machine, Tool: a.Tool,
+		Name: a.Name, Description: a.Description, Machine: a.Machine, Tool: a.Tool, System: a.System, OtherCopy: a.OtherCopy,
 		Paths: a.Paths, Follows: spotsOf(a), SameCopy: a.SameCopy, Here: a.Here, SameEnvironment: a.SameEnvironment,
 	}
 	for i := range a.Work {

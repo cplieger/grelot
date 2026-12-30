@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strings"
 	"syscall"
 
 	"github.com/cplieger/go/core/envx"
@@ -53,7 +54,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, buildver.Build(version, debug.ReadBuildInfo))
 		return 0
 	}
-	fmt.Fprint(stderr, usage)
+	fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(args, " "), usage)
 	return 2
 }
 

@@ -219,8 +219,10 @@ type Register struct {
 	// Description says what it does, in one line of at most 280 characters.
 	Description Line `json:"description,omitempty"`
 	// Environment names where it runs on its machine: a container, or none.
-	Environment Mark   `json:"environment,omitempty"`
-	Paths       Places `json:"paths,omitzero"`
+	Environment Mark `json:"environment,omitempty"`
+	// System is the operating system there, as linux.
+	System Mark   `json:"system,omitempty"`
+	Paths  Places `json:"paths,omitzero"`
 }
 
 // ChangeMe is what an agent says about itself. What is left out stays as it was.
@@ -249,10 +251,13 @@ type Agent struct {
 	Description string     `json:"description"`
 	Machine     string     `json:"machine"`
 	Tool        string     `json:"tool"`
+	System      string     `json:"system,omitempty"`
 	Paths       []string   `json:"paths,omitempty"`
 	Follows     []Spot     `json:"follows,omitempty"`
 	// SameCopy are the paths where both have the same working copy.
 	SameCopy []string `json:"same_copy,omitempty"`
+	// OtherCopy are the repositories of which both have a working copy on this machine, each its own.
+	OtherCopy []string `json:"other_copy,omitempty"`
 	// Here says that it is on the same machine, and SameEnvironment that it is in the
 	// same container there, or in none as well.
 	Here            bool `json:"here,omitempty"`
@@ -417,6 +422,10 @@ type Worker struct {
 type Me struct {
 	Answer
 	Agent Agent `json:"agent"`
+	// Beside are who else is at work at a path of an agent that has registered, above it or below, and BesideAt is one of its
+	// paths where that is so.
+	BesideAt string   `json:"beside_at,omitempty"`
+	Beside   []string `json:"beside,omitempty"`
 }
 
 // AgentsQuery says which agents one asks for. All that is given has to fit.
@@ -688,6 +697,9 @@ type Posted struct {
 	Unheard bool `json:"unheard,omitempty"`
 	// Elsewhere counts those who hear of it and sit on another machine or in another working copy.
 	Elsewhere Count `json:"elsewhere,omitempty"`
+	// Outside counts those who hear of it and cannot read the files of its author: the user, and who runs on another machine or in
+	// another container.
+	Outside Count `json:"outside,omitempty"`
 	// SameText is the only other agent that got just this text before, within an hour.
 	SameText string `json:"same_text,omitempty"`
 	// Secret says that something in it looks like a password or a key. It went out all the same.

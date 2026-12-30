@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -28,7 +29,7 @@ func waitRows() []row {
 				"`exits`: true for a watcher that ends with the wake it gets, so that the agent has to start it again.",
 				"`wake`: wake the agent now, and send this word with `turn_started`. It is left out when nothing is due.",
 			),
-			Codes: []errcode.Code{codeReplaced, codeEnded},
+			Codes: []errcode.Code{codeReplaced, codeEnded, codeStops},
 		}, (*Server).wait),
 		answers(row{
 			Name: "events.hold", Method: http.MethodPost, Path: "/events/hold", Summary: "Ask whether a turn can end",
@@ -75,17 +76,15 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 			l.at = deadline
 		}
 		if err != nil || out.Wake != "" || !s.sleep(ctx, l.changed, l.at, deadline) {
-			return out, err
+			return out, cmp.Or(err, s.stops())
 		}
 	}
 }
 
 // wake gives a wait the wake that is due, as one word, and an empty one without any.
 func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error) {
-	select {
-	case <-s.stopping:
-		return "", nil
-	default:
+	if err := s.stops(); err != nil {
+		return "", err
 	}
 	wake, err := s.store.Wake(ctx, w.on, w.again(string(b.Got)))
 	if err != nil || wake.Number == 0 {
@@ -108,6 +107,16 @@ func (s *Server) over(ctx context.Context, on store.Session) error {
 		return err
 	}
 	return &httpwire.Error{Code: codeEnded}
+}
+
+// stops is the refusal of a call that was held open when the server began to stop.
+func (s *Server) stops() error {
+	select {
+	case <-s.stopping:
+		return &httpwire.Error{Code: codeStops}
+	default:
+		return nil
+	}
 }
 
 // sleep waits for a change or for the nearer of two times. It is false when there is
@@ -139,8 +148,11 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 			return &httpwire.Error{Code: codeEnded}
 		}
 		n, err := s.store.Unread(ctx, me.as.ID)
-		if err != nil || n.Waking > 0 || !s.sleep(ctx, l.changed, deadline, deadline) {
+		if err != nil || n.Waking > 0 {
 			return err
+		}
+		if !s.sleep(ctx, l.changed, deadline, deadline) {
+			return s.stops()
 		}
 	}
 }
@@ -181,6 +193,7 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 				return out, &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: []errcode.Field{{Path: "wake", Code: errcode.FieldMalformed}}}
 			}
 			out.Settled, err = s.store.Settled(ctx, me.on, wake)
+			me.unasked = out.Settled // the turn ends, and nobody would read what is asked
 		}
 		if err == nil {
 			err = s.turn(ctx, me.on, !out.Settled)

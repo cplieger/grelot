@@ -81,6 +81,7 @@ func (s *Server) night(ctx context.Context) {
 		return
 	}
 	switch did, err := s.store.Night(ctx); {
+	case ctx.Err() != nil: // the server stops
 	case err != nil:
 		s.notBefore = rule.Night(began)
 		s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())

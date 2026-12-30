@@ -31,6 +31,7 @@ type Details struct {
 	// Environment is where it runs on its machine, by a text that is the same for
 	// everybody there.
 	Environment string
+	System      string  // which one its machine has, as windows
 	Paths       []Place // where it works
 }
 
@@ -225,8 +226,8 @@ func (w work) describe(ctx context.Context, id int64, d Details) (Agent, error) 
 			return Agent{}, err
 		}
 	}
-	if d.Environment != "" {
-		if err := w.run(ctx, "update agents set environment = ?2 where id = ?1 and environment is not ?2", id, d.Environment); err != nil {
+	if d.Environment != "" || d.System != "" {
+		if err := w.run(ctx, "update agents set environment = coalesce(?2, environment), system = coalesce(?3, system) where id = ?1", id, orNull(d.Environment), orNull(d.System)); err != nil {
 			return Agent{}, err
 		}
 	}
@@ -268,8 +269,11 @@ func (d *Details) check() error {
 			return err
 		}
 	}
-	if d.Environment != "" {
-		if err := oneLine("environment", d.Environment, 64); err != nil {
+	for field, s := range map[string]string{"environment": d.Environment, "system": d.System} {
+		if s == "" {
+			continue
+		}
+		if err := oneLine(field, s, 64); err != nil {
 			return err
 		}
 	}

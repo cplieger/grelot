@@ -125,7 +125,7 @@ func TestServe_ops(t *testing.T) {
 	if code, out := command(at, "version"); code != 0 || out != "v9.8.7-test\n" {
 		t.Errorf("version: %d %q", code, out)
 	}
-	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, "usage: ") {
+	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, `grelotd: there is no command "sing"`+"\nusage: ") {
 		t.Errorf("an unknown command: %d %q", code, out)
 	}
 	r.stop()

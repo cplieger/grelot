@@ -95,6 +95,11 @@ func say[T any](l *lab, who, method, path string, body any) T {
 	w := httptest.NewRecorder()
 	l.Handler().ServeHTTP(w, l.request(who, method, path, body))
 	var v T
+	select {
+	case <-l.over: // a watcher waits until the server stops, and hears that
+		return v
+	default:
+	}
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code >= 300 {
 		l.t.Fatalf("%s %s of %s: %d %v\n%s", method, path, who, w.Code, err, w.Body)
 	}
