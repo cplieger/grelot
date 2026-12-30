@@ -3,21 +3,21 @@ module github.com/cplieger/grelot
 go 1.27.5
 
 require (
-	github.com/cplieger/go/core v1.0.0-dev.4
+	github.com/cplieger/go/core v1.0.0-dev.7
 	github.com/cplieger/go/health/v2 v2.1.0-dev.19
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.45
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.90
-	github.com/cplieger/go/httpwire v1.0.0-dev.120
-	github.com/cplieger/go/measure/v3 v3.0.0-dev.7
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.14
-	github.com/cplieger/go/storewire v1.0.0-dev.8
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.104
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.48
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.92
+	github.com/cplieger/go/httpwire v1.0.0-dev.124
+	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.18
+	github.com/cplieger/go/storewire v1.0.0-dev.11
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.105
 )
 
 require (
 	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.52 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.27 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.53 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.28 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
