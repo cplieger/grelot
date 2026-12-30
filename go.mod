@@ -6,7 +6,7 @@ require (
 	github.com/cplieger/bolttable v1.3.0-dev.3
 	github.com/cplieger/go/core v1.0.0-dev.4
 	github.com/cplieger/go/health/v2 v2.1.0-dev.19
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.45
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.46
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.89
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.7
