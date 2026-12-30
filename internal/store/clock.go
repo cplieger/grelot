@@ -4,56 +4,40 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
-	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// Beat notes that the server runs, once a minute. When the clock went further than
-// [rule.OffAfter] since the last beat, or back by as much, every deadline moves by
-// that time, which Beat returns.
-func (s *Store) Beat(ctx context.Context) (off time.Duration, err error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (time.Duration, error) { return w.beat(ctx, rule.OffAfter) })
+// Beat notes that the server runs, once a minute.
+func (s *Store) Beat(ctx context.Context) error {
+	return s.save(ctx, func(ctx context.Context, w work) error { return w.run(ctx, beat, w.now) })
 }
 
-// beating says that the last beat is no further away from ?1 than ?2.
-const beating = "(select abs(?1 - ran_at) <= ?2 from clock)"
+const beat = "insert into clock(only, ran_at, mark) values(1, ?, " + newMark + ") on conflict do update set ran_at = excluded.ran_at, restored = 0"
 
-// start is the first save after the store was opened. A restored backup moves its
-// deadlines whatever its age.
+// start is the first save after the store was opened.
 func (w work) start(ctx context.Context) error {
-	if _, err := w.beat(ctx, rule.OffAtStart); err != nil {
-		return err
-	}
 	if err := w.run(ctx, "update agents set signalled_at = null where signalled_at is not null"); err != nil {
 		return err
 	}
 	return w.run(ctx, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.now, millis(rule.NameLasts))
 }
 
-func (w work) beat(ctx context.Context, most time.Duration) (off time.Duration, err error) {
-	type row struct {
-		ran      int64
-		restored bool
-	}
-	last, found, err := sqlitestore.One(ctx, w, func(r *sql.Rows) (v row, err error) {
-		err = r.Scan(&v.ran, &v.restored)
-		return v, err
-	}, "select ran_at, restored from clock")
-	if err != nil {
+// catchUp is the beginning of every save. When the clock went further than most since the last beat, or back by as much, every
+// deadline moves by that time before anything is compared with the clock or written down by it. Those of a restored backup move
+// whatever its age.
+func (w work) catchUp(ctx context.Context, most time.Duration) (off time.Duration, err error) {
+	var ran int64
+	var restored bool
+	known, err := scanned(ctx, w, []any{&ran, &restored}, "select ran_at, restored from clock")
+	if off = time.Duration(w.now-ran) * time.Millisecond; err != nil || known && !restored && off.Abs() <= most {
 		return 0, err
 	}
-	gap := time.Duration(w.now-last.ran) * time.Millisecond
-	if found && (gap.Abs() > most || last.restored) {
-		off = gap
-		err = w.move(ctx, millis(off))
+	if !known {
+		return 0, w.run(ctx, beat, w.now)
 	}
-	if err != nil {
-		return 0, err
-	}
-	return off, w.run(ctx, "insert into clock(only, ran_at, mark) values(1, ?, "+newMark+") on conflict do update set ran_at = excluded.ran_at, restored = 0", w.now)
+	return off, w.runIf(ctx, w.move(ctx, millis(off)), beat, w.now)
 }
 
 // move puts every deadline later by some milliseconds, and all that one is worked out from.

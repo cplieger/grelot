@@ -13,8 +13,7 @@ import (
 
 // Due does what the time brings, once a minute, each thing once: the time of a question is over; a day has come that
 // work waited for; nobody has taken work that is free for [rule.FreeFor]; nobody has unfinished work or anything in it
-// for [rule.UnkeptFor], and then for as long again. Like [Store.EndNames] it does nothing while the last
-// beat is further away than [rule.OffAfter].
+// for [rule.UnkeptFor], and then for as long again.
 func (s *Store) Due(ctx context.Context) error {
 	var faults error
 	for _, d := range []struct {
@@ -29,7 +28,7 @@ func (s *Store) Due(ctx context.Context) error {
 		{askedRoots, millis(rule.UnkeptFor), work.asksUser},
 	} {
 		due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-			return each[int64](ctx, w, d.query, w.now, millis(rule.OffAfter), w.now-d.after)
+			return each[int64](ctx, w, d.query, w.now-d.after)
 		})
 		if err == nil {
 			_, err = oneByOne(ctx, s, due, func(w work, ctx context.Context, id int64) (none struct{}, err error) { return none, d.do(w, ctx, id) })
@@ -119,7 +118,7 @@ func (w work) says(ctx context.Context, item int64, news []rule.News, why rule.W
 
 // still says whether a root is one of those that a query finds, in the save that acts on it.
 func (w work) still(ctx context.Context, query string, root int64) (bool, error) {
-	all, err := each[int64](ctx, w, query, w.now, millis(rule.OffAfter), w.now-millis(rule.UnkeptFor))
+	all, err := each[int64](ctx, w, query, w.now-millis(rule.UnkeptFor))
 	return slices.Contains(all, root), err
 }
 
@@ -177,23 +176,23 @@ func (w work) calledAtOnce(ctx context.Context, freed []int64, owner int64) erro
 
 const (
 	everybody = "select id from agents where id > 1 and ended_at is null order by name"
-	overDays  = "select distinct item from needs indexed by needs_day where day_at <= ?3 and day_at is not null and met_at is null and day_at <= ?1 and " + beating + " limit 1000"
+	overDays  = "select distinct item from needs indexed by needs_day where day_at <= ? and day_at is not null and met_at is null limit 1000"
 	// untold are the free ones that nobody at the place has heard of: work that can start, or a document.
 	untold = `i.free_at is not null and i.told_at is null and i.owner is null
-		and (i.document = 1 and i.state is null or i.state = 'open' and i.ready_at <= ?3` + noWorkIn + ")"
-	freeRoots  = "select distinct i.root from items i indexed by items_untold where i.free_at <= ?3 and " + beating + " and " + untold + " limit 1000"
+		and (i.document = 1 and i.state is null or i.state = 'open' and i.ready_at <= ?1` + noWorkIn + ")"
+	freeRoots  = "select distinct i.root from items i indexed by items_untold where i.free_at <= ?1 and " + untold + " limit 1000"
 	freeInRoot = `select i.id from items i indexed by items_root where i.root = ?1 and i.free_at <= ?2 and i.told_at is null and i.owner is null
 		and (i.document = 1 and i.state is null or i.state = 'open' and i.ready_at <= ?2` + noWorkIn + ") order by i.first desc, i.id"
 	// knowFree are those whom the posting of ?1 has woken when it could start already.
 	knowFree = `select n.agent from news n cross join items i on i.id = n.item where n.item = ?1 and n.wakes = 1 and i.ready_at = i.created_at and not exists(select 1 from moves m where m.item = i.id)`
 	// nobodys says of a root r with unfinished work in it that nobody has it, nor any of that.
 	nobodys = `r.owner is null and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open') and u.owner is not null)`
-	// quiet says of it that nobody finished any work in it since ?3, nor gave any back or put it there.
-	quiet = `not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.rests_at > ?3)
-		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open') and u.free_at > ?3)`
-	unkeptRoots = `select r.id from (select distinct root from items indexed by items_unowned where free_at is not null and state in ('idea', 'open') and free_at <= ?3) o cross join items r on r.id = o.root
-		where ` + beating + " and r.called_at is null and r.kept = 0 and " + nobodys + " and " + quiet + " limit 1000"
-	askedRoots = `select r.id from items r indexed by items_called where r.called_at <= ?3 and r.user_at is null and r.called_at is not null and ` + beating + " and " + nobodys + " and " + quiet + `
+	// quiet says of it that nobody finished any work in it since ?1, nor gave any back or put it there.
+	quiet = `not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.rests_at > ?1)
+		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open') and u.free_at > ?1)`
+	unkeptRoots = `select r.id from (select distinct root from items indexed by items_unowned where free_at is not null and state in ('idea', 'open') and free_at <= ?1) o cross join items r on r.id = o.root
+		where r.called_at is null and r.kept = 0 and ` + nobodys + " and " + quiet + " limit 1000"
+	askedRoots = `select r.id from items r indexed by items_called where r.called_at <= ?1 and r.user_at is null and r.called_at is not null and ` + nobodys + " and " + quiet + `
 		and exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open')) limit 1000`
 	lostRoots = `select r.id from json_each(?1) cross join items r on r.id = value where r.parent is null and r.state in ('idea', 'open') and ` + nobodys + `
 		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.rests_at > ?3 and u.owner is not ?2)`

@@ -58,7 +58,7 @@ func TestRefusedSaves(t *testing.T) {
 	c.put("update agents set described_at = 1 where id = ?", c.id["works"])
 	text, given := "new", c.give("eve", plenty).Given
 	calls := map[string]func(context.Context) error{
-		"Beat":    func(ctx context.Context) error { _, err := c.Beat(ctx); return err },
+		"Beat":    c.Beat,
 		"Machine": func(ctx context.Context) error { _, err := c.Machine(ctx, "new"); return err },
 		"Register": func(ctx context.Context) error {
 			_, err := c.Register(ctx, store.Session{Machine: 1, Tool: "claude", ID: "new"}, store.Details{Name: "new", Description: "new"})

@@ -542,8 +542,7 @@ func TestDue(t *testing.T) {
 		c.t.Helper()
 		for range n {
 			c.clock.forward(time.Minute)
-			_, err := c.Beat(c.t.Context())
-			ok(c.t, err)
+			ok(c.t, c.Beat(c.t.Context()))
 			ok(c.t, c.Due(c.t.Context()))
 		}
 	}

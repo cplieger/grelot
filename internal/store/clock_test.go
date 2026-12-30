@@ -5,6 +5,8 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"log/slog"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -92,6 +94,26 @@ func (h *home) times() map[string]time.Duration {
 	return all
 }
 
+// told holds the log to the moves of the deadlines: each is said once, with how far it was.
+func (h *home) told(moves ...time.Duration) {
+	h.t.Helper()
+	var want []string
+	for _, m := range moves {
+		if m != 0 {
+			want = append(want, fmt.Sprintf("seconds=%v", slog.Float64Value(m.Seconds())))
+		}
+	}
+	var got []string
+	for line := range strings.Lines(h.log.String()) {
+		if _, far, moved := strings.Cut(strings.TrimSpace(line), "msg=clock.gap.moved "); moved {
+			got = append(got, far)
+		}
+	}
+	if !slices.Equal(got, want) {
+		h.t.Errorf("the log says that the deadlines moved by %q, want %q", got, want)
+	}
+}
+
 // "Time stands still while the server is off."
 func TestBeat(t *testing.T) {
 	t.Parallel()
@@ -116,9 +138,11 @@ func TestBeat(t *testing.T) {
 			if after := h.times(); !moved(before, after, c.moves) {
 				t.Errorf("before: %v\nafter: %v\nwant each %v later", before, after, c.moves)
 			}
-			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
-				t.Errorf("the next beat = %v, %v, want 0: the gap counts once", got, err)
+			ok(t, h.Beat(t.Context()))
+			if after := h.times(); !moved(before, after, c.moves) {
+				t.Error("the next beat has moved them once more: the gap counts once")
 			}
+			h.told(c.moves)
 		})
 	}
 	t.Run("a beat each minute moves nothing", func(t *testing.T) {
@@ -127,9 +151,7 @@ func TestBeat(t *testing.T) {
 		before := h.times()
 		for range 30 {
 			h.clock.forward(time.Minute)
-			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
-				t.Fatalf("Beat() = %v, %v, want 0", got, err)
-			}
+			ok(t, h.Beat(t.Context()))
 		}
 		h.stop()
 		h.open()
@@ -148,9 +170,8 @@ func TestBeat(t *testing.T) {
 			h.fill()
 			before := h.times()
 			h.clock.forward(c.off)
-			if got, err := h.Beat(t.Context()); err != nil || got != c.moves {
-				t.Errorf("Beat() = %v, %v, want %v", got, err, c.moves)
-			}
+			ok(t, h.Beat(t.Context()))
+			h.told(c.moves)
 			if after := h.times(); !moved(before, after, c.moves) {
 				t.Errorf("before: %v\nafter: %v\nwant each %v later", before, after, c.moves)
 			}
@@ -163,10 +184,9 @@ func TestBeat(t *testing.T) {
 		h.agent("eve")
 		for _, jump := range []time.Duration{365 * day, -365 * day} {
 			h.clock.forward(jump)
-			_, err := h.Beat(t.Context())
-			ok(t, err)
+			ok(t, h.Beat(t.Context()))
 			if jump > 0 {
-				_, err = h.Caller(t.Context(), h.on("one", "eve"))
+				_, err := h.Caller(t.Context(), h.on("one", "eve"))
 				ok(t, err)
 			}
 		}
@@ -202,8 +222,10 @@ func TestBeat_restoredBackup(t *testing.T) {
 					t.Errorf("%s moved by %v, want %v", column, got-was, c.moves)
 				}
 			}
-			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
-				t.Errorf("the next beat = %v, %v, want 0", got, err)
+			once := h.times()
+			ok(t, h.Beat(t.Context()))
+			if !maps.Equal(h.times(), once) {
+				t.Error("the next beat has moved them once more")
 			}
 		})
 	}
@@ -227,16 +249,48 @@ func TestBeat_comesFirst(t *testing.T) {
 	}
 	c.clock.forward(30 * day)
 	nothing("the clock jumped")
-	off, err := c.Beat(t.Context())
-	if err != nil || off != 30*day {
-		t.Fatalf("Beat() = %v, %v, want 30 days", off, err)
-	}
+	ok(t, c.Beat(t.Context()))
+	c.told(30 * day)
 	nothing("the beat has moved the deadlines")
 	c.clock.forward(10 * time.Minute) // as late as a beat of a running server can be
 	if gone := c.sweep(); !slices.Equal(gone, []int64{soon.Item.ID}) {
 		t.Errorf("%v ended, want %d", gone, soon.Item.ID)
 	}
 	c.lasts(long, 3*day-10*time.Minute)
+}
+
+// A clock goes a month ahead and is put right again. What is written before the next beat has the time of the new clock, and
+// goes with the old one neither forward nor back.
+func TestBeat_comesFirstInEachSave(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	all := map[int64]string{c.post("ann", atX, "").Item.ID: "before"}
+	for _, jump := range []time.Duration{30 * day, -30 * day} {
+		clock := map[bool]string{true: "a month ahead", false: "put right"}[jump > 0]
+		c.clock.forward(jump)
+		all[c.post("ann", atX, "").Item.ID] = clock
+		name := c.agent("new-" + strings.Fields(clock)[0])
+		q := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: day}).ID
+		ok(t, c.Beat(t.Context()))
+		if gone, err := c.EndNames(t.Context()); err != nil || len(gone) != 0 {
+			t.Errorf("%s: EndNames() = %v, %v, want nobody", clock, gone, err)
+		}
+		ok(t, c.Due(t.Context()))
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Errorf("%s: %v ended", clock, gone)
+		}
+		for id, was := range all {
+			if end := c.ends(id); !end.Equal(c.now().Add(3 * day)) {
+				t.Errorf("%s: what was written %s ends in %v", clock, was, end.Sub(c.now()))
+			}
+		}
+		if end := time.UnixMilli(get[int64](c.home, "select ends_at from agents where id = ?", name)); !end.Equal(c.now().Add(day)) {
+			t.Errorf("%s: a new name ends in %v", clock, end.Sub(c.now()))
+		}
+		if end := c.show("ann", q).Item.Question.Closes; !end.Equal(c.now().Add(day)) {
+			t.Errorf("%s: a new question closes in %v", clock, end.Sub(c.now()))
+		}
+	}
 }
 
 // It can also jump between the look for what is over and the end of one thing.

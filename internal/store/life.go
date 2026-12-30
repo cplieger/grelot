@@ -177,7 +177,7 @@ type Gone struct {
 // messages, paths and follows wait for them.
 func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-		return each[int64](ctx, w, overNames, w.now, millis(rule.OffAfter), millis(rule.NameLasts))
+		return each[int64](ctx, w, overNames, w.now, millis(rule.NameLasts))
 	})
 	if err != nil {
 		return nil, err
@@ -188,9 +188,9 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 
 // endName ends a name when its time is still over.
 func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
-	name, over, err := one[string](ctx, w, `update agents set ended_at = ?1, ends_at = ?1 + ?4
-		where id = ?3 and ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?5 <= ?1 and `+beating+` returning name`,
-		w.now, millis(rule.OffAfter), id, millis(rule.NameWaits), millis(rule.NameLasts))
+	name, over, err := one[string](ctx, w, `update agents set ended_at = ?1, ends_at = ?1 + ?3
+		where id = ?2 and ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?4 <= ?1 returning name`,
+		w.now, id, millis(rule.NameWaits), millis(rule.NameLasts))
 	if err != nil || !over {
 		return g, err
 	}
@@ -219,5 +219,5 @@ const (
 	takenFrom  = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
 	agentsHere = agentFields + "where a.machine = ?1 and a.tool = ?2 and (a.ended_at is null or a.ends_at > ?3) order by a.heard_at desc limit 50"
 	// a turn keeps a name as well, and its 24 hours count from when it does no longer
-	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?3 <= ?1 and " + beating + " order by ends_at limit 1000"
+	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?2 <= ?1 order by ends_at limit 1000"
 )

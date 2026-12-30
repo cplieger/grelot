@@ -49,11 +49,8 @@ func (s *Server) Run(ctx context.Context) error {
 // pass is one round. Whether the server is well hangs on its first save alone: one thing that cannot end, of thousands, is said
 // in the log, and in the time of the last round without a fault.
 func (s *Server) pass(ctx context.Context) {
-	off, err := s.store.Beat(ctx)
+	err := s.store.Beat(ctx)
 	saves := err == nil
-	if off != 0 {
-		s.log.InfoContext(ctx, "clock.gap.moved", "seconds", off.Seconds())
-	}
 	names, nameErr := s.store.EndNames(ctx)
 	for _, n := range names {
 		s.log.InfoContext(ctx, "names.name.ended", "name", n.Name)

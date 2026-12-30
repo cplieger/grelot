@@ -422,8 +422,7 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	question := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: 30 * time.Minute}).ID
 	for range 60 {
 		c.forward(time.Minute)
-		_, err := c.Beat(t.Context())
-		ok(t, err)
+		ok(t, c.Beat(t.Context()))
 		ok(t, c.Due(t.Context()))
 	}
 	c.stop()

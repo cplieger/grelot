@@ -307,7 +307,7 @@ func (w work) askedIn(ctx context.Context, question int64) (a asking, author int
 // questionEnds closes a question when its time is over. The clock looks once a minute, and whoever does something with one
 // in between comes here first: see [work.reached].
 func (w work) questionEnds(ctx context.Context, id int64) error {
-	over, _, err := one[bool](ctx, w, "select coalesce(closed_at is null and closes_at <= ?1, 0) and "+beating+" from items where id = ?3", w.now, millis(rule.OffAfter), id)
+	over, _, err := one[bool](ctx, w, "select coalesce(closed_at is null and closes_at <= ?, 0) from items where id = ?", w.now, id)
 	if err != nil || !over {
 		return err
 	}
@@ -401,7 +401,7 @@ func (w work) reasks(ctx context.Context, v *wave, n *node, was rule.Item, a *As
 }
 
 const (
-	overQuestions = "select id from items indexed by items_closes where closes_at <= ?3 and closes_at is not null and closed_at is null and closes_at <= ?1 and " + beating + " limit 1000"
+	overQuestions = "select id from items indexed by items_closes where closes_at <= ? and closes_at is not null and closed_at is null limit 1000"
 	// overAbove are the questions that ?1 lies in, itself too, whose time is over at ?2.
 	overAbove = `with recursive up(id, parent) as (select id, parent from items where id = ?1 union all select p.id, p.parent from up cross join items p on p.id = up.parent)
 		select q.id from up cross join items q on q.id = up.id where q.asks = 1 and q.closed_at is null and q.closes_at <= ?2`

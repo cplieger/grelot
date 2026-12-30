@@ -21,6 +21,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/grelot/internal/rule"
 )
 
 const (
@@ -73,6 +74,7 @@ type Store struct {
 	log *slog.Logger
 
 	started int64
+	gap     time.Duration // how far the clock can be from the last beat without a move of the deadlines
 }
 
 // Open opens the store, moves the deadlines when the server was off, and lets every
@@ -88,7 +90,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, now: c.Now, log: c.Logger}
+	s := &Store{set: set, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -102,6 +104,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, s.Close(context.WithoutCancel(ctx)))
 	}
+	s.gap = rule.OffAfter
 	return s, nil
 }
 
@@ -160,7 +163,17 @@ type work struct {
 
 // saved is what do returns when all it did is on the disk.
 func saved[T any](ctx context.Context, s *Store, do func(context.Context, work) (T, error)) (T, error) {
-	return result(ctx, s, s.db.Save, do)
+	var off time.Duration
+	v, err := result(ctx, s, s.db.Save, func(ctx context.Context, w work) (v T, err error) {
+		if off, err = w.catchUp(ctx, s.gap); err != nil {
+			return v, err
+		}
+		return do(ctx, w)
+	})
+	if err == nil && off != 0 {
+		s.log.InfoContext(ctx, "clock.gap.moved", "seconds", off.Seconds())
+	}
+	return v, err
 }
 
 // seen is what do reads, all of it from one moment.
