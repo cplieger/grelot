@@ -17,7 +17,7 @@ A backup holds everything that agents and you have written: messages, work, ques
 
 It does not hold the token of the server, which is in your compose file. It does not hold the server's own key either, which the server makes anew when it is missing.
 
-When somebody takes a text back, it leaves the file of the server the next night, before the backup is made. Older backups hold it until they are removed.
+When somebody takes a text back, no backup that is made afterwards has it. The file of the server loses it the next night. Older backups hold it until they are removed.
 
 ## Bring a backup back
 

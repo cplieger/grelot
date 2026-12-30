@@ -51,11 +51,15 @@ var part = sqlitestore.Part{
 }
 
 // anew has a store that was put back take no page and no wake of before for one of its own, and wake again whoever has something
-// to read in it.
-func anew(ctx context.Context, _, tx *sqlitestore.Tx) error {
+// to read in it. Where no file of today says which numbers were given out since, those of the items go on far behind the last one:
+// a link of today must not lead to something else.
+func anew(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	_, err := tx.ExecContext(ctx, "update clock set restored = 1, mark = "+newMark)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, "update agents set signalled_at = null where signalled_at is not null")
+	}
+	if err == nil && today == nil {
+		_, err = tx.ExecContext(ctx, "update sqlite_sequence set seq = seq + 10000 where name = 'items'")
 	}
 	return err
 }
@@ -75,6 +79,9 @@ type Config struct {
 	// Old takes only a store that is there: a first start is not for a command to make.
 	Old bool
 }
+
+// KeyFile is where the server has its own key. It is in no backup.
+func (c Config) KeyFile() string { return filepath.Join(c.Dir, "key", "key") }
 
 func (c Config) library() sqlitestore.Config {
 	return sqlitestore.Config{
@@ -139,6 +146,9 @@ func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, err
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, fmt.Errorf("%w, and the folder of the backups cannot be read: %w", missing, err)
 	case len(left) > 0:
+		return nil, missing
+	}
+	if _, err := os.Lstat(c.KeyFile()); !errors.Is(err, fs.ErrNotExist) { // the server makes it once there is a store
 		return nil, missing
 	}
 	set, err := sqlitestore.Create(ctx, c.library())

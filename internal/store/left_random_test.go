@@ -623,7 +623,7 @@ func (p *everybody) sweeps(all bool) []string {
 	night := today != p.night
 	ok(p.t, p.Due(p.t.Context()))
 	if night {
-		_, err := p.Night(p.t.Context(), 0)
+		_, err := p.Night(p.t.Context())
 		ok(p.t, err)
 	}
 	p.night = today

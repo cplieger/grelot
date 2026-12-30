@@ -101,7 +101,10 @@ func TestWatcher(t *testing.T) {
 	}
 	select {
 	case got := <-next:
-		t.Errorf("a second wake before the inbox was confirmed: %+v", got)
+		if got.Wake != "" {
+			t.Errorf("a second wake before the inbox was confirmed: %+v", got)
+		}
+		next = c.eve.watch(t.Context(), has) // its time had run out
 	default:
 	}
 	c.eve.reads()

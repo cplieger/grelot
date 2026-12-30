@@ -13,11 +13,7 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-const (
-	beat = time.Minute
-	// afterBackup is how long after the night's backup the clockwork looks what of the night is still to do.
-	afterBackup = time.Hour
-)
+const beat = time.Minute
 
 // Healthz answers whether the clockwork runs, and can save. It may miss two beats.
 func (s *Server) Healthz() http.Handler {
@@ -37,15 +33,17 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
-// watcher can wake. Beside that the backups of the nights are made.
+// watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small.
 func (s *Server) Run(ctx context.Context) error {
 	if s.store == nil {
 		err := s.notice(ctx)
 		<-ctx.Done()
 		return err
 	}
+	nights, stop := context.WithCancel(ctx)
+	defer stop()
+	go s.nights(nights) // nothing waits for it: it can wait for a backup on a share that is silent
 	if s.backups != nil {
-		nights, stop := context.WithCancel(ctx)
 		over := make(chan struct{})
 		go func() {
 			defer close(over)
@@ -81,7 +79,6 @@ func (s *Server) pass(ctx context.Context) {
 	if len(roots) > 0 {
 		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
 	}
-	s.night(ctx)
 	err = errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
 	s.faulty = err != nil
 	err = errors.Join(err, s.notice(ctx))
@@ -96,21 +93,28 @@ func (s *Server) pass(ctx context.Context) {
 	s.clock.Set(saves)
 }
 
-// night does what the backup of the night has not done, as when its folder is gone. When it fails, as with too little room for a second copy
-// of the file, nothing else does, and it comes again a night later.
-func (s *Server) night(ctx context.Context) {
-	began := s.now()
-	if began.Before(s.notBefore) {
-		return
-	}
-	_, err := s.store.Night(ctx, afterBackup)
-	switch {
-	case ctx.Err() != nil: // the server stops
-	case err != nil:
-		s.notBefore = rule.Night(began)
-		s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
-	default:
-		s.notBefore = time.Time{}
+// nights does the work of each night, and at once that of a night that was missed. When it fails, as with too little room for a
+// second copy of the file, nothing else does, and it comes again a night later.
+func (s *Server) nights(ctx context.Context) {
+	for ctx.Err() == nil {
+		began := s.now()
+		_, err := s.store.Night(ctx)
+		if ctx.Err() != nil { // the server stops
+			return
+		}
+		s.words.Store(err != nil)
+		if err != nil {
+			s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
+		}
+		for next := rule.Night(began); s.now().Before(next); {
+			t := time.NewTimer(min(next.Sub(s.now()), time.Hour)) // the clock can be set
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+				t.Stop()
+				return
+			}
+		}
 	}
 }
 

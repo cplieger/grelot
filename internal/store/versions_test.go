@@ -98,7 +98,7 @@ func TestVersions(t *testing.T) {
 	}
 	night := func() {
 		t.Helper()
-		_, err := c.Night(t.Context(), 0)
+		_, err := c.Night(t.Context())
 		ok(t, err)
 	}
 	night()
@@ -140,7 +140,7 @@ func TestVersions_serverWasOff(t *testing.T) {
 	c.stop()
 	c.clock.forward(60 * day)
 	c.open()
-	_, err := c.Night(t.Context(), 0)
+	_, err := c.Night(t.Context())
 	ok(t, err)
 	if i, v := c.then("ann", d, newClock().now()); i.Text != "whole" || !v.Saved.Equal(newClock().now()) {
 		t.Errorf("it was %q, saved %v", i.Text, v.Saved)
@@ -220,7 +220,7 @@ func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 	for range 45 { // the plan goes on, and every night the older versions are looked through
 		c.forward(day)
 		c.put("update agents set ends_at = ? where ended_at is null", c.now().Add(1000*day).UnixMilli())
-		_, err := c.Night(t.Context(), 0)
+		_, err := c.Night(t.Context())
 		ok(t, err)
 	}
 	if n := len(c.versions("eve", outside)); n != 1 {
@@ -262,7 +262,7 @@ func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 	is("ended")
 	for range 12 {
 		c.passes(30 * day)
-		_, err := c.Night(t.Context(), 0)
+		_, err := c.Night(t.Context())
 		ok(t, err)
 	}
 	is("nearly a year later")
@@ -448,13 +448,13 @@ func TestNight_wordsThatWereReplaced(t *testing.T) {
 				t.Error("it still stands in a table")
 			}
 			c.forward(day)
-			if did, err := c.Night(t.Context(), 0); err != nil || !did {
+			if did, err := c.Night(t.Context()); err != nil || !did {
 				t.Errorf("Night() = %t, %v, want the file written anew", did, err)
 			}
 			if c.inFile(key) {
 				t.Error("it is still in the file")
 			}
-			if did, err := c.Night(t.Context(), 0); err != nil || did {
+			if did, err := c.Night(t.Context()); err != nil || did {
 				t.Errorf("a second Night() = %t, %v, want nothing to do", did, err)
 			}
 		})
@@ -566,7 +566,7 @@ func TestVersions_forget(t *testing.T) {
 		t.Errorf("left are %+v, and it says %d", got, p.Versions)
 	}
 	c.forward(day)
-	if did, err := c.Night(t.Context(), 0); err != nil || !did {
+	if did, err := c.Night(t.Context()); err != nil || !did {
 		t.Fatalf("Night() = %t, %v", did, err)
 	}
 	if c.inFile(key) {
@@ -576,7 +576,7 @@ func TestVersions_forget(t *testing.T) {
 		t.Errorf("the user has deleted all, and there are %+v", c.versions("ann", d))
 	}
 	c.forward(day)
-	_, err := c.Night(t.Context(), 0)
+	_, err := c.Night(t.Context())
 	if ok(t, err); c.inFile(theirs) {
 		t.Error("what the user wrote is still in the file")
 	}

@@ -84,6 +84,13 @@ func TestOpen_firstStart(t *testing.T) {
 			t.Errorf("Open() = %v, want ErrMissing", err)
 		}
 	})
+	t.Run("the key of the server is there, so there was a store", func(t *testing.T) {
+		dir := t.TempDir()
+		touch(t, store.Config{Dir: dir}.KeyFile())
+		if err := open(t, dir); !errors.Is(err, sqlitestore.ErrMissing) {
+			t.Errorf("Open() = %v, want ErrMissing", err)
+		}
+	})
 	t.Run("the log is there, so the file is lost", func(t *testing.T) {
 		dir := t.TempDir()
 		touch(t, dir, "sqlite-live", "grelot.db-wal")

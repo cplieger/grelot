@@ -51,6 +51,24 @@ func (s *Store) Took(ctx context.Context, on Session, wake Wake) error {
 	})
 }
 
+// Unanswered is the last wake of the agent of a session when its watcher has it and the agent was not heard since, with when that
+// was. The time that the server was off does not count, so it is later by that. Without one it is none.
+func (s *Store) Unanswered(ctx context.Context, on Session) (wake Wake, since time.Time, err error) {
+	wake, err = seen(ctx, s, func(ctx context.Context, w work) (wake Wake, err error) {
+		me, err := w.caller(ctx, on)
+		var at maybe
+		if err == nil {
+			_, err = scanned(ctx, w, []any{&wake.Number, &wake.Mark, &at}, unanswered, me.ID)
+		}
+		since = at.Time
+		return wake, err
+	})
+	if off := time.UnixMilli(s.started).Sub(s.ran); err == nil && !since.After(s.ran) {
+		since = since.Add(off)
+	}
+	return wake, since, err
+}
+
 // NoReaction notes that an agent did nothing after a wake. No message can wake it
 // then, and its watcher does not keep its name. The caller decides how long to wait.
 // It changes nothing when the agent did react, or there was another wake since.
@@ -112,6 +130,8 @@ func (w work) armed(ctx context.Context, agent int64, leave bool) error {
 }
 
 const (
+	unanswered = `select wake, (select mark from clock), signalled_at from agents
+		where id = ? and got_wake = wake and missed_at is null and heard_at <= signalled_at`
 	takeWake = `update agents set wake = wake + (signalled_at is null), signalled_at = ?2
 		where id = ?1 and (signalled_at is null or ?3 or signalled_at < ?4 and heard_at <= signalled_at and got_wake <> wake) and ` + newsWakes + ` returning wake, (select mark from clock)`
 	newsWakes   = "exists(select 1" + unreadWakes + ")"

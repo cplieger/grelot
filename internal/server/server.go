@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/core/masked"
@@ -67,7 +68,7 @@ type Server struct {
 
 	backups    *backup.Backups
 	conditions map[string]condition // what is wrong, by its code
-	notBefore  time.Time            // when the file is written anew at the earliest, after that has failed
+	words      atomic.Bool          // what was taken back can still be in the file, for its last night has failed
 	faulty     bool                 // the last pass could not do all that was due
 }
 

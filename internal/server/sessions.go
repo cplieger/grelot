@@ -59,6 +59,7 @@ type session struct {
 	missed  bool  // the last wake was for a wait that could not take it any more
 	exited  bool  // its watcher ended with the last wake
 	away    bool  // the store knows that nothing can wake its agent
+	asked   bool  // the store was asked for a wake from before the start
 	told    bool  // its agent has heard that no watcher runs
 	ended   bool  // the session is over
 	turns   bool  // its tool says when turns begin and end
@@ -177,6 +178,22 @@ func (w *wait) again(got string) (again bool) {
 func (w *wait) takes(got string) (news bool) {
 	w.all.of(w.on, func(o *session) bool { news, o.took = got != "" && o.took != got, got; return false })
 	return news
+}
+
+// isNew reports, once, that the server knows nothing yet of a wake of the session, as after its start.
+func (w *wait) isNew() (is bool) {
+	w.all.of(w.on, func(o *session) bool { is, o.asked = !o.asked && o.wake.Number == 0, true; return false })
+	return is
+}
+
+// had is the wake that a server before this one gave, and that nobody has reacted to: the look for a reaction goes on.
+func (w *wait) had(wake store.Wake, since time.Time) {
+	w.all.of(w.on, func(o *session) bool {
+		if o.wake.Number == 0 {
+			o.wake, o.woken = wake, since
+		}
+		return false
+	})
 }
 
 // give hands a wake to a wait and says how often it has gone out now. It is 0 when no wake

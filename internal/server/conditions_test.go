@@ -3,9 +3,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -67,7 +71,7 @@ func TestConditions_backups(t *testing.T) {
 			t.Fatal(err)
 		}
 		night := rule.Night(time.Now())
-		time.Sleep(time.Until(night) + 26*time.Hour)
+		time.Sleep(time.Until(night) + 25*time.Hour)
 		synctest.Wait()
 		if got, want := l.told("condition.began", "condition.ended", "store.rewrite.done"), []string{"condition.began backup_failed", "store.rewrite.done", "condition.began backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("without the folder it says\n%v, want\n%v", got, want)
@@ -84,6 +88,115 @@ func TestConditions_backups(t *testing.T) {
 		}
 		if want := []string{"backup.made", "condition.ended backup_failed", "condition.ended backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("with the folder again it says %v, want %v", got, want)
+		}
+	})
+}
+
+// A share that has gone silent in the middle of a backup holds up the night's work, and nothing else.
+func TestNights_silentBackup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(time.Millisecond)
+		l.register("ann", "eve")
+		silent, over := make(chan struct{}), make(chan error, 1)
+		go func() {
+			over <- l.store.DB().BackupWith(context.Background(), filepath.Join(t.TempDir(), "silent.db"), func(context.Context, string, sqlitestore.Queryer) (string, error) {
+				<-silent
+				return "", errors.New("it was silent")
+			})
+		}()
+		synctest.Wait()
+		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
+		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{})
+		time.Sleep(time.Until(rule.Night(time.Now())) + 5*beat)
+		short := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "short", KeepMS: 60_000}).Item.ID
+		time.Sleep(3 * beat)
+		synctest.Wait()
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, l.request("ann", "GET", fmt.Sprintf("/api/items/%d", short), nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("a message does not end any more: %d", w.Code)
+		}
+		w = httptest.NewRecorder()
+		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/healthz", nil))
+		if w.Code != http.StatusOK || strings.Contains(l.log.String(), "clock.gap.moved") {
+			t.Errorf("its health is %d, and the clock stood still: %t", w.Code, strings.Contains(l.log.String(), "clock.gap.moved"))
+		}
+		if got := l.told("store.rewrite.done"); len(got) != 0 {
+			t.Errorf("the backup runs, and it says %v", got)
+		}
+		close(silent)
+		<-over
+		synctest.Wait()
+		if got := l.told("store.rewrite.done"); len(got) != 1 {
+			t.Errorf("the backup is over, and it says %v", got)
+		}
+	})
+}
+
+// A disk that takes nothing and gives nothing is said as far as anybody can ask.
+func TestConditions_diskGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(2 * beat)
+		synctest.Wait()
+		saves := storetest.RefuseSaves(t, l.store.DB(), sqlitestore.ErrFull)
+		reads := storetest.FailReads(t, l.store.DB(), errors.New("the disk is gone"))
+		time.Sleep(5 * beat)
+		synctest.Wait()
+		if got, want := l.told("condition.began", "condition.ended"), []string{"condition.began clock_failing", "condition.began store_saves_failing"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+			t.Errorf("it says %v, want %v", got, want)
+		}
+		saves()
+		reads()
+		l.log.Reset()
+		time.Sleep(3 * beat)
+		synctest.Wait()
+		if got, want := l.told("condition.began", "condition.ended"), []string{"condition.ended clock_failing", "condition.ended store_saves_failing"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+			t.Errorf("with the disk again it says %v, want %v", got, want)
+		}
+	})
+}
+
+// A wake that its watcher has goes on waiting for a reaction when the server was started again, and nobody gets a second one.
+func TestWait_reactionOverAStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		l := newLabIn(t, dir, false)
+		time.Sleep(time.Millisecond)
+		l.register("ann", "eve")
+		woken := l.watch()
+		l.send()
+		<-woken
+		l.wait(false) // it says that it has the wake
+		time.Sleep(20 * time.Minute)
+		began, got := l.began, l.got.Load()
+		l.end()
+		time.Sleep(3 * time.Hour) // that the server is off counts for nobody
+		l = newLabIn(t, dir, false)
+		defer l.end()
+		l.began = began
+		l.got.Store(got)
+		again := 0
+		live := func(d time.Duration) {
+			for until := time.Now().Add(d); time.Now().Before(until); {
+				if l.wait(false).Wake != "" {
+					again++
+				}
+			}
+		}
+		live(35 * time.Minute)
+		if l.idle("eve") {
+			t.Error("eve has five minutes left to react, and nothing can wake it")
+		}
+		live(10 * time.Minute)
+		if !l.idle("eve") {
+			t.Error("eve did not react for an hour, and nobody finds out")
+		}
+		if again != 0 {
+			t.Errorf("eve was woken %d times more", again)
 		}
 	})
 }

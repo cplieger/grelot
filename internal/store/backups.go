@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -16,8 +17,7 @@ import (
 // App is how the names of the backups begin.
 const App = "grelot"
 
-// Backup is how the backups of the store are made. open gives the store as it is open now, or nil. Before the one of a night, what
-// was taken back until then leaves the file, see [Store.Night].
+// Backup is how the backups of the store are made. open gives the store as it is open now, or nil.
 func (c Config) Backup(open func() *Store) backup.Config {
 	return backup.Config{
 		Store: c.library(), App: App, Dir: c.backups(), Logger: c.Logger,
@@ -26,14 +26,6 @@ func (c Config) Backup(open func() *Store) backup.Config {
 				return s.set
 			}
 			return nil
-		},
-		Before: func(ctx context.Context) error {
-			s := open()
-			if s == nil {
-				return nil
-			}
-			_, err := s.Night(ctx, 0)
-			return err
 		},
 	}
 }
@@ -55,23 +47,26 @@ func Lost(err error) bool {
 // when the backup was made.
 func (s *Store) Ran() time.Time { return s.ran }
 
-// Wrong are the codes of the library for what is wrong with the file now.
+// Wrong are the codes of the library for what is wrong with the file now. With an error they are those that could be asked.
 func (s *Store) Wrong(ctx context.Context) ([]string, error) {
 	st, err := s.db.State(ctx)
-	return st.Conditions(), err
+	codes := st.Conditions()
+	if err != nil && st.DiskBytes == 0 { // it was not measured
+		codes = slices.DeleteFunc(codes, func(c string) bool { return c == sqlitestore.CondDiskLow })
+	}
+	return codes, err
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of
 // documents, and writes the file anew when a message was taken back since the last time, or versions were deleted by hand. Saves
-// wait for that, some seconds in a large store. It says whether it did. The night begins at [rule.NightAt], and late after that for
-// one that asks only in case the backup has not.
-func (s *Store) Night(ctx context.Context, late time.Duration) (bool, error) {
+// wait for that, some seconds in a large store, and it waits for a backup under way, however long. It says whether it did.
+func (s *Store) Night(ctx context.Context) (bool, error) {
 	var wiped, thinned maybe
 	_, err := seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
 		return scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock")
 	})
 	now := s.now()
-	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location())).Add(late)) }
+	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location()))) }
 	if err == nil && due(thinned) {
 		err = s.save(ctx, func(ctx context.Context, w work) error { return w.thins(ctx) })
 	}

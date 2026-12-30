@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,7 @@ func TestBackup_tables(t *testing.T) {
 	storetest.Backup(t, h.DB(), "testdata/backup.txt")
 }
 
-// "A text that was taken away in the day is in no backup of the night after", nor in the file that is served.
+// A text that was taken away is in no backup from then on, and leaves the store itself the night after.
 func TestBackup_words(t *testing.T) {
 	t.Parallel()
 	const key = "sentinel-key-0123456789abcdef"
@@ -114,38 +115,16 @@ func TestBackup_words(t *testing.T) {
 			if !live() {
 				t.Fatal("it is gone already, so the test would see nothing")
 			}
-			c.forward(18 * time.Hour) // three in the night
 			made, file := c.backup(backup.Nightly)
 			if bytes.Contains(file, []byte(key)) {
 				t.Errorf("it stands in %s", made)
 			}
-			if live() {
-				t.Error("it still stands in the store")
+			c.forward(18 * time.Hour) // three in the night
+			if did, err := c.Night(t.Context()); err != nil || !did || live() {
+				t.Errorf("Night() = %t, %v, and it stands in the store: %t", did, err, live())
 			}
 		})
 	}
-}
-
-// Where no backup is made, the clockwork does it: an hour later, and not once more after one that was.
-func TestNight_late(t *testing.T) {
-	t.Parallel()
-	c := newCast(t)
-	night := func(when string, late time.Duration, want bool) {
-		t.Helper()
-		if did, err := c.Night(t.Context(), late); err != nil || did != want {
-			t.Errorf("%s: Night() = %t, %v, want %t", when, did, err, want)
-		}
-	}
-	c.drop("ann", c.post("ann", atX, "words").Item.ID)
-	c.forward(17 * time.Hour) // two in the night
-	night("the clockwork", time.Hour, false)
-	c.forward(time.Hour)
-	night("the clockwork, and there was no backup", time.Hour, true)
-	c.drop("ann", c.post("ann", atX, "words").Item.ID)
-	c.forward(23 * time.Hour)
-	night("the backup", 0, true)
-	c.forward(time.Hour)
-	night("the clockwork, after the backup", time.Hour, false)
 }
 
 // again is the content of a store as text, without what a start and a restore change by themselves: the mark, and which wakes are
@@ -200,7 +179,7 @@ func TestBackup_comesBack(t *testing.T) {
 			t.Parallel()
 			c := lived(t)
 			name, file := c.backup(backup.ByHand)
-			want, last := c.again(), int64(0)
+			want, last, newest := c.again(), int64(0), get[int64](c.home, "select max(id) from items")
 			if over == "an empty folder" {
 				c.stop()
 				ok(t, errors.Join(os.RemoveAll(c.dir), os.MkdirAll(filepath.Join(c.dir, "backups"), 0o700), os.WriteFile(filepath.Join(c.dir, "backups", name), file, 0o600)))
@@ -215,8 +194,9 @@ func TestBackup_comesBack(t *testing.T) {
 			if problems, err := c.DB().Check(t.Context()); err != nil || len(problems) > 0 {
 				t.Errorf("the file has %v, %v", problems, err)
 			}
-			if id := c.post("ann", atX, "new").Item.ID; id <= last {
-				t.Errorf("the number %d comes a second time, after %d", id, last)
+			// Nobody knows which numbers a store that is gone has given out since.
+			if id := c.post("ann", atX, "new").Item.ID; id <= last || over == "an empty folder" && id <= newest+10_000 {
+				t.Errorf("the number %d can have been given before, after %d and %d", id, newest, last)
 			}
 			if _, err := c.Caller(t.Context(), c.on("one", "later")); over != "an empty folder" {
 				refused(t, err, store.NotRegistered)
@@ -250,11 +230,19 @@ func TestEmpty(t *testing.T) {
 	mine := c.task("user", atX)
 	c.hand("user", mine, "user")
 	private := c.post("ann", toEve, "to eve alone").Item.ID
+	ok(t, c.Follow(t.Context(), rule.User, store.Spot{Path: "/workspace/x"}))
+	stale := c.ask("ann", atX, store.Ask{Who: []string{"user"}}).ID
+	c.reply("user", stale, "the last word of the user")
+	c.reply("ann", stale, "and one of ann behind it")
+	if !slices.Contains(c.waits("user"), stale) {
+		t.Fatalf("%v wait for the user, want %d too", c.waits("user"), stale)
+	}
+	c.put("insert into news(agent, item, why, wakes) values(1, ?, 'unkept', 1)", waits)
 	page, wake := c.give("eve", plenty).Given, c.woken("eve")
 
 	e, err := c.Empty(t.Context())
 	ok(t, err)
-	if e.Names < 8 || e.Work != 3 || e.Documents != 1 || e.Questions != 1 || e.Messages != 7 {
+	if e.Names < 8 || e.Work != 3 || e.Documents != 1 || e.Questions != 2 || e.Messages != 8 {
 		t.Errorf("Empty() = %+v", e)
 	}
 	for _, id := range []int64{talk, answer, said, chat, vote, private} {
@@ -278,10 +266,19 @@ func TestEmpty(t *testing.T) {
 	if n := get[int](c.home, "select count(*) from moves where item = ? and what = 'free'", work); n != 1 {
 		t.Errorf("the work was given up %d times", n)
 	}
-	for name, left := range map[string]string{"names": "select count(*) from names where agent > 1", "news": "select count(*) from news", "places": "select count(*) from places"} {
+	for name, left := range map[string]string{"names": "select count(*) from names where agent > 1", "news": "select count(*) from news where agent > 1", "places": "select count(*) from places where agent > 1"} {
 		if n := get[int](c.home, left); n != 0 {
 			t.Errorf("%d %s are left", n, name)
 		}
+	}
+	if news, follows := get[int](c.home, "select count(*) from news where agent = 1 and item = ? and printed_at is null", waits), get[int](c.home, "select count(*) from places where agent = 1"); news != 1 || follows != 1 {
+		t.Errorf("of the user %d news and %d follows are left, want both", news, follows)
+	}
+	if slices.Contains(c.waits("user"), stale) {
+		t.Error("what the user has answered waits for them again")
+	}
+	if n := get[int](c.home, "select count(*) from items where id = ? and closes_at is not null", stale); n != 1 {
+		t.Error("and never closes")
 	}
 	_, err = c.Caller(t.Context(), c.session("eve"))
 	says(t, err, store.NotRegistered, store.Facts{Name: "eve", Ended: c.now()})
@@ -298,7 +295,7 @@ func TestEmpty(t *testing.T) {
 		t.Errorf("the file has %v, %v", problems, err)
 	}
 	c.forward(18 * time.Hour)
-	if _, err = c.Night(t.Context(), 0); err != nil || c.inFile("sentinel message") {
+	if _, err = c.Night(t.Context()); err != nil || c.inFile("sentinel message") {
 		t.Errorf("the words are still in the file, %v", err)
 	}
 }

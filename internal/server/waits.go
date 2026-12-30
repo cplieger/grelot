@@ -67,6 +67,13 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 	if got, ok := wokenBy(string(c.Body.Got)); ok && w.takes(string(c.Body.Got)) {
 		s.noted(ctx, s.store.Took(ctx, me.on, got))
 	}
+	if w.isNew() {
+		wake, since, unknown := s.store.Unanswered(ctx, me.on)
+		s.noted(ctx, unknown)
+		if wake.Number != 0 {
+			w.had(wake, since)
+		}
+	}
 	for deadline := s.now().Add(time.Duration(c.Body.WaitMS) * time.Millisecond); ; {
 		l := s.sessions.outlook(me.on, w)
 		switch {

@@ -230,6 +230,22 @@ func TestStore_lost(t *testing.T) {
 	}
 }
 
+// A store that is lost before there was a backup of it is no first start: the server's own key says so.
+func TestStore_lostWithoutABackup(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	r.register("ann")
+	r.stop()
+	if err := errors.Join(os.RemoveAll(filepath.Join(r.dir, "sqlite-live")), os.RemoveAll(filepath.Join(r.dir, "backups"))); err != nil {
+		t.Fatal(err)
+	}
+	r = start(t, r.dir)
+	r.on("one", "ann").refused("store_not_open", "GET", "/api/me", nil)
+	r.stop()
+	done(t, r.dir, "store", "reset", "grelot")
+	start(t, r.dir).register("ann")
+}
+
 // After a backup came back over a newer store no number is given twice.
 func TestStore_numbers(t *testing.T) {
 	t.Parallel()
@@ -393,6 +409,41 @@ func heavy(t testing.TB) (*running, *life) {
 	return r, l
 }
 
+// cut runs a command again and again and kills it later each time, until it was cut once and came to its end once. after looks at
+// what is there each time.
+func cut(t *testing.T, dir string, args []string, after func(whole bool)) {
+	t.Helper()
+	seen := map[bool]int{}
+	for wait := 60 * time.Millisecond; seen[false] == 0 || seen[true] == 0; wait = wait * 7 / 4 {
+		if wait > 20*time.Second {
+			t.Fatalf("%v came to its end %d times and was cut %d times", args, seen[true], seen[false])
+		}
+		c := prepared(dir, program, args...)
+		said := &output{}
+		c.Stdout, c.Stderr = said, said
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		end := make(chan error, 1)
+		go func() { end <- c.Wait() }()
+		var err error
+		select {
+		case err = <-end:
+		case <-time.After(wait):
+			_ = c.Process.Kill()
+			err = <-end
+		}
+		if exit, failed := errors.AsType[*exec.ExitError](err); failed && exit.Exited() {
+			t.Fatalf("%v has failed: %v\n%s", args, err, said)
+		}
+		seen[err == nil]++
+		after(err == nil)
+		if t.Failed() {
+			return
+		}
+	}
+}
+
 // A power cut in the middle of a backup, of a restore and of `reset messages`: after it the store is as it was or as it should
 // become, and never something between.
 func TestStore_cut(t *testing.T) {
@@ -400,76 +451,58 @@ func TestStore_cut(t *testing.T) {
 	r, l := heavy(t)
 	old := l.says(r)
 	r.stop()
+	look := func(allowed ...string) {
+		t.Helper()
+		if said := done(t, r.dir, "store", "check"); !strings.Contains(said, "in order") {
+			t.Fatal(said)
+		}
+		s := start(t, r.dir)
+		got := l.says(s)
+		s.stop()
+		if !slices.Contains(allowed, got) {
+			t.Error(differs(got, allowed[0]))
+		}
+		if list := done(t, r.dir, "store", "backups"); strings.Contains(list, "cannot be taken back") {
+			t.Errorf("half a backup is in the list:\n%s", list)
+		}
+	}
+	cut(t, r.dir, []string{"store", "backup"}, func(bool) { look(old) })
 	name := saved(t, r.dir)
 	r = start(t, r.dir)
 	l.ann.r = r
 	l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"})
 	now := l.says(r)
 	r.stop()
-	restored := false
-	for what, args := range map[string][]string{"a backup": {"store", "backup"}, "a restore": {"store", "restore", name}} {
-		t.Run(what, func(t *testing.T) {
-			for n := range 5 {
-				c := prepared(r.dir, program, args...)
-				if err := c.Start(); err != nil {
-					t.Fatal(err)
-				}
-				time.Sleep(time.Duration(60+n*110) * time.Millisecond)
-				_ = c.Process.Kill()
-				_ = c.Wait()
-				if said := done(t, r.dir, "store", "check"); !strings.Contains(said, "in order") {
-					t.Fatalf("cut after %d: %s", n, said)
-				}
-				s := start(t, r.dir)
-				got := l.says(s)
-				s.stop()
-				want, is := now, strings.Contains(got, "since the backup")
-				if !is {
-					want = old
-				}
-				if got != want || !is && what == "a backup" && !restored {
-					t.Errorf("cut %d: %s", n, differs(got, want))
-				}
-				restored = restored || !is
-				for b := range strings.SplitSeq(strings.TrimSpace(done(t, r.dir, "store", "backups")), "\n") {
-					if strings.Contains(b, "cannot be taken back") {
-						t.Errorf("cut %d: half a backup is in the list: %s", n, b)
-					}
-				}
-			}
-		})
-	}
-	t.Run("reset messages", func(t *testing.T) {
-		emptied := false
-		for n := range 7 {
-			c := prepared(r.dir, program, "reset", "messages")
-			if err := c.Start(); err != nil {
-				t.Fatal(err)
-			}
-			time.Sleep(time.Duration(100+n*110) * time.Millisecond)
-			_ = c.Process.Kill()
-			_ = c.Wait()
-			s := start(t, r.dir)
-			eve := s.on("one", "eve")
-			got, err := eve.send(t.Context(), "GET", itemPath(l.last, ""), nil, header{httpwire.HeaderPassive, "?1"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			there := got.status == http.StatusOK
-			if !there && !strings.Contains(string(got.body), "not_registered") {
-				t.Errorf("cut %d: %d %s", n, got.status, got.body)
-			}
-			if emptied = emptied || !there; emptied == there {
-				t.Errorf("cut %d: what was emptied is there again", n)
-			}
-			user := s.on("one", "look").register("look")
-			work := ask[wire.Shown](user, "GET", itemPath(l.work, ""), nil)
-			if (work.Item.Owner == "") != emptied || work.Item.Text != "the text of the work" {
-				t.Errorf("cut %d: emptied %t, and the work is %+v", n, emptied, work.Item)
-			}
-			ask[wire.Gone](user, "POST", "/api/me/leave", nil)
-			s.stop()
+	cut(t, r.dir, []string{"store", "restore", name}, func(whole bool) {
+		if whole {
+			look(old)
+		} else {
+			look(now, old)
 		}
+	})
+	emptied := false
+	cut(t, r.dir, []string{"reset", "messages"}, func(whole bool) {
+		s := start(t, r.dir)
+		defer s.stop()
+		eve := s.on("one", "eve")
+		got, err := eve.send(t.Context(), "GET", itemPath(l.last, ""), nil, header{httpwire.HeaderPassive, "?1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		there := got.status == http.StatusOK
+		if !there && !strings.Contains(string(got.body), "not_registered") {
+			t.Errorf("%d %s", got.status, got.body)
+		}
+		if there && (emptied || whole) {
+			t.Errorf("it was emptied: %t, and the message is there: %t", emptied || whole, there)
+		}
+		emptied = !there
+		user := s.on("one", "look").register("look")
+		work := ask[wire.Shown](user, "GET", itemPath(l.work, ""), nil)
+		if (work.Item.Owner == "") != emptied || work.Item.Text != "the text of the work" {
+			t.Errorf("emptied %t, and the work is %+v", emptied, work.Item)
+		}
+		ask[wire.Gone](user, "POST", "/api/me/leave", nil)
 	})
 }
 

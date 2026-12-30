@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -47,7 +48,7 @@ var helps = map[string]string{
 // notOpen is what helps when there is no store to serve. It names no file, since who asks for the health does not sign in.
 const notOpen = "the store is gone or cannot be read, and the server puts nothing in its place: grelotd store backups lists what can come back, and grelotd store restore <name> takes it back. Then start the server again"
 
-// wrong are the codes of all that is wrong now.
+// wrong are the codes of all that is wrong now, with an error as far as it could be asked.
 func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 	if s.store == nil {
 		return []string{condNotOpen}, nil
@@ -56,7 +57,7 @@ func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 		codes = s.backups.State(s.now()).Conditions
 	}
 	ofStore, err := s.store.Wrong(ctx)
-	for code, is := range map[string]bool{condWords: !s.notBefore.IsZero(), condClock: s.faulty} {
+	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty} {
 		if is {
 			codes = append(codes, code)
 		}
@@ -64,11 +65,16 @@ func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 	return append(codes, ofStore...), err
 }
 
-// notice keeps the list of what is wrong, and says in the log of each once that it has begun and once that it is over.
+// notice keeps the list of what is wrong, and says in the log of each once that it has begun and once that it is over. What it
+// cannot ask now is as it was.
 func (s *Server) notice(ctx context.Context) error {
 	codes, err := s.wrong(ctx)
 	if err != nil {
-		return err
+		for _, code := range sqlitestore.Conditions() {
+			if _, was := s.conditions[code]; was && !slices.Contains(codes, code) {
+				codes = append(codes, code)
+			}
+		}
 	}
 	is := make(map[string]condition, len(codes))
 	for _, code := range codes {
@@ -85,5 +91,5 @@ func (s *Server) notice(ctx context.Context) error {
 		}
 	}
 	s.conditions = is
-	return nil
+	return err
 }

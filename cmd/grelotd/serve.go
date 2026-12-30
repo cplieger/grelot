@@ -34,7 +34,7 @@ func serve(ctx context.Context, c config, version string) (err error) {
 	if st != nil {
 		defer func() { err = errors.Join(err, st.Close(context.WithoutCancel(ctx))) }()
 	}
-	key, err := openKey(ctx, filepath.Join(c.dir, "key", "key"))
+	key, err := openKey(ctx, store.Config{Dir: c.dir}.KeyFile())
 	if err != nil {
 		return err
 	}
