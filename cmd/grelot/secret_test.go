@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,40 +32,57 @@ func TestSecret(t *testing.T) {
 	clean := func(r result) result { t.Helper(); return r.ends(0).silent(looks) }
 	text := "Use this:\n\n    " + key + "\n"
 
+	// runs gives the commands that a warning has printed to the shell, as they stand but for what is meant to be filled in.
+	folder := t.TempDir()
+	other := filepath.Join(folder, "other.md")
+	if err := os.WriteFile(other, []byte("without"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fill := strings.NewReplacer("<file>", other, "<title>", "without", "<what came of it>", "it works", "<folder>", folder)
+	runs := func(a agent, r result, want int) (last result) {
+		t.Helper()
+		_, advice, _ := strings.Cut(r.out, "If so, ")
+		advice, _, _ = strings.Cut(advice, "A backup")
+		all := regexp.MustCompile("`(grelot [^`]+)`").FindAllStringSubmatch(advice, -1)
+		if len(all) != want {
+			t.Fatalf("the advice %q has %d commands, want %d", advice, len(all), want)
+		}
+		for _, c := range all {
+			last = clean(a.shell(fill.Replace(c[1])))
+		}
+		return last
+	}
+
 	r := warned(ann.ok(text, "post", "@eve", "how to get in", "--desc", "no change"), "line 3 of the text", "takes it back, for one hour")
 	id := r.id(`Posted (\d+) `)
 	eve.ok("", "inbox").says(key)
-	clean(ann.shell(r.id("`(grelot drop [0-9]+)` takes it back"))).says("Taken back: " + id)
+	runs(ann, r, 1).says("Taken back: " + id)
 	eve.ok("", "show", id).says("it was taken back").silent("sentinel")
 
 	id = clean(ann.ok("a text", "post", "/workspace/x", "how to get in", "--desc", "no change")).id(`Posted (\d+) `)
-	r = warned(eve.ok("It is "+key, "reply", id), "line 1 of the text", "`grelot drop ")
-	clean(eve.shell(r.id("`(grelot drop [0-9]+)` takes it back")))
+	runs(eve, warned(eve.ok("It is "+key, "reply", id), "line 1 of the text", "`grelot drop "), 1)
 	warned(ann.ok("Now it is "+key, "change", id), "line 1 of the text", "`grelot drop "+id+"`")
-	warned(ann.ok("", "change", id, "--title", "it is "+key), "the title", "`grelot drop "+id+"`")
-	clean(ann.ok("", "drop", id))
+	runs(ann, warned(ann.ok("", "change", id, "--title", "it is "+key), "the title", "`grelot drop "+id+"`"), 1)
 
-	task := warned(ann.ok(text, "post", "/workspace/x", "a task", "--task", "--desc", "no change"), "line 3 of the text", "--file='<file>'` puts another text in its place").id(`Posted (\d+) `)
-	clean(ann.ok("without it", "change", task))
-	warned(ann.ok("", "done", task, "it works with "+key), "what came of it", "`grelot done "+task+" '<what came of it>'` puts other words in its place")
-	clean(ann.ok("", "done", task, "it works"))
-	eve.ok("", "show", task).says("it works").silent("sentinel")
+	r = warned(ann.ok(text, "post", "/workspace/x", "a task", "--task", "--desc", "no change"), "line 3 of the text", "--file='<file>'` puts another text in its place, and `grelot change ")
+	task := r.id(`Posted (\d+) `)
+	runs(ann, r, 2)
+	runs(ann, warned(ann.ok("", "change", task, "--title", "it is "+key), "the title", "gives it another one, and `grelot change "), 2)
+	runs(ann, warned(ann.ok("", "done", task, "it works with "+key), "what came of it", "puts other words in its place"), 1)
+	eve.ok("", "show", task).says("it works", "| # without", "| without").silent("sentinel")
+	question := ann.ok("why?", "post", "/workspace/x", "a question", "--ask=@eve", "--desc", "no change").id(`Posted (\d+) `)
+	runs(ann, warned(ann.ok("It is "+key, "change", question), "line 1 of the text", "puts another text in its place"), 1)
 
 	task = ann.post("/workspace/x", "a task", "text", "--task")
-	warned(ann.ok("", "drop", task, "it is "+key), "the reason", "`grelot take "+task+"` brings it back, to be dropped with other words")
-	clean(ann.ok("", "take", task))
+	runs(ann, warned(ann.ok("", "drop", task, "it is "+key), "the reason", "brings it back, to be dropped with other words"), 1)
 	clean(ann.ok("", "drop", task, "it is over"))
 
 	// A document in it has its own way, whatever it lies in.
-	doc := ann.ok(text, "post", ann.post("/workspace/x", "a frame", "text"), "a design", "--doc", "--desc", "no change")
-	warned(doc, "line 3 of the text", " writes, save that, and `grelot change ")
-	id = doc.id(`Posted (\d+) `)
-	file := ann.ok("", "show", id, "--to", t.TempDir()).id(`Written: (\S+)`)
-	clean(ann.saveBack(id, file, func(string) string { return "without\n" }))
-	forget := "`grelot change " + id + " --forget-older` deletes the versions before that"
-	warned(ann.ok("", "change", id, "--title", "it is "+key), "the title", "--title='<title>'` gives it another one, and "+forget)
-	clean(ann.ok("", "change", id, "--title", "a design"))
-	clean(ann.ok("", "change", id, "--forget-older"))
+	r = warned(ann.ok(text, "post", ann.post("/workspace/x", "a frame", "text"), "a design", "--doc", "--desc", "no change"), "line 3 of the text", " writes, save that, and `grelot change ")
+	id = r.id(`Posted (\d+) `)
+	runs(ann, r, 2) // the first one writes the file that is to be changed, and here it is changed behind the second
+	clean(ann.saveBack(id, filepath.Join(folder, id+"-a-design.md"), func(string) string { return "without\n" }))
+	runs(ann, warned(ann.ok("", "change", id, "--title", "it is "+key), "the title", "gives it another one, and `grelot change "+id+" --forget-older` deletes the versions before that"), 2)
 
 	// What only looks like one, and a call that says as JSON what it found.
 	clean(ann.ok("The repair is in 0123456789abcdef0123456789abcdef01234567.", "post", "/workspace/x", "the token refresh", "--desc", "no change"))

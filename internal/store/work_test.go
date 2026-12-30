@@ -533,61 +533,94 @@ func TestEndNames_work(t *testing.T) {
 	c.sound(t, "all of it")
 }
 
-// "What the user wrote is reworded only by the user, a document apart. An agent answers it, or puts work of its own inside;
-// needs, place and owner it can still change."
+// "An agent can reword what the user wrote; nothing is lost by it." They hear of it quietly, also where they do not own it, and
+// whoever opens it sees that there are other words of theirs.
 func TestChange_whatTheUserWrote(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
-	theirs := c.ask("ann", atX, store.Ask{Who: []string{"user"}}).ID
-	task := func(where store.Where) int64 {
-		return c.asks(store.New{By: c.by("user"), Where: where, Title: "the old ones", Text: "begin with those", State: rule.StateOpen}).Item.ID
-	}
-	inIt, free, has := task(in(theirs)), task(atX), task(atX)
-	c.hand("user", has, "eve")
-	idea := c.asks(store.New{By: c.by("user"), Where: atX, Title: "the old ones", Text: "begin with those", State: rule.StateIdea}).Item.ID
-	for name, id := range map[string]int64{"in a question to them": inIt, "that nobody has": free, "that eve has": has, "an idea": idea} {
-		for what, e := range map[string]store.Edit{
-			"the text": {Text: new("in other words")}, "the title": {Title: new("other ones")}, "both, with what it needs": {Title: new("other ones"), Text: new("in other words"), Needs: whole()},
-		} {
-			e.By, e.Item = c.by("eve"), id
-			_, err := c.Change(t.Context(), e)
-			if e, is := errors.AsType[*store.Error](err); !is || e.Code != store.UsersWords {
-				t.Errorf("%s of what is %s: %v, want a refusal", what, name, err)
-			}
-			if i := c.show("eve", id).Item; i.Title != "the old ones" || i.Text != "begin with those" {
-				t.Errorf("%s of what is %s: it says %q, %q now", what, name, i.Title, i.Text)
-			}
-		}
-		c.edit("eve", store.Edit{Item: id, First: new(true)})
-		c.edit("eve", store.Edit{Item: id, Needs: []store.Need{{Words: "the others are done"}}})
-		c.edit("eve", store.Edit{Item: id, Needs: whole()})
-		c.edit("eve", store.Edit{Item: id, State: map[bool]rule.State{true: rule.StateOpen, false: rule.StateIdea}[id == idea]})
-		if id != inIt { // that stays, as an answer does
-			c.edit("eve", store.Edit{Item: id, To: store.Spot{Path: "/workspace/x/sub"}})
-		}
-		c.edit("user", store.Edit{Item: id, Text: new("in my words")})
-		if got := c.show("eve", id).Item.Text; got != "in my words" {
-			t.Errorf("what is %s: the user has changed it, and it says %q", name, got)
-		}
-	}
-	c.drop("eve", free)
-	// Who made the item does not count, only who wrote what it says now.
+	theirs := c.asks(store.New{By: c.by("user"), Where: atX, Title: "the old ones", Text: "begin with those", State: rule.StateOpen}).Item.ID
 	mine := c.task("ann", atX)
-	c.edit("ann", store.Edit{Item: mine, Text: new("as ann sees it")})
-	c.edit("user", store.Edit{Item: mine, Text: new("in my words")})
-	c.edit("ann", store.Edit{Item: mine, Needs: whole()})
-	for _, e := range []store.Edit{{Text: new("as ann sees it")}, {Title: new("another title")}} {
-		e.By, e.Item = c.by("ann"), mine
-		_, err := c.Change(t.Context(), e)
-		refused(t, err, store.UsersWords)
+	c.edit("user", store.Edit{Item: mine, Title: new("the old ones"), Text: new("begin with those")})
+	saved := c.now()
+	quiet := func(p store.Posted) (all []string) {
+		for _, h := range p.Quiet {
+			all = append(all, h.Name+" "+string(h.Why))
+		}
+		return all
 	}
-	if got := c.show("eve", mine).Item.Text; got != "in my words" {
-		t.Errorf("the user has reworded the task of ann, and it says %q", got)
+	for name, id := range map[string]int64{"a task of the user": theirs, "a task of ann in their words": mine} {
+		if s, err := c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || !s.OfUser.IsZero() {
+			t.Errorf("%s says what they wrote, and that there is something else of %v, %v", name, s.OfUser, err)
+		}
+		c.forward(time.Minute)
+		if p := c.edit("ann", store.Edit{Item: id, Text: new("in other words")}); !slices.Equal(quiet(p), []string{"user changed"}) || len(p.Woken) != 0 {
+			t.Errorf("%s was reworded: quietly hear %q, and %+v are woken", name, quiet(p), p.Woken)
+		}
+		s, err := c.Show(t.Context(), c.by("eve"), id, store.Part{})
+		if ok(t, err); s.Item.Text != "in other words" || !s.OfUser.Equal(saved) {
+			t.Errorf("%s says %q, and their own words are of %v, want %v", name, s.Item.Text, s.OfUser, saved)
+		}
+		if i, v := c.then("eve", id, s.OfUser); i.Title != "the old ones" || i.Text != "begin with those" || v.By != "user" {
+			t.Errorf("%s: their own words are %q, %q by %s", name, i.Title, i.Text, v.By)
+		}
+		c.forward(time.Minute)
+		if p := c.edit("ann", store.Edit{Item: id, Title: new("another title")}); quiet(p) != nil {
+			t.Errorf("%s: ann changed her own words, and they hear %q", name, quiet(p))
+		}
+		c.edit("user", store.Edit{Item: id, Title: new("their title")})
+		if s, err = c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || !s.OfUser.IsZero() || len(c.versions("eve", id)) != map[int64]int{theirs: 3, mine: 4}[id] {
+			t.Errorf("%s: they saved it last, and there is something else of %v, with %d versions", name, s.OfUser, len(c.versions("eve", id)))
+		}
 	}
-	c.edit("user", store.Edit{Item: mine, Text: new("once more")})
-	d := c.document("user", atX, "a design").ID
-	c.hand("user", d, "eve")
-	c.save("eve", d, "a better design")
+}
+
+// "A sentence of the user on `done` or `drop` is never cleared away", whatever is said after it and by whom, also when it came
+// with work that they posted as finished. Of the sentences of agents only the last is there.
+func TestShow_whatTheUserSaid(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	p := c.asks(store.New{By: c.by("user"), Where: atX, Title: "a plan", State: rule.StateOpen, Inside: []store.Piece{
+		{Word: "a", Title: "one", State: rule.StateDone, Owner: "ann", Result: "done in May", At: c.now().Add(-90 * day)}, {Word: "b", Title: "two", State: rule.StateOpen},
+	}})
+	said := func(when string, id int64, result string, want ...string) {
+		t.Helper()
+		s, err := c.Show(t.Context(), c.by("eve"), id, store.Part{})
+		ok(t, err)
+		var got []string
+		for _, w := range s.Said {
+			got = append(got, w.Line)
+		}
+		if s.Item.Result != result || !slices.Equal(got, want) {
+			t.Errorf("%s: it says %q, and the user said %q, want %q and %q", when, s.Item.Result, got, result, want)
+		}
+		c.forward(time.Minute)
+	}
+	a, b := p.Numbers["a"], p.Numbers["b"]
+	finish := func(by string, id int64, result string) {
+		t.Helper()
+		_, err := c.Done(t.Context(), store.Hand{By: c.by(by), Item: id, Result: result})
+		ok(t, err)
+	}
+	said("posted as finished", a, "done in May")
+	c.take("ann", a)
+	finish("ann", a, "done once more")
+	said("done again by an agent", a, "done once more", "done in May")
+	finish("user", b, "it works")
+	said("finished", b, "it works")
+	finish("user", b, "it works well")
+	said("said anew", b, "it works well", "it works")
+	c.take("eve", b)
+	finish("eve", b, "eve says so")
+	finish("eve", b, "eve says it again")
+	said("taken and finished by an agent", b, "eve says it again", "it works", "it works well")
+	c.take("eve", b)
+	_, err := c.Drop(t.Context(), c.by("user"), b, "no longer needed")
+	ok(t, err)
+	said("dropped", b, "no longer needed", "it works", "it works well")
+	c.edit("user", store.Edit{Item: c.task("user", atX), Forget: true})
+	c.take("user", b)
+	c.edit("user", store.Edit{Item: b, Forget: true})
+	said("deleted by the user", b, "")
 }
 
 // "The clock, once a minute: a day that has come; work that has been free for five minutes; what nobody has

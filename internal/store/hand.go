@@ -56,7 +56,7 @@ func (w work) take(ctx context.Context, n *node, by rule.Who) (p Posted, err err
 	if n.Dropped || n.State.Finished() {
 		what = noteOpened
 	}
-	if p, err = w.handed(ctx, v, n, what, "", people{}); err == nil {
+	if p, err = w.handed(ctx, v, n, what, people{}); err == nil {
 		p.AtWork, err = w.atWork(ctx, by.Agent, n.root)
 	}
 	return p, err
@@ -203,7 +203,7 @@ func (s *Store) Give(ctx context.Context, h Hand) (Posted, error) {
 		if err != nil {
 			return p, err
 		}
-		return w.handed(ctx, &wave{by: h.By}, &n, what, h.To, calls)
+		return w.handed(ctx, &wave{by: h.By}, &n, what, calls)
 	})
 }
 
@@ -240,6 +240,9 @@ func (s *Store) hands(ctx context.Context, h Hand, do func(context.Context, work
 			return Posted{}, err
 		}
 		p, err := do(ctx, w, n)
+		if err == nil && (n.State.Finished() || n.Dropped || n.Ended) { // what came of it gives way to something else, or to nothing
+			err = w.run(ctx, wipes, w.now)
+		}
 		if err != nil {
 			return Posted{}, err
 		}
@@ -250,8 +253,8 @@ func (s *Store) hands(ctx context.Context, h Hand, do func(context.Context, work
 // handed notes that something has another owner, and tells it who had it and who has it. That is a word:
 // a document does not end just when somebody begins with it. The state of the item stays the one it was, so
 // that a file of it can still be saved.
-func (w work) handed(ctx context.Context, v *wave, n *node, what, words string, calls people) (Posted, error) {
-	err := w.note(ctx, n.id, v.by, what, words)
+func (w work) handed(ctx context.Context, v *wave, n *node, what string, calls people) (Posted, error) {
+	err := w.note(ctx, n.id, v.by, what, "")
 	if err == nil {
 		err = w.word(ctx, n.root)
 	}
@@ -293,7 +296,7 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 }
 
 func (w work) done(ctx context.Context, n *node, h Hand) (Posted, error) {
-	err := w.note(ctx, n.id, h.By, noteDone, h.Result)
+	err := w.note(ctx, n.id, h.By, "done", h.Result)
 	if err == nil {
 		err = w.run(ctx, "update items set owner = coalesce(owner, ?2), result = ?3 where id = ?1", n.id, h.By.Agent, h.Result)
 	}
@@ -326,7 +329,7 @@ func (w work) dropWork(ctx context.Context, n node, by rule.Who, reason string) 
 	v := &wave{by: by}
 	for _, p := range all {
 		if err == nil {
-			err = w.note(ctx, p.id, by, noteDropped, reason)
+			err = w.note(ctx, p.id, by, "dropped", reason)
 		}
 		if err == nil {
 			_, err = w.hears(ctx, v, p.id, p.owner, rule.Dropped)

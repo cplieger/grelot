@@ -80,10 +80,9 @@ func (all rows) above(i row, is func(row) bool) bool {
 	return false
 }
 
-// said is the question to the user in which they have written this, 0 for anything else: "everything the user wrote in it",
-// whoever made the item: the one that it answers, or else the nearest one that it lies in.
+// said is the question to the user in which this lies and holds a word of theirs, 0 for anything else, whoever made the item: the one that it answers, or else the nearest one that it lies in.
 func (l *ledger) said(all rows, i row) (in int64) {
-	if _, wrote := l.handed[i.id]; wrote && !i.back {
+	if len(l.user[i.id]) > 0 && !i.back {
 		if q := all[i.answers]; q.asks && q.toUser && q.root == i.root {
 			return q.id
 		}
@@ -127,18 +126,14 @@ const inDays = int64(day / time.Millisecond)
 // ledger holds what a sweep did to what was there before, and what everybody did before that: it asks what must not have
 // happened, and knows nothing of how the store decides.
 type ledger struct {
-	was, is   rows
-	at        int64              // when it was
-	opened    map[int64]int64    // when somebody last opened a root
-	touched   map[int64]int64    // when somebody last said something in it, or moved, finished or dropped something
-	unheard   map[int64]bool     // the roots that somebody has still to read something in
-	over      map[int64]int64    // when a root ended
-	handed    map[int64]string   // what the user wrote in an item, as they handed it in last
-	words     map[int64]string   // what of that is in questions to them, and was not taken back
-	sentences map[int64][]string // what they closed a question with
-	changed   int64              // what the user has rewritten just now
-	older     func(int64) bool   // whether an older version of a document says what the user handed in last
-	chosen    map[int64]string   // what the answers to a question come to, for one that is closed as it was then
+	book
+	was, is rows
+	at      int64            // when it was
+	opened  map[int64]int64  // when somebody last opened a root
+	touched map[int64]int64  // when somebody last said something in it, or moved, finished or dropped something
+	unheard map[int64]bool   // the roots that somebody has still to read something in
+	over    map[int64]int64  // when a root ended
+	chosen  map[int64]string // what the answers to a question come to, for one that is closed as it was then
 }
 
 func (l *ledger) wrong() (all []string) {
@@ -169,7 +164,7 @@ func (l *ledger) wrong() (all []string) {
 			l.leaves(root, all, says)
 		}
 	}
-	l.ofTheUser(says)
+	l.choices(says)
 	slices.Sort(all)
 	return all
 }
@@ -242,19 +237,21 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 		is, there := l.is[i.id]
 		want := i
 		want.left, want.answers, want.keep = true, 0, 0
-		switch q := l.said(l.was, i); {
+		q := l.said(l.was, i)
+		l.stays[i.id] = q != 0
+		switch {
 		case i.line():
 			lines++
 			if want.parent = root.id; i.id == root.id {
 				want.parent = 0
 			}
 			if q != 0 {
-				want.parent, want.answers, want.text = q, q, l.handed[i.id]
+				want.parent, want.answers = q, q
 			} else if !i.asks {
 				want.text = ""
 			}
 		case q != 0:
-			want.parent, want.answers, want.by, want.chosen, want.author, want.text = q, q, 0, "", rule.User, l.handed[i.id]
+			want.parent, want.answers, want.by, want.chosen = q, q, 0, ""
 			want.document, want.asks, want.state, want.result, want.owner, want.finished, want.closed = false, false, "", "", 0, 0, 0
 			is.by = 0
 		case i.id != root.id:
@@ -290,30 +287,8 @@ func (l *ledger) aYear(root row, all []row, says func(row, string, ...any)) {
 	}
 }
 
-// ofTheUser asks whether every word of the user from questions to them is still there as they wrote it, also what they closed
-// one with, and whether what everybody chose is what counts, until the year of all this is over.
-func (l *ledger) ofTheUser(says func(row, string, ...any)) {
-	for id, text := range l.words {
-		if ended := l.over[l.was[id].root]; ended != 0 && l.at >= ended+365*inDays {
-			delete(l.words, id)
-		} else if i := l.is[id]; i.text != text && (!i.document || !l.older(id)) {
-			says(l.was[id], "the user wrote %q in a question to them, and there is %q", text, l.is[id].text)
-		}
-	}
-	for id, text := range l.handed {
-		if i, there := l.is[id]; there && !i.left && !i.back && !i.document && i.text != text {
-			says(i, "the user wrote %q in it last, and there is %q", text, i.text)
-		}
-	}
-	all := slices.Collect(maps.Values(l.is))
-	for id, sentences := range l.sentences {
-		q, there := l.is[id]
-		for _, s := range sentences {
-			if there && q.toUser && q.result != s && !slices.ContainsFunc(all, func(i row) bool { return i.root == q.root && i.author == rule.User && i.text == s }) {
-				says(q, "the user closed it with %q, and that is nowhere", s)
-			}
-		}
-	}
+// choices asks whether what everybody chose is what counts.
+func (l *ledger) choices(says func(row, string, ...any)) {
 	for id, want := range l.chosen {
 		if q, there := l.is[id]; there && q.asks && q.chosen != want {
 			says(q, "the answers that everybody reads come to %q, and %q counts", want, q.chosen)
@@ -321,22 +296,9 @@ func (l *ledger) ofTheUser(says func(row, string, ...any)) {
 	}
 }
 
-// notes writes down what the user has said and what everybody has chosen, after somebody did something with an item.
+// notes writes down what everybody has chosen, after somebody did something with an item.
 func (l *ledger) notes(is rows) {
 	for id, i := range is {
-		text, known := l.words[id]
-		if known && !i.left && (i.back || id == l.changed) { // it can be what they closed one with
-			for q := range l.sentences {
-				l.sentences[q] = slices.DeleteFunc(l.sentences[q], func(s string) bool { return s == text })
-			}
-		}
-		switch {
-		case i.left:
-		case i.back:
-			delete(l.words, id)
-		case known && id == l.changed, !known && l.said(is, i) != 0:
-			l.words[id] = l.handed[id]
-		}
 		if _, known := l.chosen[id]; i.asks && (i.closed == 0 || !known) {
 			l.chosen[id] = is.counts(i)
 		}
@@ -352,8 +314,9 @@ type everybody struct {
 	*cast
 	*rand.Rand
 	*ledger
-	all []int64
-	log []string
+	all   []int64
+	log   []string
+	night string // the last one
 }
 
 func (p *everybody) one(is func(row) bool) int64 {
@@ -438,7 +401,7 @@ func (p *everybody) kind(n *store.New) {
 // step does one thing as somebody, and says what. What is refused changes nothing.
 func (p *everybody) step() string {
 	p.forward(time.Millisecond)
-	p.was, p.changed = p.is, 0
+	p.was = p.is
 	names := []string{"ann", "eve", "joe"}
 	p.Shuffle(3, func(a, b int) { names[a], names[b] = names[b], names[a] })
 	who := names[0]
@@ -460,10 +423,12 @@ func (p *everybody) step() string {
 		if new.Ask != nil {
 			what += fmt.Sprintf(" asking %+v", *new.Ask)
 		}
-		if got, err = p.Post(ctx, new); err == nil && who == "user" {
-			p.handed[got.Item.ID] = text
-			for i := range new.Inside {
-				p.handed[got.Numbers[new.Inside[i].Word]] = new.Inside[i].Text
+		if got, err = p.Post(ctx, new); err == nil {
+			p.wrote(got.Item.ID, by.Agent, wording{new.Title, new.Text})
+			for _, i := range new.Inside {
+				if p.wrote(got.Numbers[i.Word], by.Agent, wording{i.Title, i.Text}); who == "user" && i.Result != "" {
+					p.says(got.Numbers[i.Word], i.Result)
+				}
 			}
 		}
 	case n < 38:
@@ -482,8 +447,8 @@ func (p *everybody) step() string {
 			r.Choice = ""
 			got, err = p.Reply(ctx, r)
 		}
-		if err == nil && who == "user" {
-			p.handed[got.Item.ID] = strings.TrimSpace(r.Choice + "\n\n" + text) // "the text of the answer begins with it"
+		if err == nil {
+			p.wrote(got.Item.ID, by.Agent, wording{text: strings.TrimSpace(r.Choice + "\n\n" + text)}) // "the text of the answer begins with it"
 		}
 		what = fmt.Sprintf("says %q to %d", strings.TrimSpace(r.Choice+" "+r.Text), id)
 	case n < 58:
@@ -498,11 +463,12 @@ func (p *everybody) step() string {
 		}
 		what = fmt.Sprintf("finishes %d", id)
 		got, err = p.Done(ctx, store.Hand{By: by, Item: id, Result: "done " + text})
-		if err == nil && by.Agent == rule.User && p.was[id].asks {
-			p.sentences[id] = append(p.sentences[id], "done "+text)
-			if p.was[id].author != rule.User { // it is an answer of theirs then
-				p.handed[get[int64](p.home, "select max(id) from items")] = "done " + text
-			}
+		switch q := p.was[id]; {
+		case err != nil || by.Agent != rule.User:
+		case q.asks && q.author != rule.User: // it is an answer of theirs then
+			p.wrote(get[int64](p.home, "select max(id) from items"), rule.User, wording{text: "done " + text})
+		default:
+			p.says(id, "done "+text)
 		}
 	case n < 65:
 		if p.IntN(3) == 0 { // what somebody has written just now
@@ -510,7 +476,9 @@ func (p *everybody) step() string {
 			by.Agent = p.was[id].author
 		}
 		what = fmt.Sprintf("drops %d", id)
-		got, err = p.Drop(ctx, by, id, "dropped "+text)
+		if got, err = p.Drop(ctx, by, id, "dropped "+text); err == nil && by.Agent == rule.User {
+			p.dropped(id, "dropped "+text)
+		}
 	case n < 69:
 		said = p.was[id].owner != by.Agent || p.was[id].state.Finished()
 		what = fmt.Sprintf("takes %d", id)
@@ -544,8 +512,7 @@ func (p *everybody) step() string {
 			id = p.all[len(p.all)-1-p.IntN(min(3, len(p.all)))]
 		case 1, 2: // what the user wrote, which is work or a document
 			id = p.one(func(i row) bool {
-				_, wrote := p.handed[i.id]
-				return wrote && (i.unfinished() || i.document && i.state == "") && (p.IntN(2) == 0 || p.said(p.was, i) != 0)
+				return len(p.user[i.id]) > 0 && (i.unfinished() || i.document && i.state == "") && (p.IntN(2) == 0 || p.said(p.was, i) != 0)
 			})
 		default: // the same of anybody
 			id = p.one(func(i row) bool { return i.unfinished() || i.document })
@@ -564,14 +531,16 @@ func (p *everybody) step() string {
 		}
 		what = fmt.Sprintf("writes %q in %d", new, id)
 		got, err = p.Change(ctx, store.Edit{By: by, Item: id, Text: &new})
-		if err == nil && by.Agent == rule.User {
-			p.handed[id], p.changed = new, id
+		if err == nil {
+			p.wrote(id, by.Agent, wording{p.was[id].title, new})
 		}
 	case n < 83:
 		id = p.one(func(i row) bool { return i.answers != 0 && i.state == "" && !i.back && !i.left })
 		by.Agent = p.was[id].author
 		what, said = fmt.Sprintf("makes work of %d", id), false
-		got, err = p.Change(ctx, store.Edit{By: by, Item: id, State: rule.StateOpen, Title: new("title " + text)})
+		if got, err = p.Change(ctx, store.Edit{By: by, Item: id, State: rule.StateOpen, Title: new("title " + text)}); err == nil {
+			p.wrote(id, by.Agent, wording{"title " + text, p.was[id].text})
+		}
 	case n < 85:
 		id = p.one(unfinished)
 		what, said = fmt.Sprintf("changes what %d needs", id), false
@@ -596,7 +565,7 @@ func (p *everybody) step() string {
 		p.put("update agents set ends_at = ? where ended_at is null", p.now().Add(1000*day).UnixMilli())
 	}
 	if e, no := errors.AsType[*store.Error](err); no {
-		what, p.changed = what+": "+string(e.Code), 0
+		what += ": " + string(e.Code)
 	} else if err != nil {
 		p.t.Fatalf("%s %s: %v\n%s", who, what, err, strings.Join(p.log, "\n"))
 	} else if got.Item.ID != 0 {
@@ -615,10 +584,18 @@ func (p *everybody) step() string {
 	return who + " " + what
 }
 
-// sweeps lets the clock run, and holds what it did to the design.
-func (p *everybody) sweeps() []string {
+// sweeps lets the clock run, and holds what it did, and what the step before it did, to the design. all says to ask for every word
+// of the user, and not only where something has happened.
+func (p *everybody) sweeps(all bool) []string {
 	p.t.Helper()
+	before, today := p.was, p.now().Format(time.DateOnly)
+	night := today != p.night
 	ok(p.t, p.Due(p.t.Context()))
+	if night {
+		_, err := p.Night(p.t.Context())
+		ok(p.t, err)
+	}
+	p.night = today
 	p.was, p.unheard = p.rows(), map[int64]bool{}
 	p.notes(p.was)
 	for _, root := range p.unreadRoots() {
@@ -628,7 +605,7 @@ func (p *everybody) sweeps() []string {
 	ok(p.t, err)
 	p.is, p.at = p.rows(), p.now().UnixMilli()
 	p.all = slices.Sorted(maps.Keys(p.is))
-	wrong := p.wrong()
+	wrong := append(p.wrong(), p.kept(before, night, all)...)
 	if len(p.all) == 0 {
 		p.all = append(p.all, p.post("ann", atX, "").Item.ID)
 		p.is = p.rows()
@@ -721,27 +698,30 @@ func TestLeft_random(t *testing.T) {
 				t.Skip("the time for this test is over")
 			}
 			p := &everybody{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 2)), ledger: &ledger{
-				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, handed: map[int64]string{}, words: map[int64]string{}, sentences: map[int64][]string{}, chosen: map[int64]string{},
+				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, chosen: map[int64]string{}, book: newBook(),
 			}}
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
-			p.older = func(id int64) bool {
-				return slices.ContainsFunc(p.versions("user", id), func(v store.Version) bool {
-					s, err := p.Look(t.Context(), p.by("user"), id, store.Part{Then: v.Saved}) // to open it would move the end
-					ok(t, err)
-					return s.Item.Text == p.handed[id]
-				})
-			}
-			// The user has written a document into a question to them, and eve has it now.
+			// In a question to the user lie a document that they wrote and eve has now, and a task that they finished and eve once more.
 			root := p.task("ann", atX)
 			q := p.ask("ann", in(root), store.Ask{Who: []string{"user"}}).ID
 			d := p.document("user", in(q), "text of the user").ID
 			p.hand("user", d, "eve")
-			p.handed[d], p.words[d] = "text of the user", "text of the user"
-			p.all = []int64{root, q, d, p.post("ann", toEve, "text").Item.ID}
+			p.wrote(d, rule.User, wording{"a plan", "text of the user"})
+			done := p.task("ann", in(q))
+			for _, h := range []store.Hand{{By: p.by("user"), Result: "it was enough"}, {By: p.by("eve"), Result: "it is more now"}} {
+				h.Item = done
+				_, err := p.Take(t.Context(), h)
+				ok(t, err)
+				_, err = p.Done(t.Context(), h)
+				ok(t, err)
+			}
+			p.wrote(done, p.id["ann"], wording{"a task", ""})
+			p.says(done, "it was enough")
+			p.all = []int64{root, q, d, done, p.post("ann", toEve, "text").Item.ID}
 			p.is = p.rows()
 			for n := range 120 {
 				p.log = append(p.log, p.step())
-				wrong := append(p.sweeps(), p.forest().wrong()...)
+				wrong := append(p.sweeps(n%40 == 39), p.forest().wrong()...)
 				if n%40 == 39 {
 					wrong = append(wrong, p.hidden()...)
 				}

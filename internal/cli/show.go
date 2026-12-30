@@ -32,7 +32,7 @@ func (r *run) show(ctx context.Context, args []string) error {
 	}
 	if at.item == 0 {
 		if r.asked.then != "" {
-			return usagef("--at shows one document as it was: `grelot show <number> --at=2026-12-28`")
+			return usagef("--at shows one document or work as it was: `grelot show <number> --at=2026-12-28`")
 		}
 		if *folder != "" {
 			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
@@ -236,9 +236,9 @@ func (r *run) asItWas(ctx context.Context, got *wire.Shown) error {
 	here := r.Now().Location()
 	saved := fmt.Sprintf("@%s saved it at %s", v.SavedBy, v.SavedAt.In(here).Format(exactly))
 	if v.Current {
-		r.out.say("This is what the document says today: %s.", saved)
+		r.out.say("This is what it says today: %s.", saved)
 	} else {
-		r.out.say("This is an older version, and not what the document says today: %s.", saved)
+		r.out.say("This is an older version, and not what it says today: %s.", saved)
 	}
 	var days []string
 	times := map[string][]string{}
@@ -277,6 +277,12 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 			room /= 2
 		}
 		r.whole(&got.Item.Item, why, from, room)
+		if at := got.UserSavedAt; at != nil {
+			r.out.say("The user's own words, of %s: %s", stamp(*at), r.toRun("", "show", digits(int64(got.Item.ID)), opt("at", at.In(r.Now().Location()).Format(exactly))))
+		}
+		for _, s := range got.UserSaid {
+			r.out.say("%s", theirs("The user said of it on "+stamp(s.At), s.Line))
+		}
 	}
 	if what == moreLine {
 		return

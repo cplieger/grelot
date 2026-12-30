@@ -217,7 +217,11 @@ func (w work) plantPart(ctx context.Context, by rule.Who, root, in int64, depth 
 	if owner == 0 {
 		owner = by.Agent
 	}
-	return id, w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", id, when, owner, what, p.Result)
+	said := ""
+	if by.Agent == rule.User {
+		said = p.Result
+	}
+	return id, w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", id, when, owner, what, said)
 }
 
 // plantNeeds says what the work in a tree needs, once all of it is there.

@@ -114,7 +114,7 @@ create index items_untold on items(free_at) where free_at is not null and told_a
 create index items_unowned on items(free_at) where free_at is not null and state in ('idea', 'open');
 create index items_ends on items(ends_at) where ends_at is not null;
 
--- What a document said before each save.
+-- What a document or work said before each save.
 create table versions(
   id integer primary key autoincrement,
   item integer not null references items(id) on delete cascade,
@@ -160,7 +160,7 @@ create table moves(
   happened_at integer not null,
   who integer references agents(id) on delete no action, -- null when it happened by itself
   what text not null check(what in ('taken', 'given', 'free', 'done', 'dropped', 'opened')),
-  words text not null default ''
+  words text not null default '' -- what the user said with it
 ) strict;
 create index moves_item on moves(item);
 

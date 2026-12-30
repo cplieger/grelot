@@ -86,7 +86,7 @@ func (i *Item) Can(by rule.Who, now time.Time) Can {
 	if c.Owned {
 		c.Plan = c.Work && c.Move == nil
 		c.Shelve = c.Plan && f.Shelve(by) == ""
-		c.Forget = f.Document && c.Words == nil
+		c.Forget = c.Words == nil
 		return c
 	}
 	if q := i.Question; q != nil {

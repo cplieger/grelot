@@ -60,7 +60,7 @@ type Posted struct {
 	Again   bool     // this change was saved before, and nothing happened now
 	Unheard bool     // it is the first at a path that its author neither follows nor works at: they hear of nothing new there
 
-	Versions int              // how many older versions of a document there are still, after some were deleted
+	Versions int              // how many older versions there are still, after some were deleted
 	Numbers  map[string]int64 // of the parts that came with it, by their words
 	Finished []int64          // work that was finished with the last work in it
 	Starts   []int64          // work of the one who did it that can start now

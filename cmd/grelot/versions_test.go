@@ -3,11 +3,18 @@
 package main_test
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
 )
 
 // saveBack writes another text into a file of a document and saves it.
@@ -35,13 +42,13 @@ func TestVersions(t *testing.T) {
 	eve.ok("", "show", id).silent("the second half")
 
 	s.later(50 * time.Hour)
-	r := eve.ok("", "show", id, "--at=2020-01-01").says("This is an older version, and not what the document says today: @ann saved it at ", "the second half")
+	r := eve.ok("", "show", id, "--at=2020-01-01").says("This is an older version, and not what it says today: @ann saved it at ", "the second half")
 	at := r.id(`saved it at (\S+)\.`)
 	day, clock, _ := strings.Cut(at, "T")
-	eve.ok("", "show", id, "--at="+day).says("This is what the document says today: @ann saved it at "+day+"T", "Older versions there are, by the clock here: "+day+" ("+clock+")").silent("the second half")
+	eve.ok("", "show", id, "--at="+day).says("This is what it says today: @ann saved it at "+day+"T", "Older versions there are, by the clock here: "+day+" ("+clock+")").silent("the second half")
 	eve.ok("", "show", id, "--at="+at).says("an older version", "the second half") // though both were saved within a second
 	for _, end := range []string{"T23:59", "T23:59:59"} {
-		eve.ok("", "show", id, "--at="+day+end).says("what the document says today")
+		eve.ok("", "show", id, "--at="+day+end).says("what it says today")
 	}
 
 	// The file of today stands there already, unchanged, and holds the same number and the same state.
@@ -62,7 +69,52 @@ func TestVersions(t *testing.T) {
 
 	eve.run("", "change", id, "--forget-older").ends(1).says(id + " is not yours but @ann's")
 	ann.ok("", "change", id, "--forget-older").says("Its older versions are deleted. A backup from before still has them.")
-	eve.ok("", "show", id, "--at=2020-01-01").says("This is what the document says today", "and more").silent("Older versions")
+	eve.ok("", "show", id, "--at=2020-01-01").says("This is what it says today", "and more").silent("Older versions")
+}
+
+// asUser does something as the user through the store, since nobody can sign in yet.
+func (s *server) asUser(do func(context.Context, *store.Store) error) {
+	s.t.Helper()
+	s.stop(syscall.SIGTERM)
+	st, err := store.Open(s.t.Context(), store.Config{Dir: s.dir, Version: "v9.8.7"})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err = errors.Join(do(s.t.Context(), st), st.Close(s.t.Context())); err != nil {
+		s.t.Fatal(err)
+	}
+	*s = *start(s.t, s.dir, s.addr)
+}
+
+// "An agent can reword what the user wrote; nothing is lost by it": whoever opens the task sees the command that gives the user's
+// own words, and each sentence that the user finished it with.
+func TestShow_whatTheUserWrote(t *testing.T) {
+	t.Parallel()
+	s, ann, eve, _, _ := cast(t)
+	user := rule.Who{Agent: rule.User}
+	var id int64
+	s.asUser(func(ctx context.Context, st *store.Store) error {
+		p, err := st.Post(ctx, store.New{By: user, Where: store.Where{Path: "/workspace/x"}, Title: "the old ones", Text: "begin with those", State: rule.StateOpen})
+		id = p.Item.ID
+		return err
+	})
+	task := fmt.Sprint(id)
+	eve.ok("", "show", task).says("| begin with those").silent("The user")
+	ann.ok("in other words", "change", task).says("Changed "+task, "1 find it in their inbox without being woken")
+	r := eve.ok("", "show", task).says("| in other words", "The user's own words, of 20", ": `grelot show "+task+" --at='20")
+	eve.shell(r.id("own words, of [^`]+`(grelot show [^`]+)`")).ends(0).says("This is an older version", "@user saved it at", "| # the old ones", "| begin with those").silent("in other words")
+
+	s.asUser(func(ctx context.Context, st *store.Store) error {
+		_, err := st.Done(ctx, store.Hand{By: user, Item: id, Result: "it was enough"})
+		return err
+	})
+	eve.ok("", "show", task).says("it was enough").silent("The user said")
+	ann.ok("", "take", task)
+	ann.ok("", "done", task, "and more")
+	eve.ok("", "show", task).says("and more", "The user said of it on 20", "| it was enough")
+	ann.ok("", "take", task)
+	ann.ok("", "change", task, "--forget-older").says("Its older versions are deleted, but for the 1 version that @user wrote")
+	eve.ok("", "show", task).says("The user's own words", "| it was enough")
 }
 
 // "With `--doc`, `--file` takes `.md` and `.markdown` only", and what goes with a document goes with nothing else.

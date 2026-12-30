@@ -483,7 +483,7 @@ type ChangeItem struct {
 	KeepMS KeepMS `json:"keep_ms,omitempty"`
 	// Document makes a document of a message.
 	Document bool `json:"document,omitempty"`
-	// ForgetOlder deletes the older versions of a document. What the user wrote goes only by their own word.
+	// ForgetOlder deletes the older versions of a document or work. What the user wrote goes only by their own word.
 	ForgetOlder bool `json:"forget_older,omitempty"`
 	// Task makes work of a message or an idea, and Idea an idea of a message or of work.
 	Task bool `json:"task,omitempty"`
@@ -666,7 +666,7 @@ type Posted struct {
 	Again bool `json:"again,omitempty"`
 	// Parts are the numbers of what came with a new item.
 	Parts []Planted `json:"parts,omitempty"`
-	// Versions is how many older versions of a document there are still, after some were deleted.
+	// Versions is how many older versions there are still, after some were deleted.
 	Versions Count `json:"versions,omitempty"`
 	// Finished is work that was finished with the last work in it, and Starts work of the
 	// one who did this that can start now.
@@ -695,6 +695,8 @@ type Secret struct {
 	// Item is what has that text now, and Of what that is: how to take the words back hangs on it.
 	Item Number `json:"item"`
 	Of   Kind   `json:"of"`
+	// State is how work or a document stands: what is finished has to be taken again before its words can be changed.
+	State State `json:"state,omitempty"`
 }
 
 // Kind is what an item is.
@@ -736,18 +738,18 @@ type ItemQuery struct {
 	After Number `json:"after,omitempty"`
 	// Limit is 200 when it is left out.
 	Limit Limit `json:"limit,omitempty"`
-	// At asks of a document what it said at that time.
+	// At asks of a document or work what it said at that time.
 	At time.Time `json:"at,omitzero"`
 }
 
-// SavedVersion is a document as somebody has saved it.
+// SavedVersion is a document or work as somebody has saved it.
 type SavedVersion struct {
 	SavedAt time.Time `json:"saved_at"`
 	// SavedBy is an agent, or user.
 	SavedBy   string `json:"saved_by"`
 	Title     string `json:"title"`
 	TextBytes Count  `json:"text_bytes,omitempty"`
-	// Current says that it is what the document says today.
+	// Current says that it is what the item says today.
 	Current bool `json:"current,omitempty"`
 }
 
@@ -763,8 +765,12 @@ type Shown struct {
 	Readers []Reader `json:"readers,omitempty"`
 	// NeededBy is the unfinished work that needs it.
 	NeededBy []Number `json:"needed_by,omitempty"`
-	// Version is what of a document was asked for with At. Its title and text stand in Item.
+	// Version is what was asked for with At. Its title and text stand in Item.
 	Version *SavedVersion `json:"version,omitempty"`
+	// UserSavedAt is when the user saved their newest version, left out when what the item says now is theirs, and UserSaid
+	// each sentence that they finished or dropped it with, but for the result it has now.
+	UserSavedAt *time.Time `json:"user_saved_at,omitempty"`
+	UserSaid    []Word     `json:"user_said,omitempty"`
 	// Unheard says that others have said something in it, and that what they say next does not reach the agent.
 	Unheard bool `json:"unheard,omitempty"`
 }

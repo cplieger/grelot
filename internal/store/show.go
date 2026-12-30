@@ -297,9 +297,11 @@ type Shown struct {
 	// NeededBy is the unfinished work that needs it and that the reader can read, a thousand at most.
 	NeededBy []int64
 	Item     Item
-	More     bool     // more follows after Inside
-	Version  *Version // of a document, when it was asked for what it said at some time
-	Unheard  bool     // others have said something in it, and its reader hears of nothing they say next
+	More     bool      // more follows after Inside
+	Version  *Version  // when it was asked for what the item said at some time
+	OfUser   time.Time // when the user saved their newest version of it, zero where what it says now is theirs or there is none
+	Said     []Word    // what the user said when they finished or dropped it, but for the result it has now
+	Unheard  bool      // others have said something in it, and its reader hears of nothing they say next
 }
 
 // Reader is one who has an item in its inbox, or had.
@@ -352,20 +354,20 @@ func (w work) unheardIn(ctx context.Context, agent int64, n *node) (bool, error)
 	return out, err
 }
 
-// inFull gives an opened document all of its text, or what it said at the time that was asked for.
+// inFull gives an opened document all of its text, or one or work what it said at the time that was asked for, and else what more
+// the user wrote in it.
 func (w work) inFull(ctx context.Context, s *Shown, n *node, p Part) (err error) {
-	switch {
-	case n.Document || n.Dropped:
-	case p.Then.IsZero():
-		return nil
-	default:
-		return invalid("at", errcode.FieldUnknown)
-	}
-	if p.After == 0 {
+	if p.After == 0 && (n.Document || n.Dropped) {
 		s.Item.Text, _, err = one[string](ctx, w, "select text from items where id = ?", n.id)
 	}
-	if err == nil && !p.Then.IsZero() {
+	switch {
+	case err != nil:
+	case p.Then.IsZero():
+		err = w.ofUser(ctx, s)
+	case n.holds || n.Dropped || n.Left:
 		s.Version, err = w.was(ctx, &s.Item, p.Then)
+	default:
+		err = invalid("at", errcode.FieldUnknown)
 	}
 	return err
 }

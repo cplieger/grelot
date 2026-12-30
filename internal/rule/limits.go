@@ -32,8 +32,8 @@ const (
 	// LeftFor is how long a line stays of finished work, and of a question to the user what they wrote, from when the
 	// root ended.
 	LeftFor = 365 * 24 * time.Hour
-	// VersionLasts is how long an older version of a document stays after another one took its place, and EachVersionLasts how
-	// long each of them does. Then the last one of each day goes on, and all that the user wrote.
+	// VersionLasts is how long an older version of a document or work stays after another one took its place, and EachVersionLasts how
+	// long each of them does. Then the last one of each day goes on. What the user wrote stays.
 	VersionLasts     = 30 * 24 * time.Hour
 	EachVersionLasts = 24 * time.Hour
 	// QuestionLasts is how long a question to agents is open when nobody says how long, and one to the user

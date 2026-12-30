@@ -17,6 +17,7 @@ import (
 type written struct {
 	field, text, part string
 	of                wire.Kind
+	state             wire.State
 }
 
 // secret is the first of these texts that looks like it holds a password or a key, with an empty kind for none. What the user
@@ -47,11 +48,11 @@ func (s secret) warning(p *store.Posted) *wire.Secret {
 	if s.kind == "" {
 		return nil
 	}
-	item, of := p.Item.ID, kindOf(p.Item.Document, p.Item.Question != nil, p.Item.State != "")
+	item, of, state := p.Item.ID, kindOf(p.Item.Document, p.Item.Question != nil, p.Item.State != ""), wire.State(p.Item.State)
 	if s.part != "" {
-		item, of = p.Numbers[s.part], s.of
+		item, of, state = p.Numbers[s.part], s.of, s.state
 	}
-	return &wire.Secret{Kind: s.kind, Field: s.field, Line: wire.Count(s.line), Item: wire.Number(item), Of: of}
+	return &wire.Secret{Kind: s.kind, Field: s.field, Line: wire.Count(s.line), Item: wire.Number(item), Of: of, State: state}
 }
 
 func kindOf(document, question, work bool) wire.Kind {

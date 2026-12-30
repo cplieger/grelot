@@ -38,7 +38,7 @@ func (f *facts) into() (into []any, done func() error) {
 	var busy, open string
 	var finished, since, asleep, turnEnds maybe
 	into = []any{
-		&f.Author.Agent, &f.Author.Helper, &f.Writer, &f.author, &f.Owner, &f.owner, &f.Document, &f.Dropped, &f.State, &f.Asks, &f.Ended, &f.answers, &f.Voted, &f.Left, &f.TakenBack, &f.Begun, &f.Ready, &open, &f.Closed, &busy,
+		&f.Author.Agent, &f.Author.Helper, &f.author, &f.Owner, &f.owner, &f.Document, &f.Dropped, &f.State, &f.Asks, &f.Ended, &f.answers, &f.Voted, &f.Left, &f.TakenBack, &f.Begun, &f.Ready, &open, &f.Closed, &busy,
 		&created, &f.finisher, &finished, &since, &asleep, &turnEnds,
 	}
 	return into, func() error {
@@ -143,7 +143,7 @@ func (w work) above(ctx context.Context, id int64) (above []rule.Above, ids []in
 
 const (
 	// factFields are what [facts] reads of an item i with its author a and its owner o.
-	factFields = `i.author, i.helper, coalesce(i.saved_by, i.author), a.name || iif(i.helper = '', '', '/' || i.helper), coalesce(i.owner, 0), coalesce(o.name, ''),
+	factFields = `i.author, i.helper, a.name || iif(i.helper = '', '', '/' || i.helper), coalesce(i.owner, 0), coalesce(o.name, ''),
 			i.document = 1 and i.state is null, i.document = 1 and i.state is not null, iif(i.document = 1, '', coalesce(i.state, '')), i.asks = 1, i.asks = 1 and i.closed_at is not null, coalesce(i.answers, 0), i.asks = 0 and i.choices is not null, i.left_over = 1,
 			i.taken_back_at is not null, i.begun_at is not null, i.ready_at is not null, ` + openNumbers + `, ` + closedNow + `, ` + busyIn + `,
 			i.created_at, iif(i.finished_at is null and i.closed_at is null, '', coalesce((select f.name from moves m left join agents f on f.id = m.who where m.item = i.id order by m.id desc limit 1), '')), i.finished_at,

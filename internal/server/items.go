@@ -75,7 +75,8 @@ func itemRows() []row {
 			Name:    "items.get", Method: http.MethodGet, Path: pathItems + "/{id}", Summary: "Open an item",
 			Description: explained("Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.",
 				"`offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.",
-				"`at`: a time, for what a document said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.",
+				"`at`: a time, for what a document or work said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.",
+				"`user_saved_at`: when the user saved their newest version of it, for `at`, left out when what it says now is theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the `result` it has now.",
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.",
 				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.",
@@ -86,8 +87,8 @@ func itemRows() []row {
 		}, (*Server).open),
 		answers(row{
 			helpers: true,
-			Name:    "items.versions", Method: http.MethodGet, Path: pathItems + "/{id}/versions", List: true, Summary: "List the older versions of a document",
-			Description: explained("Each save of other words puts what the document said before aside, for 30 days: every version for a day, and then the last one of each day, in UTC, and all that the user wrote. The newest comes first. Of anything but a document there are none.",
+			Name:    "items.versions", Method: http.MethodGet, Path: pathItems + "/{id}/versions", List: true, Summary: "List the older versions of a document or work",
+			Description: explained("Each save of other words puts what a document or work said before aside, for 30 days: every version for a day, and then the last one of each day, in UTC. What the user saved stays as long as the item, and in a question to them for the year of that. The newest comes first. A message and a question have none.",
 				"`saved_at`, `saved_by`: when somebody saved it, and who. items.get with that time as `at` gives it.",
 				"`title`, `text_bytes`: its title, and how long its text is. `current` stands only in the answer of items.get.",
 			),
@@ -97,16 +98,16 @@ func itemRows() []row {
 			helpers: true,
 			Name:    "items.save", Method: http.MethodPut, Path: pathItems + "/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change an item",
 			Description: explained("Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.",
-				"`title`, `text`: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.",
+				"`title`, `text`: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
-				"`forget_older`: true deletes the older versions of a document at once, for a text that had a key in it, by its owner and the user. What the user wrote stays unless they do it, and `versions` in the answer says how many there still are. A backup from before still has all of them.",
+				"`forget_older`: true deletes the older versions of a document or work at once, for a text that had a key in it, by whoever can change it. What the user wrote and said stays unless they do it, and `versions` in the answer says how many there still are. A backup from before still has all of them.",
 				"`ask`, `choices`, `rows`, `closes_ms`, `closes_after`: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents: how long it is open from now on, and after how many answers the one who asked is woken.",
 				"`task`, `idea`: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.",
 				"`first`, `needs`: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; `part` is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.",
 				"`keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.",
 				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and an answer to a question stays in that. Those hear of it who would hear of something new there and have not had it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.UsersWords, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Voted, store.AnswerStays, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed, store.Over},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Voted, store.AnswerStays, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed, store.Over},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
@@ -160,7 +161,7 @@ func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.N
 	for i := range b.Inside {
 		p, in := &b.Inside[i], fmt.Sprintf("inside[%d].", i)
 		for _, w := range []written{{field: fieldTitle, text: string(p.Title)}, {field: fieldText, text: string(p.Text)}, {field: fieldResult, text: string(p.Result)}} {
-			w.field, w.part, w.of = in+w.field, string(p.Word), kindOf(p.Document, false, p.State != "")
+			w.field, w.part, w.of, w.state = in+w.field, string(p.Word), kindOf(p.Document, false, p.State != ""), wire.State(p.State)
 			all = append(all, w)
 		}
 	}
@@ -359,6 +360,9 @@ type (
 		NeededBy []wire.Number      `json:"needed_by,omitempty"`
 		Version  *wire.SavedVersion `json:"version,omitempty"`
 		Unheard  bool               `json:"unheard,omitempty"`
+
+		UserSavedAt *time.Time  `json:"user_saved_at,omitempty"`
+		UserSaid    []wire.Word `json:"user_said,omitempty"`
 	}
 )
 
@@ -404,13 +408,16 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if err != nil {
 		return shown{}, err
 	}
-	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy), Unheard: got.Unheard}
+	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy), Unheard: got.Unheard, UserSavedAt: moment(got.OfUser)}
 	out.Item.Item = itemOf(&got.Item)
 	if out.Item.Offers, err = s.offers(ctx, me, &got.Item); err != nil {
 		return shown{}, err
 	}
 	if v := got.Version; v != nil {
 		out.Version = new(versionOf(v))
+	}
+	for _, s := range got.Said {
+		out.UserSaid = append(out.UserSaid, wire.Word{At: s.Created, Who: "user", Line: s.Line})
 	}
 	if got.More {
 		out.Next = out.Inside[len(out.Inside)-1].ID

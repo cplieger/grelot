@@ -44,13 +44,13 @@ type saving struct {
 }
 
 // left are those of the older ones that have to be there at a time: "all of the last 24 hours; of older ones the last of each
-// day, in UTC; after 30 days nothing", and "a version by the user is not thinned out before they end".
+// day, in UTC; after 30 days nothing", but "each version that the user saved stays as long as the item".
 func left(all []saving, now time.Time) (kept []saving) {
 	older := all[:len(all)-1]
 	for i, s := range older {
 		day := s.at.Format(time.DateOnly)
 		last := !slices.ContainsFunc(older[i+1:], func(o saving) bool { return o.at.Format(time.DateOnly) == day })
-		if age := now.Sub(s.aside); age < 30*24*time.Hour && (age < 24*time.Hour || last || s.by == "user") {
+		if age := now.Sub(s.aside); s.by == "user" || age < 30*24*time.Hour && (age < 24*time.Hour || last) {
 			kept = append(kept, s)
 		}
 	}
@@ -122,8 +122,8 @@ func TestVersions(t *testing.T) {
 		c.forward(day)
 	}
 	night()
-	if got := c.versions("eve", d); len(got) != 0 {
-		t.Errorf("after 40 days there are %+v", got)
+	if got := c.versions("eve", d); len(got) != 10 || slices.ContainsFunc(got, func(v store.Version) bool { return v.By != "user" }) {
+		t.Errorf("after 40 days there are %+v, want the ten of the user", got)
 	}
 	if i := c.show("eve", d).Item; i.Text != all[len(all)-1].text {
 		t.Errorf("it says %q", i.Text)
@@ -192,26 +192,9 @@ func TestVersions_whatMakesOne(t *testing.T) {
 	}
 }
 
-// "They go with it when it ends": also with a document that the user answered with, of which their words stay.
-func TestVersions_endWithIt(t *testing.T) {
-	t.Parallel()
-	c := newCast(t)
-	w := c.task("ann", atX)
-	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
-	d := c.document("user", in(q), "v1").ID
-	c.save("user", d, "v2")
-	c.done("ann", q)
-	c.done("ann", w)
-	if gone := c.passes(14 * day); len(gone) != 1 {
-		t.Fatalf("%v ended", gone)
-	}
-	if i := c.show("eve", d).Item; i.Text != "v2" || !i.Left || len(c.versions("eve", d)) != 0 {
-		t.Errorf("left is %q, with %d versions", i.Text, len(c.versions("eve", d)))
-	}
-}
-
-// "Everything the user wrote in it" stays with a question to them, whoever has changed it since and however long the plan around it
-// was open, and stands under their name. What they have deleted themselves does not come back.
+// "Of the items in a question to the user, those with a word or a version of theirs stay, with all their versions of the user, for
+// the year", whoever made the item, whoever changed it since and however long the plan around it was open. What they have deleted
+// themselves does not come back, and outside of a question their versions go with the item.
 func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
@@ -219,9 +202,10 @@ func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
 	theirs, anns, gone := c.document("user", in(q), "v1 of the user").ID, c.document("ann", in(q), "v1 of ann").ID, c.document("user", in(q), "sentinel").ID
 	outside := c.document("user", in(w), "v1 of the user").ID
+	c.forward(time.Minute)
 	c.edit("user", store.Edit{Item: theirs, Title: new("the title of the user"), Text: new("v2 of the user")})
 	c.save("user", anns, "of the user")
-	task := c.task("ann", in(q))
+	task, finished := c.task("ann", in(q)), c.task("user", in(q))
 	c.edit("user", store.Edit{Item: task, Text: new("do it so")})
 	for _, d := range []int64{theirs, anns, gone, outside} {
 		c.forward(time.Minute)
@@ -229,36 +213,66 @@ func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 		c.edit("eve", store.Edit{Item: d, Title: new("the title of eve"), Text: new("of eve")})
 	}
 	c.edit("user", store.Edit{Item: gone, Forget: true})
+	c.done("user", finished) // "it works"
+	c.take("eve", finished)
+	_, err := c.Done(t.Context(), store.Hand{By: c.by("eve"), Item: finished, Result: "eve says so"})
+	ok(t, err)
 	for range 45 { // the plan goes on, and every night the older versions are looked through
 		c.forward(day)
 		c.put("update agents set ends_at = ? where ended_at is null", c.now().Add(1000*day).UnixMilli())
 		_, err := c.Night(t.Context())
 		ok(t, err)
 	}
-	if n := len(c.versions("eve", outside)); n != 0 {
+	if n := len(c.versions("eve", outside)); n != 1 {
 		t.Errorf("outside of a question %d versions are left after 45 days", n)
 	}
 	c.done("eve", task)
 	c.done("ann", q)
 	c.done("ann", w)
+	is := func(when string) {
+		t.Helper()
+		for id, want := range map[int64][]string{
+			theirs:   {"the title of eve: of eve, ", "the title of the user: v2 of the user, user", "a plan: v1 of the user, user"},
+			anns:     {"the title of eve: of eve, ", "a plan: of the user, user"},
+			task:     {"a task: do it so, it works"},
+			finished: {"a task: , eve says so", "it works"},
+		} {
+			s, err := c.Look(t.Context(), c.by("eve"), id, store.Part{})
+			ok(t, err)
+			got := []string{s.Item.Title + ": " + s.Item.Text + ", " + s.Item.Result}
+			for _, v := range c.versions("eve", id) {
+				old, _ := c.then("eve", id, v.Saved)
+				got = append(got, old.Title+": "+old.Text+", "+v.By)
+			}
+			for _, w := range s.Said {
+				got = append(got, w.Line)
+			}
+			if !slices.Equal(got, want) || s.Item.Parent != q || !s.Item.Left || s.OfUser.IsZero() != (id == task || id == finished) {
+				t.Errorf("%s: of %d is left %q in %d, their own words are of %v, want %q in the question", when, id, got, s.Item.Parent, s.OfUser, want)
+			}
+		}
+		for _, id := range []int64{gone, outside} {
+			_, err := c.Look(t.Context(), c.by("ann"), id, store.Part{})
+			refused(t, err, store.NoItem)
+		}
+	}
 	if ended := c.passes(14 * day); len(ended) != 1 {
 		t.Fatalf("%v ended", ended)
 	}
-	for id, want := range map[int64]string{
-		theirs: "the title of the user: v2 of the user, user", anns: "a plan: of the user, user", task: "a task: do it so, ann",
-	} {
-		i := c.show("ann", id).Item
-		if got := i.Title + ": " + i.Text + ", " + i.Author; got != want || i.Parent != q || !i.Left {
-			t.Errorf("of %d is left %q in %d, want %q in the question", id, got, i.Parent, want)
-		}
+	is("ended")
+	for range 12 {
+		c.passes(30 * day)
+		_, err := c.Night(t.Context())
+		ok(t, err)
 	}
-	for _, id := range []int64{gone, outside} {
-		_, err := c.Show(t.Context(), c.by("ann"), id, store.Part{})
-		refused(t, err, store.NoItem)
+	is("nearly a year later")
+	c.passes(6 * day)
+	if n := get[int](c.home, "select count(*) from versions"); n != 0 {
+		t.Errorf("the year is over, and %d versions are left", n)
 	}
 }
 
-// "Whoever says a sentence anew empties their earlier one", and all that takes the place of words has the file written anew:
+// Whatever takes the place of words has the file written anew, and none of the words of an agent are left then:
 // title and text of a message, of work and of a question, what came of work or a question, and why something was dropped.
 func TestNight_wordsThatWereReplaced(t *testing.T) {
 	t.Parallel()
@@ -272,7 +286,7 @@ func TestNight_wordsThatWereReplaced(t *testing.T) {
 		"the title of work": func(c *cast) {
 			id := c.task("ann", atX)
 			c.edit("ann", store.Edit{Item: id, Title: title})
-			c.edit("ann", store.Edit{Item: id, Title: new("without")})
+			c.edit("ann", store.Edit{Item: id, Title: new("without"), Forget: true})
 		},
 		"the text of a question": func(c *cast) {
 			id := c.ask("ann", atX, store.Ask{Who: []string{"eve"}}).ID

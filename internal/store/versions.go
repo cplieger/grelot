@@ -15,7 +15,7 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// Version is a document as somebody has saved it.
+// Version is a document or work as somebody has saved it.
 type Version struct {
 	Saved   time.Time
 	By      string // an agent, or the user
@@ -29,7 +29,7 @@ type Version struct {
 // Key is where a version stands among those of its document: a later one has a higher number.
 func (v *Version) Key() int64 { return v.id }
 
-// Versions are the older versions of an item that by can read, the newest first. Only a document has any.
+// Versions are the older versions of an item that by can read, the newest first. Only a document and work have any.
 func (s *Store) Versions(ctx context.Context, by rule.Who, id int64) ([]Version, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) ([]Version, error) {
 		if _, err := w.speaker(ctx, by); err != nil {
@@ -47,7 +47,7 @@ func (s *Store) Versions(ctx context.Context, by rule.Who, id int64) ([]Version,
 	})
 }
 
-// setAside keeps what a document says before a save puts other words there. It runs in that save, behind the new revision.
+// setAside keeps what an item says before a save puts other words there. It runs in that save, behind the new revision.
 func (w work) setAside(ctx context.Context, id int64, text string) error {
 	packed, err := pack(text)
 	if err != nil {
@@ -57,7 +57,7 @@ func (w work) setAside(ctx context.Context, id int64, text string) error {
 		select id, coalesce(saved_at, created_at), coalesce(saved_by, author), ?2, revision - 1, title, ?3, ?4 from items where id = ?1`, id, w.now, len(text), packed)
 }
 
-// was makes of an opened document what it said at a time: the version that was saved just then, or last before that, or the
+// was makes of an opened item what it said at a time: the version that was saved just then, or last before that, or the
 // oldest there is.
 func (w work) was(ctx context.Context, i *Item, then time.Time) (*Version, error) {
 	v := Version{Title: i.Title, Size: i.Size, Current: true}
@@ -78,10 +78,31 @@ func (w work) was(ctx context.Context, i *Item, then time.Time) (*Version, error
 	return &old, err
 }
 
-// forgets deletes the older versions of a document, and says how many are left: what the user wrote goes only by their own word.
+// ofUser gives an opened item what else the user wrote in it: their newest version, unless they saved what it says now, and each
+// sentence they said when they finished it that is not the result of now.
+func (w work) ofUser(ctx context.Context, s *Shown) error {
+	var saved int64
+	found, err := scanned(ctx, w, []any{&saved}, userVersion, s.Item.ID)
+	if err != nil {
+		return err
+	}
+	if found {
+		s.OfUser = at(saved)
+	}
+	s.Said, err = sqlitestore.All(ctx, w, func(r *sql.Rows) (o Word, err error) {
+		var said int64
+		err = r.Scan(&said, &o.Line)
+		o.Created = at(said)
+		return o, err
+	}, "select happened_at, words from moves where item = ? and words not in ('', ?) order by id", s.Item.ID, s.Item.Result)
+	return err
+}
+
+// forgets deletes the older versions of a document or work, and says how many are left: what the user wrote goes only by their own word.
 // The file is written anew the next night, so that none of it is left there.
 func (w work) forgets(ctx context.Context, id int64, by rule.Who) (left int, err error) {
 	err = w.run(ctx, "delete from versions where item = ?1 and (?2 = 1 or saved_by <> 1)", id, by.Agent)
+	err = w.runIf(ctx, err, "update moves set words = '' where item = ?1 and ?2 = 1 and words <> ''", id, by.Agent)
 	err = w.runIf(ctx, err, wipes, w.now)
 	if err != nil {
 		return 0, err
@@ -91,7 +112,7 @@ func (w work) forgets(ctx context.Context, id int64, by rule.Who) (left int, err
 }
 
 // thins deletes the versions that were set aside [rule.VersionLasts] ago, and of those that were for a day all but the last of
-// each day. What the user wrote is not thinned out.
+// each day. What the user wrote stays.
 func (w work) thins(ctx context.Context) error {
 	err := w.run(ctx, oldVersions, w.now-millis(rule.VersionLasts))
 	err = w.runIf(ctx, err, thinVersions, w.now-millis(rule.EachVersionLasts))
@@ -125,12 +146,9 @@ const (
 	versionAt  = `select v.id, v.saved_at, a.name, v.title, v.size, v.text from versions v join agents a on a.id = v.saved_by
 		where v.id = coalesce((select max(id) from versions where item = ?1 and saved_at = ?2), iif(?3 <= ?2, null,
 			coalesce((select max(id) from versions where item = ?1 and saved_at <= ?2), (select min(id) from versions where item = ?1))))`
-	// newestOfUser is the newest version of an item i that the user wrote.
-	newestOfUser = "(select max(o.id) from versions o where o.item = i.id and o.saved_by = 1)"
-	// What the user wrote last in a question to them stays, for it is left of that when all of it ends: see [work.leave].
-	oldVersions = `delete from versions where aside_at between 0 and ? and not exists(select 1 from items i where i.id = versions.item and i.saved_by <> 1 and versions.id = ` + newestOfUser + `
-		and exists(with recursive up(id, parent) as (select p.id, p.parent from items p where p.id = i.parent union all select p.id, p.parent from up cross join items p on p.id = up.parent)
-			select 1 from up cross join items q on q.id = up.id where q.asks = 1 and ` + toUser + `))`
+	userVersion = `select v.saved_at from items i cross join versions v on v.item = i.id
+		where i.id = ? and coalesce(i.saved_by, i.author) <> 1 and v.saved_by = 1 order by v.id desc limit 1`
+	oldVersions  = "delete from versions where aside_at between 0 and ? and saved_by <> 1"
 	thinVersions = `delete from versions where aside_at between 0 and ? and saved_by <> 1
 		and exists(select 1 from versions v where v.item = versions.item and v.id > versions.id and v.saved_at / 86400000 = versions.saved_at / 86400000)`
 	// wipes notes that words were deleted which can still be somewhere in the file.

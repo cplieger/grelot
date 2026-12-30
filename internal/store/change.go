@@ -28,7 +28,7 @@ type Edit struct {
 	Keep     time.Duration // how long a message stays after the last word in it
 	Item     int64
 	Document bool       // a message becomes a document
-	Forget   bool       // the older versions of a document are deleted, but what the user wrote only by the user
+	Forget   bool       // the older versions are deleted, but what the user wrote and said only by the user
 	State    rule.State // a message becomes work, [rule.StateOpen] or [rule.StateIdea], or an idea the one or the other
 	Needs    []Need     // of work, in the place of those it has. None at all is not the same as nil
 	First    *bool      // of work: it is given out before others
@@ -134,7 +134,7 @@ func (e *Edit) goesWith(n *node) error {
 		field = "needs"
 	case n.State == "" && e.First != nil:
 		field = "first"
-	case e.Forget && !n.Document:
+	case e.Forget && !n.holds:
 		field = "forget_older"
 	case e.Keep != 0 && (n.holds || e.To.Item != 0 || e.To.Path == "" && n.parent != 0):
 		field = "keep_ms"
@@ -314,12 +314,12 @@ func (w work) rewords(ctx context.Context, n node, was rule.Item, e Edit) (p Pos
 // wording is a title with its text.
 type wording struct{ title, text string }
 
-// write puts new words into an item, and keeps those of a document that they take the place of.
+// write puts new words into an item, and keeps those of a document or work that they take the place of.
 func (w work) write(ctx context.Context, n *node, was rule.Item, by rule.Who, had, now wording) (err error) {
 	if n.Document { // one that becomes a document can bring a text along that was a message
 		err = checkText(now.text, true)
 	}
-	if err == nil && was.Document && now != had {
+	if err == nil && (was.Document || was.State != "") && now != had {
 		err = w.setAside(ctx, n.id, had.text)
 	}
 	if now != had {
@@ -332,7 +332,8 @@ func (w work) write(ctx context.Context, n *node, was rule.Item, by rule.Who, ha
 // reword gives an item its new title and text, and makes it a document where it becomes one.
 func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted, error) {
 	var hadTitle, hadText string
-	_, err := scanned(ctx, w, []any{&hadTitle, &hadText}, "select title, text from items where id = ?", n.id)
+	var writer int64
+	_, err := scanned(ctx, w, []any{&hadTitle, &hadText, &writer}, "select title, text, coalesce(saved_by, author) from items where id = ?", n.id)
 	if err != nil {
 		return Posted{}, err
 	}
@@ -361,7 +362,7 @@ func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted
 	}
 	news, cannot := rule.Event{By: e.By, Named: calls.who, Readers: n.readers}.Heard()
 	if n.holds {
-		news, err = w.redraft(ctx, n, e.By, news)
+		news, err = w.redraft(ctx, n, e.By, writer, news)
 	} else {
 		news, err = w.rewrite(ctx, n, news)
 	}
@@ -376,16 +377,21 @@ func (w work) word(ctx context.Context, root int64) error {
 	return w.run(ctx, "update items set said_at = ? where id = ?", w.now, root)
 }
 
-// redraft says who hears that a document or work was saved, of those it calls now and did not call in the
-// state before.
-func (w work) redraft(ctx context.Context, n node, by rule.Who, called []rule.News) ([]rule.News, error) {
+// redraft says who hears that a document or work was saved: of those it calls now who was not called in the state before,
+// its owner, and quietly the user when they were the writer of that.
+func (w work) redraft(ctx context.Context, n node, by rule.Who, writer int64, called []rule.News) ([]rule.News, error) {
 	before, err := each[int64](ctx, w, "select agent from news where item = ? and why = ?", n.id, rule.Named)
 	if err != nil {
 		return nil, err
 	}
 	news := slices.DeleteFunc(called, func(c rule.News) bool { return slices.Contains(before, c.Agent) })
-	if !slices.ContainsFunc(news, func(c rule.News) bool { return c.Agent == n.Owner }) {
-		news = append(news, n.hears(by, rule.Changed)...)
+	if writer != rule.User {
+		writer = n.Owner
+	}
+	for _, who := range slices.Compact([]int64{n.Owner, writer}) {
+		if who != 0 && who != by.Agent && !slices.ContainsFunc(news, func(c rule.News) bool { return c.Agent == who }) {
+			news = append(news, rule.News{Agent: who, Why: rule.Changed, Wakes: who == n.Owner})
+		}
 	}
 	return news, w.forget(ctx, n.id, news)
 }
@@ -479,7 +485,7 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	}
 	err = w.runIf(ctx, err, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
 	if err == nil && n.Asks {
-		err = w.note(ctx, n.id, by, noteDropped, reason)
+		err = w.note(ctx, n.id, by, "dropped", reason)
 		if err == nil {
 			err = w.runIf(ctx, w.closes(ctx, v, n.id), "update items set result = ? where id = ?", orNull(reason), n.id)
 		}
@@ -511,7 +517,7 @@ func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason stri
 	err := w.run(ctx, "update items set state = 'dropped', result = ?6, finished_at = ?2, owner = null, free_at = null, "+changedNow+" where id = ?1",
 		n.id, w.now, by.Agent, nil, nil, orNull(reason))
 	if err == nil {
-		err = w.note(ctx, n.id, by, noteDropped, reason)
+		err = w.note(ctx, n.id, by, "dropped", reason)
 	}
 	if err == nil {
 		err = w.word(ctx, n.root)
@@ -533,17 +539,11 @@ func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason stri
 	return w.tell(ctx, &wave{by: by}, n.id, n.root, append(owner, news...), people{})
 }
 
-// note writes down what somebody did with an item, or nobody when it came by itself. Whoever finishes it anew takes back what they
-// said when they did it before.
+// note writes down what somebody did with an item, or nobody when it came by itself, and what the user said with it: that stays,
+// whatever is said after it. What an agent said is the result of the item, and nothing else.
 func (w work) note(ctx context.Context, item int64, by rule.Who, what, words string) error {
-	if what == noteDone || what == noteDropped {
-		_, found, err := one[int64](ctx, w, "update moves set words = '' where item = ? and who = ? and what in ('done', 'dropped') and words <> '' returning id", item, by.Agent)
-		if err == nil && found {
-			err = w.run(ctx, wipes, w.now)
-		}
-		if err != nil {
-			return err
-		}
+	if by.Agent != rule.User {
+		words = ""
 	}
 	return w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", item, w.now, orNull(by.Agent), what, words)
 }

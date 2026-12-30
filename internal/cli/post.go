@@ -428,25 +428,28 @@ func (r *run) secret(p *wire.Posted) {
 }
 
 func (r *run) takeBack(s *wire.Secret, id, field string) string {
-	document, older := s.Of == wire.KindDocument, ""
-	if document {
+	document, opened, older := s.Of == wire.KindDocument, "", ""
+	if s.State.Finished() {
+		opened = r.toRun("", cmdTake, id) + " opens it again, and then "
+	}
+	if document || s.Of == wire.KindWork {
 		older = ", and " + r.toRun("", cmdChange, id, "--forget-older") + " deletes the versions before that"
 	}
 	switch {
 	case field == fieldWhy && s.Of == wire.KindQuestion:
 		return "tell the user: it was taken back, and nobody can change that any more"
-	case field == fieldWhy:
+	case field == fieldWhy, field == fieldResult && s.State == wire.StateDropped:
 		return r.toRun("", cmdTake, id) + " brings it back, to be dropped with other words"
 	case field == fieldResult:
 		return r.toRun("", cmdDone, id, quoted("<what came of it>")) + " puts other words in its place"
 	case s.Of == wire.KindMessage:
 		return r.toRun("", "drop", id) + " takes it back, for one hour"
 	case field == fieldTitle:
-		return r.toRun("", cmdChange, id, "--title='<title>'") + " gives it another one" + older
+		return opened + r.toRun("", cmdChange, id, "--title='<title>'") + " gives it another one" + older
 	case document:
 		return "take it out of the file that " + r.toRun("", "show", id, "--to='<folder>'") + " writes, save that" + older
 	}
-	return r.toRun("", cmdChange, id, "--file='<file>'") + " puts another text in its place"
+	return opened + r.toRun("", cmdChange, id, "--file='<file>'") + " puts another text in its place" + older
 }
 
 func (r *run) hearers(p *wire.Posted) {

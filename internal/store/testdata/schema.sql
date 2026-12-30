@@ -95,7 +95,7 @@ CREATE TABLE moves(
   happened_at integer not null,
   who integer references agents(id) on delete no action, -- null when it happened by itself
   what text not null check(what in ('taken', 'given', 'free', 'done', 'dropped', 'opened')),
-  words text not null default ''
+  words text not null default '' -- what the user said with it
 ) strict;
 CREATE TABLE names(
   name text primary key,

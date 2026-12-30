@@ -205,7 +205,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	if err != nil {
 		return g, err
 	}
-	err = w.run(ctx, `insert into moves(item, happened_at, who, what, words) select value, ?, ?, 'free', 'the name of its owner ended' from json_each(?)`,
+	err = w.run(ctx, `insert into moves(item, happened_at, who, what) select value, ?, ?, 'free' from json_each(?)`,
 		w.now, id, list(g.Free))
 	if err != nil {
 		return g, err

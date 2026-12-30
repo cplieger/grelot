@@ -99,7 +99,6 @@ Version\: `1.0`
   - [Shape `Envelope.taken`](#shape-envelopetaken)
   - [Shape `Envelope.taken_back`](#shape-envelopetaken_back)
   - [Shape `Envelope.too_deep`](#shape-envelopetoo_deep)
-  - [Shape `Envelope.users_words`](#shape-envelopeusers_words)
   - [Shape `Envelope.voted`](#shape-envelopevoted)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
@@ -935,14 +934,14 @@ A call that posts, changes, takes, gives, finishes or takes back says who hears 
 - `not_there`\: names in it that nobody has.
 - `renamed`\: who is called by a name of before (`was`), with the `name` of today.
 - `again`\: true when this very change was saved before and its answer was lost. Who heard of it was said then.
-- `versions`\: how many older versions of a document there still are after a call with `forget_older`.
+- `versions`\: how many older versions there still are after a call with `forget_older`.
 - `finished`\: work that was finished with the last work in it.
 - `starts`\: work of the agent that calls that can start now. All others hear of theirs.
 - `stuck`\: work that waits since this call for what was dropped with it, or is an idea now\: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.
 - `parts`\: what came with a new item, the number (`id`) of each `word`.
 - `at_work`\: who else has begun something at the place of what was taken, each with its `name` and the `item`.
 - `unheard`\: true when this is the first item that the agent has put at a path which it neither follows nor has among its own\: what others put there does not reach it.
-- `secret`\: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, `item` what has that text now, and `of` what that is\: message, document, question or work. Take it back, or put other words in its place\: what was there before is gone from the file of the store the next night.
+- `secret`\: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, `item` what has that text now, and `of` what that is\: message, document, question or work, with its `state`\: what is finished has to be taken again before its words can be changed. Take it back, or put other words in its place, and delete the older versions of a document or work\: then it is gone from the file of the store the next night.
 
 ### `POST /api/items` items.create
 
@@ -1181,7 +1180,8 @@ Open an item
 Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.
 
 - `offers`\: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.
-- `at`\: a time, for what a document said then. `version` says which one that is\: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.
+- `at`\: a time, for what a document or work said then. `version` says which one that is\: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.
+- `user_saved_at`\: when the user saved their newest version of it, for `at`, left out when what it says now is theirs. `user_said`\: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the `result` it has now.
 - `inside`\: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.
 - `next`\: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.
 - `readers`\: who has it in the inbox, or had\: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.
@@ -1347,9 +1347,9 @@ Change an item
 
 Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.
 
-- `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.
+- `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is. What is left out stays as it was.
 - `document`\: true makes a document of a message.
-- `forget_older`\: true deletes the older versions of a document at once, for a text that had a key in it, by its owner and the user. What the user wrote stays unless they do it, and `versions` in the answer says how many there still are. A backup from before still has all of them.
+- `forget_older`\: true deletes the older versions of a document or work at once, for a text that had a key in it, by whoever can change it. What the user wrote and said stays unless they do it, and `versions` in the answer says how many there still are. A backup from before still has all of them.
 - `ask`, `choices`, `rows`, `closes_ms`, `closes_after`\: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents\: how long it is open from now on, and after how many answers the one who asked is woken.
 - `task`, `idea`\: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.
 - `first`, `needs`\: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; `part` is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.
@@ -1388,7 +1388,7 @@ Errors of items.save
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`caller_unclear`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`key_refused`](#errors) |
-| 403 Forbidden | [`not_yours`](#errors), [`users_words`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`no_agent`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`voted`](#errors), [`answer_stays`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`no_work`](#errors), [`circle`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`cannot_read`](#errors), [`nobody_there`](#errors), [`closed`](#errors), [`over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -1453,9 +1453,9 @@ Errors of items.take
 
 ### `GET /api/items/{id}/versions` items.versions
 
-List the older versions of a document
+List the older versions of a document or work
 
-Each save of other words puts what the document said before aside, for 30 days\: every version for a day, and then the last one of each day, in UTC, and all that the user wrote. The newest comes first. Of anything but a document there are none.
+Each save of other words puts what a document or work said before aside, for 30 days\: every version for a day, and then the last one of each day, in UTC. What the user saved stays as long as the item, and in a question to them for the year of that. The newest comes first. A message and a question have none.
 
 - `saved_at`, `saved_by`\: when somebody saved it, and who. items.get with that time as `at` gives it.
 - `title`, `text_bytes`\: its title, and how long its text is. `current` stands only in the answer of items.get.
@@ -1729,7 +1729,6 @@ Every error code
 | `taken_back` | 409 | yes | no | | [the error envelope](#the-error-envelope) | It was taken back. Post a new one. |
 | `too_deep` | 409 | yes | no | | [`Envelope.too_deep`](#shape-envelopetoo_deep) | Nothing lies deeper than the detail says, counted with all that lies in what is moved. A question stands one level above that at most, since its answers lie in it. Answer the item, or put this into one above. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
-| `users_words` | 403 | yes | no | | [the error envelope](#the-error-envelope) | The user wrote this, and only they change its title and text. Answer it, or put work of your own into it. |
 | `voted` | 409 | yes | no | | [`Envelope.voted`](#shape-envelopevoted) | This is an answer with a choice, and stays as it is. Answer the question that the detail lists again, with choice\: the newer one counts. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
 
@@ -2598,24 +2597,6 @@ Members of Envelope.too\_deep
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
-### Shape `Envelope.users_words`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of Envelope.users\_words
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `code` | `"users_words"` | yes | |
-| `detail` | never sent | no | |
-| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
-| `message` | string | yes | |
-| `reason` | string | no | |
-| `remediation` | string | yes | |
-| `request_id` | string | yes | |
-| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
-| `upstream` | [`Upstream`](#shape-upstream) | no | |
-
 ### Shape `Envelope.voted`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3113,6 +3094,7 @@ Members of Secret
 | `kind` | string | yes | |
 | `line` | integer | yes | `0` to `9007199254740991` |
 | `of` | [`Kind`](#shape-kind) | yes | |
+| `state` | [`State`](#shape-state) | no | |
 
 ### Shape `Spot`
 
@@ -3343,7 +3325,7 @@ Members of itemOffers.items.save
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"users_words"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"voted"`, `"answer_stays"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"voted"`, `"answer_stays"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.save"` | yes | |
 | `detail` | any JSON value | no | |
 | `fields` | array of string or null | no | |
@@ -3437,6 +3419,8 @@ Members of shown
 | `status` | [`Status`](#shape-status) | no | |
 | `tag` | string | yes | |
 | `unheard` | boolean | no | |
+| `user_said` | array of [`Word`](#shape-word) | no | |
+| `user_saved_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `version` | [`SavedVersion`](#shape-savedversion) | no | |
 
 ### Shape `versionsPage`
