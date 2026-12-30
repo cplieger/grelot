@@ -100,7 +100,7 @@ var ntQueryInformationProcess = syscall.NewLazyDLL("ntdll.dll").NewProc("NtQuery
 
 // unicodeString is the NT UNICODE_STRING header the query writes first, in
 // its C layout.
-type unicodeString struct { //nolint:govet // the field order is the C struct's
+type unicodeString struct { // the field order is the C struct's
 	Length        uint16
 	MaximumLength uint16
 	Buffer        *uint16

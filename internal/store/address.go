@@ -103,7 +103,8 @@ func (rt *route) tally(out *Posted, r *identityRow) {
 // mentions lists, once each and in order, the names of the @name or
 // @parent/label tokens that open body. Spaces, commas and "and" separate
 // them; the run ends at the first other token, or after a mention that
-// ends in a colon.
+// ends in a colon. Markdown's asterisks around a name count for nothing, so
+// a post that opens in bold with a name is for that agent.
 func mentions(body string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -120,7 +121,8 @@ func mentions(body string) []string {
 		if tok == "and" && len(out) > 0 {
 			continue
 		}
-		tok, last := strings.CutSuffix(tok, ":")
+		tok, last := strings.CutSuffix(strings.Trim(tok, "*"), ":")
+		tok = strings.TrimRight(tok, "*")
 		name, ok := strings.CutPrefix(tok, "@")
 		if !ok || (!namePattern.MatchString(name) && !isHandle(name)) {
 			return out
