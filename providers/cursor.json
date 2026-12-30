@@ -11,7 +11,6 @@
     },
     "stop": {
       "event": "stop",
-      "stdin": {"active": "loop_count"},
       "outputs": {
         "block": {"text": "{\"followup_message\":{{json .Reason}}}"}
       }

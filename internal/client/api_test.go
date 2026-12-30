@@ -111,6 +111,23 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 	}
 }
 
+// A call says only what is known of who calls, and a hook sends its call a single time, also one with a key.
+func TestDo_ofAHook(t *testing.T) {
+	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"code":"store_unavailable"}`))
+	a := newTestAPI(t, f.srv.URL)
+	a.Machine, a.Once = "", true
+	c := postIt()
+	c.Makes = true
+	if _, err := a.Do(t.Context(), c, nil); err == nil || len(f.requests()) != 1 {
+		t.Fatalf("Do() = %v after %d tries, want one", err, len(f.requests()))
+	}
+	for _, name := range []string{"Grelot-Machine", "Grelot-Session", "Grelot-As", "If-Match", "Wire-Passive"} {
+		if v, sent := f.requests()[0].header[name]; sent {
+			t.Errorf("%s is sent as %q, and nobody has said it", name, v)
+		}
+	}
+}
+
 // How often a call is made when the server cannot take it, or its line breaks.
 func TestDo_repeats(t *testing.T) {
 	const busy, broken = `{"code":"store_unavailable"}`, `{"code":"internal_error"}`

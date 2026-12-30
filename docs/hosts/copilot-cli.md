@@ -78,7 +78,7 @@ JSON holds no remarks, so the reasons stand here.
 - The process is `copilot`, which the launcher of the npm package starts with the arguments it was given (read from `@github/copilot` 1.0.107, not run).
 - The `async-shell` door exits at each wake, because the exit of an attached async shell makes the agent go on by itself.
 - `context_limit` is 10 MiB, above which `sessionStart` drops the context.
-- `stop` answers with `block`, which forces another turn with the reason as its prompt. `stdin.active` is `stop_hook_active`, by which it says that a hook has held this turn before.
+- `stop` answers with `block`, which forces another turn with the reason as its prompt.
 - There is no `prompt`, because `userPromptSubmitted` drops the output of a command hook. There is no `session_end` or `subagent_stop` until a run shows which session each names.
 
 ## 7. Check it

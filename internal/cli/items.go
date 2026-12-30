@@ -85,7 +85,10 @@ func pieces(text string) []string {
 // linesOf are the lines of an item, and how many of them are its title.
 func linesOf(i *wire.Item) (lines []string, title int) {
 	if i.Title != "" {
-		lines = []string{"# " + i.Title, ""}
+		lines = []string{"# " + i.Title}
+		if i.Text != "" {
+			lines = append(lines, "")
+		}
 	}
 	return append(lines, pieces(i.Text)...), len(lines)
 }

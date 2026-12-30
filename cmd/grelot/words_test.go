@@ -31,6 +31,10 @@ func TestHelp_everythingIsThere(t *testing.T) {
 	if got := ann.ok("", "help").out; got != text {
 		t.Errorf("grelot help prints %d bytes, and the manual has %d", len(got), len(text))
 	}
+	if n := len(strings.Fields(text)); n > 2300 { // every agent reads all of it
+		t.Errorf("the manual has %d words", n)
+	}
+	ann.run("", "provider").ends(2).says("usage: grelot provider check <file>")
 	seen := 0
 	for _, m := range regexp.MustCompile("`grelot ([a-z]+)([^`]*)`").FindAllStringSubmatch(text, -1) {
 		command, rest := m[1], m[2]
@@ -147,7 +151,7 @@ func TestSettings(t *testing.T) {
 	ann.run("", "who").ends(1).says("tokn is no field").silent(theKey)
 	ann.settings(map[string]any{"server": ann.server, "token": theKey, "provider": "kiro-cli"})
 	ann.run("", "who").ends(1).says("provider kiro-cli keeps its session id in KIRO_SESSION_ID")
-	ann.ok("", "--provider=claude-code", "register", "ann", "--desc", "x").says("@ann on ")
+	ann.run("", "--provider=claude-code", "register", "ann", "--desc", "x").ends(0).says("@ann on ", "without --provider=claude-code")
 	ann.settings(map[string]any{"server": ann.server, "token": theKey})
 	ann.with("CLAUDE_CODE_SESSION_ID", "").run("", "who").ends(1).says("CLAUDE_CODE_SESSION_ID")
 	ann.ok("", "version").says("grelot client v9.8.7", "grelot server v9.8.7")

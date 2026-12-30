@@ -76,7 +76,7 @@ func TestPost(t *testing.T) {
 	})
 	t.Run("what is missing is said, and nothing is posted", func(t *testing.T) {
 		before := ann.ok("", "show", "mine").out
-		ann.run("", "post", "@eve", "no text", "--desc", "no change").ends(2).says("there is no text", "on stdin", "--file=<file>")
+		ann.run("", "post", "/workspace/y", "no text", "--doc", "--desc", "no change").ends(2).says("there is no text", "on stdin", "--file=<file>")
 		ann.run("text", "post", "@eve", "no description").ends(2).says("--desc='<what you do>'", "--desc='no change'")
 		ann.run("text", "post", "@eve", "--desc", "x").ends(2).says("name the place and the title")
 		ann.run("text", "post", "@nobody", "t", "--desc", "no change").ends(1).says("nobody is called @nobody: `grelot who`")
@@ -100,7 +100,7 @@ func TestPost(t *testing.T) {
 		}
 	})
 	t.Run("a path that others cannot read", func(t *testing.T) {
-		ann.ok("look at "+ann.home+"/notes.md please", "post", "@eve", "local", "--desc", "no change").says("Agents on other machines cannot read "+ann.home+"/notes.md", "put into the text what stands there")
+		ann.ok("look at "+ann.home+"/notes.md please", "post", "@far", "local", "--desc", "no change").says("Agents on other machines cannot read "+ann.home+"/notes.md", "put into the text what stands there")
 	})
 }
 

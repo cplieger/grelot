@@ -57,14 +57,27 @@ const form = `{"server": "https://<host>", "token": "<key>"}`
 // to hostname's answer. Every error is one line naming the file and the fix,
 // and none names EnvTokenFile's value.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
+	cfg, err := LoadSettings(configDir)
+	if err != nil {
+		return nil, err
+	}
+	if err = cfg.finish(lookup, hostname); err != nil {
+		return nil, fmt.Errorf("client config %s: %w", ConfigFile(configDir), err)
+	}
+	return cfg, nil
+}
+
+// LoadSettings reads the server and the provider that the config names, for what needs no token.
+func LoadSettings(configDir string) (*Config, error) {
 	file := ConfigFile(configDir)
 	cfg, err := readConfig(file)
 	if err == nil {
-		err = cfg.finish(lookup, hostname)
+		cfg.Server, err = checkServer(cfg.Server)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("client config %s: %w", file, err)
 	}
+	cfg.Provider = strings.TrimSpace(cfg.Provider)
 	return cfg, nil
 }
 
@@ -101,18 +114,13 @@ func readConfig(file string) (*Config, error) {
 }
 
 func (c *Config) finish(lookup func(string) (string, bool), hostname func() (string, error)) error {
-	server, err := checkServer(c.Server)
-	c.Server = server
-	if err == nil {
-		err = c.key(lookup)
-	}
+	err := c.key(lookup)
 	if err == nil {
 		err = c.named(hostname)
 	}
 	if err != nil {
 		return err
 	}
-	c.Provider = strings.TrimSpace(c.Provider)
 	return c.normalizeRepos()
 }
 

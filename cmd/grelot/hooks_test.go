@@ -147,7 +147,7 @@ func TestHooks(t *testing.T) {
 		ann.post("@eve", "once", "text")
 		line := strings.TrimSpace(w.ends(0, oneWaking))
 		event := "<task-notification>\n<task-id>b1</task-id>\n<summary>Monitor event: \"x\"</summary>\n<event>" + line + "</event>\n</task-notification>"
-		eve.claude("prompt", "prompt-monitor-event", "prompt", event).says("grelot: @eve · 1 new, 1 of them wakes you")
+		eve.claude("prompt", "prompt-monitor-event", "prompt", event).says("grelot: @eve · 1 new, 1 wakes you: `grelot inbox`")
 		eve.ok("", "inbox")
 		if got := eve.claude("prompt", "prompt-monitor-event", "prompt", event).held(); !strings.Contains(got, "has been read, so this turn ends") {
 			t.Errorf("it ends with %q", got)

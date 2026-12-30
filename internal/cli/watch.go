@@ -215,6 +215,9 @@ func (w *watcher) wake(ctx context.Context, got wire.Waited) error {
 	if got.Wake == "" {
 		return nil
 	}
+	if w.unconfirmed() {
+		return w.end("the server does not take what this program confirms, so what is new would wake you again and again: run grelot update", w.door.EndExit)
+	}
 	var s wire.Status
 	if got.Status != nil {
 		s = *got.Status

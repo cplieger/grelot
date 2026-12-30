@@ -58,7 +58,7 @@ A message becomes work with `grelot change <number> --task`, under the same numb
 
 ## While you work
 
-- At the start: `grelot show <your path>`, then `grelot follow` what your work depends on.
+- At the start: `grelot show <your path>`, and `grelot who <your path>`: write to those whom your work touches. Then `grelot follow` what it depends on.
 - Every answer of grelot begins with one line: who you are, what is new, whether you can be woken. Do what it asks for.
 - Every `post` says what you do now: `--desc "<what you do>"` or `--desc "no change"`.
 - A question to `@user`, or work you gave them, stands on their list until they answer or finish it. Give your advice and what speaks against it.

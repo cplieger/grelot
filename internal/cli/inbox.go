@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -54,17 +57,83 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	}
 	show(r)
 	if in.Page == "" {
+		if len(in.News) == 0 && !*again {
+			r.keepCut(in.Status, "")
+		}
 		return nil
 	}
+	return r.printed(ctx, in, wait)
+}
+
+// printed confirms a page, or remembers that it was cut off.
+func (r *run) printed(ctx context.Context, in *wire.Inbox, wait span) error {
 	if err := r.out.lost(); err != nil {
-		return fmt.Errorf("%w. Nothing counts as read: run `grelot inbox` again, and let it print to its end", err)
+		again := []string{cmdInbox}
+		if wait > 0 {
+			again = append(again, strings.Replace("--wait="+wait.String(), "m0s", "m", 1))
+		}
+		if r.asJSON {
+			again = append(again, "--json")
+		}
+		command := r.toRun("", again...)
+		r.keepCut(in.Status, strings.Trim(command, "`"))
+		return fmt.Errorf("%w. Nothing counts as read: run %s again, and let it print to its end", err, command)
 	}
-	read := post("/api/inbox/read", wire.Read{Page: wire.Mark(in.Page)})
-	read.Repeats = true
-	if _, err := r.ask(ctx, read, nil); err != nil {
-		return fmt.Errorf("the server does not know that you have read this, so it comes again (%w)", err)
+	if err := r.confirm(ctx, in); err != nil {
+		return err
+	}
+	if in.Left.New == 0 {
+		r.keepCut(in.Status, "")
 	}
 	return nil
+}
+
+// confirm tells the server that a page was printed. A server that does not take that from a program of this version is
+// remembered: the page would wake the agent and hold its turns for ever.
+func (r *run) confirm(ctx context.Context, in *wire.Inbox) error {
+	read := post("/api/inbox/read", wire.Read{Page: wire.Mark(in.Page)})
+	read.Repeats = true
+	_, err := r.ask(ctx, read, nil)
+	no, refused := errors.AsType[*client.RefusedError](err)
+	switch {
+	case err == nil:
+		if r.marks().Value(markUnfit, r.pair()) != "" {
+			r.marks().Set(markUnfit, r.pair())
+		}
+		return nil
+	case refused && unfits(no):
+		r.marks().SetTo(markUnfit, r.pair(), no.Wire)
+		return fmt.Errorf("%s. Until then nothing counts as read, and this page wakes you no more", r.words(no))
+	case refused && !no.Sent:
+		return fmt.Errorf("%s. So nothing of this page counts as read", r.words(no))
+	case client.Sent(err):
+		return fmt.Errorf("nobody knows whether this counts as read now, so perhaps it comes once more (%w)", err)
+	}
+	return fmt.Errorf("the server does not know that you have read this, so it comes again (%w)", err)
+}
+
+// pair names a server and a program of a version.
+func (r *run) pair() string { return r.cfg.Server + " " + r.Version }
+
+// unconfirmed says whether the server, as it is now, has refused what this program confirms.
+func (r *run) unconfirmed() bool {
+	theirs := r.marks().Value(markUnfit, r.pair())
+	return theirs != "" && theirs == r.api.Theirs
+}
+
+// keepCut remembers for an agent, by its session and by its name, how a page is printed again that was cut off, "" once it was
+// printed whole.
+func (r *run) keepCut(s *wire.Status, again string) {
+	if again == "" && r.cutPage(s) == "" {
+		return
+	}
+	r.marks().SetTo(markCut, r.session, again)
+	r.marks().SetTo(markCut, r.cfg.Server+" "+myself(s), again)
+}
+
+// cutPage is the command for a page of the inbox that was cut off, "" without one.
+func (r *run) cutPage(s *wire.Status) string {
+	return cmp.Or(r.marks().Value(markCut, r.session), r.marks().Value(markCut, r.cfg.Server+" "+myself(s)))
 }
 
 // fits asks for a page again, smaller, until the tool can take it. What is longer all the same is

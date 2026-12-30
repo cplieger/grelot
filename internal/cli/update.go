@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
 	"github.com/cplieger/grelot/internal/update"
+	"github.com/cplieger/grelot/internal/version"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -40,21 +41,26 @@ func (r *run) version(ctx context.Context, args []string) error {
 		return r.outJSON(map[string]string{"client": r.Version, "client_api": wire.Version, "server": server.App, "server_api": server.API})
 	}
 	r.out.say("grelot client %s", r.Version)
-	r.hookFileNotes()
+	for _, note := range r.hookFileNotes() {
+		r.out.say("%s", note)
+	}
 	if err != nil {
 		r.out.say("grelot server unknown: %s", err)
 		return nil
 	}
 	r.out.say("grelot server %s", server.App)
-	if server.API != "" && !client.Fits(server.API) {
+	switch {
+	case server.API != "" && !client.Fits(server.API):
 		r.out.say("The two do not fit together (the API is %s here and %s there): `grelot update`", wire.Version, server.API)
+	case r.Version != server.App && version.SkewOf(r.Version, server.App) != version.InStep:
+		r.out.say("They are of different builds: `grelot update --check` says what to do.")
 	}
 	return nil
 }
 
 // discover asks the server which version it is, and gives the way on which it was asked.
 func (r *run) discover(ctx context.Context) (server update.Server, rt *http.Transport, err error) {
-	cfg, err := r.config()
+	cfg, err := r.settings()
 	if err == nil {
 		rt, err = client.Transport(r.Lookup)
 	}
@@ -66,16 +72,17 @@ func (r *run) discover(ctx context.Context) (server update.Server, rt *http.Tran
 
 // hookFileNotes says which hook files of this tool are older than the program. They ran on
 // this machine lately.
-func (r *run) hookFileNotes() {
+func (r *run) hookFileNotes() (notes []string) {
 	if _, err := r.provider(); err != nil {
-		return
+		return nil
 	}
 	marks := hook.ReadMarks(r.ConfigDir, r.Now)
 	for have := range r.prov.Hooks.Version {
 		if marks.Has(markHookFile, hookFileKey(r.prov.Name, have)) {
-			r.out.say("%s", hookFileLine(r.prov, have))
+			notes = append(notes, hookFileLine(r.prov, have))
 		}
 	}
+	return notes
 }
 
 // update is grelot update: it puts the program of the server's version in the place of this
@@ -100,11 +107,14 @@ func (r *run) update(ctx context.Context, args []string) error {
 	case plan.Installs() && *check:
 		says[0] = fmt.Sprintf("This is grelot %s, and the server is %s: `grelot update` installs that.", r.Version, target)
 	case plan.Installs():
-		more, err := update.Install(ctx, plan, rt, r.errs.w)
+		more, err := update.Install(ctx, plan, rt, r.errs.w, r.providerFlag)
 		if err != nil {
 			return err
 		}
 		says = append([]string{fmt.Sprintf("grelot %s is there in the place of %s.", target, r.Version)}, more...)
+	}
+	if *check || !plan.Installs() {
+		says = append(says, r.hookFileNotes()...)
 	}
 	if r.asJSON {
 		return r.outJSON(map[string]any{"client": r.Version, "server": target, "installed": plan.Installs() && !*check, "says": says})

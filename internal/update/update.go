@@ -147,6 +147,8 @@ type Updater struct {
 	Rename func(oldpath, newpath string) error
 	Now    func() time.Time
 	Out    io.Writer
+	// Provider is the tool that somebody has chosen for this command, "" for the one that is found.
+	Provider string
 	// Release is the download prefix, the Release constant outside tests.
 	Release string
 	// Exe is the running client's resolved path; GOOS and GOARCH name its
@@ -156,7 +158,7 @@ type Updater struct {
 }
 
 // Install puts a plan's program in the place of the one that runs, as [Updater.Install] says.
-func Install(ctx context.Context, plan Plan, rt http.RoundTripper, out io.Writer) (says []string, err error) {
+func Install(ctx context.Context, plan Plan, rt http.RoundTripper, out io.Writer, provider string) (says []string, err error) {
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
@@ -165,7 +167,7 @@ func Install(ctx context.Context, plan Plan, rt http.RoundTripper, out io.Writer
 		return nil, fmt.Errorf("grelot cannot find its own program: %w", err)
 	}
 	u := Updater{
-		Transport: rt, Out: out, Release: Release, LookPath: exec.LookPath, Command: exec.CommandContext, Rename: os.Rename, Now: time.Now,
+		Transport: rt, Out: out, Release: Release, LookPath: exec.LookPath, Command: exec.CommandContext, Rename: os.Rename, Now: time.Now, Provider: provider,
 		Exe: exe, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, PID: os.Getpid(),
 	}
 	return u.Install(ctx, plan)
@@ -244,7 +246,11 @@ func (u *Updater) try(ctx context.Context, program, target string) ([]string, er
 	ctx, cancel := context.WithTimeout(ctx, verifyTimeout)
 	defer cancel()
 	out := &cappedBuffer{max: maxReport}
-	cmd := u.Command(ctx, program, "version")
+	args := []string{"version"}
+	if u.Provider != "" {
+		args = []string{"--provider", u.Provider, "version"}
+	}
+	cmd := u.Command(ctx, program, args...)
 	cmd.Stdout = out
 	cmd.WaitDelay = waitDelay
 	if err := cmd.Run(); err != nil {
@@ -254,7 +260,10 @@ func (u *Updater) try(ctx context.Context, program, target string) ([]string, er
 	if strings.TrimSpace(first) != "grelot client "+target {
 		return nil, errors.New("it says that it is another version")
 	}
-	own, _, _ := strings.Cut("\n"+rest, "\n"+serverLine)
+	own, _, whole := strings.Cut("\n"+rest, "\n"+serverLine)
+	if !whole {
+		return nil, nil
+	}
 	var says []string
 	for l := range strings.Lines(own) {
 		if l = safetext.Line(strings.TrimSpace(l)); l != "" {

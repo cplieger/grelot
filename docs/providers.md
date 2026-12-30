@@ -190,6 +190,7 @@ Every role takes these keys:
 | `event` | The tool's own name for the event. Required |
 | `when` | Stdin paths and the values each must hold for the role to act, such as `{"reason": ["delete"]}` |
 | `budget` | How long the role may wait for the server, for a tool that allows less than the default 10 seconds. A role that gets no answer in time holds nothing. Give the tool's hook a timeout of at least the budget plus the time the tool takes to start the hook, which is up to about 10 seconds on a slow Windows machine |
+| `once` | `true` for a role that runs a single time in a session: until the server has answered it. `false` by default |
 
 And these, by role:
 
@@ -200,7 +201,6 @@ And these, by role:
 | `signal` | `prompt` | An RE2 pattern over the whole prompt, with a named group `(?P<line>...)`, for a tool that delivers a background line inside its own wrapper |
 | `context_limit` | `session_start` | The most bytes of context the tool hands its model whole, from the tool's documentation, or `0` for no limit, which is the default. When the status line and the manual together go over it, a line that asks the agent to run `grelot help` stands in the manual's place. The count is of the rendered output, so a JSON wrapper counts |
 | `source` | `session_start` | `path`, the stdin path of what started the session, and `goes_on`, the values that mean a session that goes on, such as a compaction. Its turn is still running then, so nothing is reported to the server |
-| `stdin.active` | `stop` | The stdin path of the field by which the tool says that it has already gone on with this turn for a hook. The file can have it, and grelot does not need it: the server knows what it has held a turn for |
 | `once_per_turn` | `stop` | `true` for a tool that runs its stop hooks at most once per turn, so the hold ends the turn whether or not it blocks |
 | `stdin.session` | `subagent_stop` | The stdin path of the session the subagent's own shell carries, for a tool whose subagent hooks name the parent at `session.stdin`. `session.stdin` when left out |
 
@@ -276,6 +276,5 @@ Version 1 read the same files as YAML. A `<name>.yaml` in your `providers` folde
 | `layer` on a door | gone, since the transport says it |
 | `hooks.guard` | gone, with the hook before each file write |
 | `source.take_over`, `source.fork`, `take_over_every_start`, `session.process_shared` | gone. A session without a name is told which names it can come back to |
-| `once` | gone |
 | `.Seq` in a template | `.Wake` |
-| | `source.goes_on`, `stdin.active` on `stop`, and `output_limit` are new |
+| | `source.goes_on` and `output_limit` are new |

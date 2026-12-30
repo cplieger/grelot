@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,7 +44,7 @@ func (r *run) fail(err error) int {
 	if _, ok := errors.AsType[usageError](err); ok {
 		code = exitUsage
 	}
-	if !r.asJSON {
+	if !r.asJSON || r.out.err != nil {
 		r.errs.say("grelot: %s", text)
 		return code
 	}
@@ -67,9 +68,19 @@ func (r *run) inWords(err error) string {
 // words says a refusal in a sentence, with the command to run next.
 func (r *run) words(no *client.RefusedError) string {
 	if words, ok := sentences[no.Code]; ok {
-		return r.say(words, no)
+		text := r.say(words, no)
+		if text != noFit && unfits(no) {
+			text += ". If that is about something you did not say, this program and the server are of different versions: `grelot update`"
+		}
+		return text
 	}
 	return cmp.Or(no.Message, "the server refused it, and this program does not know why: `grelot update` gets the one that does")
+}
+
+// unfits says whether a server of another version may have refused a call since the program is not of that version.
+func unfits(no *client.RefusedError) bool {
+	about := no.Status == http.StatusBadRequest || no.Status == http.StatusNotFound || no.Status == http.StatusUnprocessableEntity
+	return sentences[no.Code] == any(noFit) || about && no.Wire != "" && no.Wire != wire.Version
 }
 
 const (
@@ -142,6 +153,7 @@ var sentences = map[string]any{
 	"held_limit":              sentence(later),
 	"rate_limited":            sentence(later),
 	"too_many_posts":          sentence(tooMany),
+	"stopping":                "the server stops, and another one starts in a moment",
 	"store_unavailable":       sentence(later),
 	"accounts_unavailable":    sentence(later),
 	"sealing_key_unavailable": sentence(later),

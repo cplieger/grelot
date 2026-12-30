@@ -49,6 +49,8 @@ type API struct {
 	Machine string
 	Session string
 	As      string
+	// Theirs is the version of the API that the server has named last.
+	Theirs string
 	// Once makes each call a single time: a hook has no time for more.
 	Once bool
 }
@@ -118,6 +120,7 @@ type RefusedError struct {
 	RetryAfter time.Duration `json:"-"`
 	Body       []byte        `json:"-"` // as it came, without the key
 	Status     int           `json:"-"` // of HTTP
+	Wire       string        `json:"-"` // the version of the API that the server has
 	Sent       bool          `json:"-"` // an earlier try, or this one, can have been done
 }
 
@@ -287,17 +290,19 @@ func (a *API) try(ctx context.Context, c *tries, lasts time.Duration, out any) (
 		return nil, gone(err)
 	}
 	v := resp.Header.Get(headerWire)
+	a.Theirs = cmp.Or(v, a.Theirs)
 	other := &UnreachableError{Server: a.server, Sent: true, failure: failProxy, status: resp.StatusCode, wait: retryAfter(resp.Header.Get("Retry-After"))}
 	switch refused := resp.StatusCode < 200 || resp.StatusCode > 299; {
 	case v == "":
 		return nil, other
 	case refused:
 		if no := a.refusal(resp, body); no.Code != "" {
+			no.Wire = v
 			return body, no
 		}
 		return nil, other
 	case !Fits(v):
-		return body, &RefusedError{Code: "wire_mismatch", Status: resp.StatusCode, Sent: true}
+		return body, &RefusedError{Code: "wire_mismatch", Status: resp.StatusCode, Wire: v, Sent: true}
 	case out != nil && json.Unmarshal(body, out) != nil:
 		return nil, other
 	}

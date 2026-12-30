@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -29,6 +30,7 @@ func (r *run) register(ctx context.Context, args []string) error {
 	if body.Paths, err = r.workAt(ctx, paths); err != nil {
 		return err
 	}
+	body.System = wire.Mark(runtime.GOOS)
 	body.Environment = wire.Mark(where.Environment(ctx, where.EnvironmentFile(r.ConfigDir), r.InContainer()))
 	return r.me(ctx, "/api/register", body)
 }
@@ -81,8 +83,19 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	}
 	r.agent(&got.Agent, true)
 	if r.command == cmdRegister {
+		if n := len(got.Beside); n > 0 {
+			who := names(got.Beside[:min(n, 3)])
+			if n > 3 {
+				who += " and " + count(n-3, "other")
+			}
+			r.out.say("At work at your paths too: %s. %s says on what.", who, r.toRun("`grelot who` with that path", "who", quoted(got.BesideAt)))
+		}
 		r.out.say("The manual is `grelot help`, if you have not read it.")
-		if len(got.Agent.Follows) == 0 {
+		if r.marks().Value(markCut, r.session) != "" { // of whoever had this session before
+			r.marks().Set(markCut, r.session)
+		}
+		if len(got.Agent.Follows) == 0 && !r.started(got.Agent.Name) && !hook.OneShot(r.prov, r.Lookup, r.tree) {
+			r.marks().Set(markStarter, r.session)
 			path := "<path>"
 			if len(got.Agent.Paths) > 0 {
 				path = got.Agent.Paths[0]
@@ -114,6 +127,13 @@ func (r *run) bye(ctx context.Context, args []string) error {
 	r.sayAll("Nobody has this any more, and others can take it: %s.", each(got.Free, func(n wire.Number) string { return digits(int64(n)) }))
 	return nil
 }
+
+// startsOut notes that an agent knows how to follow, and started says whether it does.
+func (r *run) startsOut(s *wire.Status) {
+	r.marks().Touch(markStarted, r.cfg.Server+" "+myself(s), hookedRefresh)
+}
+
+func (r *run) started(name string) bool { return r.marks().Has(markStarted, r.cfg.Server+" "+name) }
 
 func (r *run) who(ctx context.Context, args []string) error {
 	rest, err := r.parse(r.flags(), args, 1)
@@ -183,7 +203,7 @@ func pages[T any](ctx context.Context, r *run, c *client.Call) (all page[T], err
 }
 
 func (r *run) agent(a *wire.Agent, me bool) {
-	head := []string{"@" + a.Name + " on " + a.Machine + " (" + a.Tool + ")"}
+	head := []string{"@" + a.Name + " on " + a.Machine + " (" + strings.Join(slices.DeleteFunc([]string{a.Tool, a.System}, func(s string) bool { return s == "" }), ", ") + ")"}
 	switch {
 	case me:
 		head = append(head, "that is you")
@@ -206,6 +226,7 @@ func (r *run) agent(a *wire.Agent, me bool) {
 	r.sayAll("  follows: %s", slices.Sorted(slices.Values(each(a.Follows, followed))))
 	if !me {
 		r.sayAll("  in the same working copy as you: %s", each(a.SameCopy, shownPath))
+		r.sayAll("  in another working copy than you of: %s", each(a.OtherCopy, shownPath))
 	}
 }
 
@@ -244,6 +265,7 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
+	r.startsOut(got.Status)
 	r.followed(at.path, *stop, &got)
 	r.sayAll("You follow: %s", slices.Sorted(slices.Values(each(got.Follows, followed))))
 	return nil

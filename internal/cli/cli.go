@@ -92,10 +92,8 @@ var commands = map[string]func(*run, context.Context, []string) error{
 
 // Run runs the command that args names and returns the exit code of the process.
 func Run(ctx context.Context, env *Env, args []string) int {
-	r := &run{Env: env, out: &printer{w: env.Stdout}, errs: &printer{w: env.Stderr}}
-	if env.CatchPipe != nil {
-		defer env.CatchPipe()()
-	}
+	r := &run{Env: env, release: func() {}, out: &printer{w: env.Stdout}, errs: &printer{w: env.Stderr}}
+	defer func() { r.release() }()
 	err := r.start(ctx, args)
 	if ended, ok := errors.AsType[*exitError](err); ok {
 		return ended.code
@@ -120,6 +118,12 @@ func (r *run) start(ctx context.Context, args []string) error {
 		return usagef("name a command: `grelot help` lists them")
 	}
 	r.command, args = args[0], args[1:]
+	if r.command == "serve" || r.command == "health" {
+		return fmt.Errorf("%s: the server is grelotd, in the image ghcr.io/cplieger/grelot. This is the program of the agents", r.command)
+	}
+	if r.command == cmdInbox && r.CatchPipe != nil { // nothing else has to know that its reader is gone
+		r.release = r.CatchPipe()
+	}
 	do, ok := commands[r.command]
 	if !ok {
 		return usagef("there is no command %s: `grelot help` lists them", r.command)

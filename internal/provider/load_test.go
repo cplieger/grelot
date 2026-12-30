@@ -90,7 +90,8 @@ const full = `{
         "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"},
         "notice": {"text": "{\"systemMessage\":{{json .Reason}}}", "stream": "stderr", "exit": 2}
       },
-      "stdin": {"agent_id": "agent_id", "active": "stop_hook_active"}
+      "stdin": {"agent_id": "agent_id"},
+      "once": true
     },
     "turn_end": {"event": "Interrupt"},
     "session_end": {
@@ -155,7 +156,7 @@ func TestLoadFull(t *testing.T) {
 		if h.Prompt == nil || h.Prompt.SignalPattern() == nil || h.Prompt.Stdin.Prompt != "prompt" {
 			t.Fatalf("prompt = %+v", h.Prompt)
 		}
-		if h.Stop == nil || !h.Stop.OncePerTurn || h.Stop.Stdin.Active != "stop_hook_active" || h.Stop.Outputs.Notice.Stream != StreamStderr || h.Stop.Outputs.Notice.Exit != 2 {
+		if h.Stop == nil || !h.Stop.OncePerTurn || !h.Stop.Once || h.Stop.Outputs.Notice.Stream != StreamStderr || h.Stop.Outputs.Notice.Exit != 2 {
 			t.Errorf("stop = %+v", h.Stop)
 		}
 		if h.SessionEnd == nil || h.SessionEnd.Budget != time.Second || !slices.Equal(h.SessionEnd.When["reason"], []string{"delete"}) {
@@ -187,6 +188,17 @@ func TestLoadFull(t *testing.T) {
 			}
 		}
 	})
+}
+
+// "An empty door in it is passed over and the others stay", each with the keys that it has.
+func TestLoad_emptyDoor(t *testing.T) {
+	p, err := Load("example", []byte(`{"name": "example", "doors": [null, {"name": "tray", "transport": "exit", "hold": "45s", "idle": "quiet"}, null, {"name": "web", "transport": "exit"}]}`))
+	if err != nil || len(p.Doors) != 2 || p.Doors[0].Name != "tray" || p.Doors[1].Name != "web" {
+		t.Fatalf("Load() = %+v, %v", p, err)
+	}
+	if one, err := p.Doors[0].RenderIdle(&Data{}); err != nil || strings.TrimSpace(one) != "quiet" {
+		t.Errorf("the first door says %q when nothing came, %v", one, err)
+	}
 }
 
 func TestLoadDefaults(t *testing.T) {

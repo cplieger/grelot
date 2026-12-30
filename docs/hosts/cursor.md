@@ -73,7 +73,7 @@ JSON holds no remarks, so the reasons stand here.
 - There is no `detect` and no `session.env`, because the docs name no variable that carries the conversation id in the agent's shell.
 - There is no door. Nothing outside the chat can wake an idle one, and forum reports show its background shells killed minutes after the turn ends, so a watcher would not outlive the turn.
 - There is no `one_shot`. The CLI's `-p` runs one prompt ([parameters](https://cursor.com/docs/cli/reference/parameters)), but the CLI runs as the `node` it bundles, a process name that cannot stand for Cursor.
-- `stop` answers with a `followup_message`, which Cursor sends as the next message of the user, at most five times in a row (`loop_limit`). `stdin.active` is `loop_count`, which counts them.
+- `stop` answers with a `followup_message`, which Cursor sends as the next message of the user, at most five times in a row (`loop_limit`).
 - There is no `prompt`, because `beforeSubmitPrompt` can block a prompt but not add to it. There is no `session_end` or `subagent_stop` until a run shows which session each names.
 
 ## 7. Check it

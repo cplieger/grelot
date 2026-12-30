@@ -302,7 +302,8 @@ func TestInstall_triesTheNewOne(t *testing.T) {
 	}{
 		"the target":                    {"grelot client v1.3.0\nnote \x1b[2J\nsecond note\ngrelot server v1.3.0\ngrelot: more\n", []string{"note  [2J", "second note"}, true},
 		"the target alone":              {"grelot client v1.3.0\n", nil, true},
-		"it talks without an end":       {"grelot client v1.3.0\n" + strings.Repeat("x", 2*maxReport) + "\n", []string{strings.Repeat("x", maxReport-len("grelot client v1.3.0\n"))}, true},
+		"it talks without an end":       {"grelot client v1.3.0\n" + strings.Repeat("x", 2*maxReport) + "\n", nil, true},
+		"notes that were cut off":       {"grelot client v1.3.0\na note\n", nil, true},
 		"another version":               {"grelot client v1.2.0\ngrelot server v1.3.0\n", nil, false},
 		"a program that does not start": {"fail", nil, false},
 	} {
@@ -321,6 +322,20 @@ func TestInstall_triesTheNewOne(t *testing.T) {
 			}
 			unchanged(t, u)
 		})
+	}
+}
+
+// "After an update the check runs with the tool that was chosen."
+func TestInstall_withTheTool(t *testing.T) {
+	ts := release(t, map[string]string{"grelot-linux-amd64": "new", "grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")})
+	u, _ := newUpdater(t, ts, "linux")
+	var ran []string
+	u.Provider, u.Command = "alpha", func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		ran = args
+		return exec.CommandContext(ctx, os.Args[0], "-test.run=^TestFakeGrelot$")
+	}
+	if _, err := u.Install(t.Context(), plan); err != nil || !slices.Equal(ran, []string{"--provider", "alpha", "version"}) {
+		t.Errorf("it ran %q, %v", ran, err)
 	}
 }
 

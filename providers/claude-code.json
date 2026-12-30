@@ -42,7 +42,6 @@
     },
     "stop": {
       "event": "Stop",
-      "stdin": {"active": "stop_hook_active"},
       "outputs": {
         "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"},
         "notice": {"text": "{\"systemMessage\":{{json .Reason}}}"}

@@ -133,7 +133,6 @@ JSON holds no remarks, so the reasons stand here.
 - The `queue` door runs `codex queue` for each wake, because neither the end of a background command nor the end of a subagent wakes an idle thread.
 - `lost_fix` is there because Codex skips a hook that is new or was changed until the user trusts it in `/hooks`, and `codex exec` and the VS Code extension skip it without a word ([hooks](https://learn.chatgpt.com/docs/hooks), openai/codex#42959).
 - `context_limit` is 10,000 bytes. Codex saves a longer output of a hook to a file and gives the model a preview from about 2,500 tokens on, and counts 4 bytes as a token (`codex-rs/utils/string/src/truncate.rs`). `hooks.json` does not raise that limit, because a changed file turns the hooks off until they are trusted again.
-- `stdin.active` is `stop_hook_active`, by which Codex says that a Stop hook has already held this turn.
 - A `notice` goes out as a `systemMessage`, because Codex fails a Stop hook whose output is not JSON.
 - `session_end` has a budget of 1 second. Codex gives such a hook 1 second unless its own timeout is longer, and 3 at most.
 - `subagent_stop` takes the session from `agent_id`. A subagent's hooks carry the root thread's `session_id`, and `agent_id` is its own thread ([hook_runtime.rs](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core/src/hook_runtime.rs)).

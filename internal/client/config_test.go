@@ -333,3 +333,14 @@ func TestLoadConfig_ofVersion1(t *testing.T) {
 		t.Errorf("err = %v, want what to write into %s", err, ConfigFile(dir))
 	}
 }
+
+// "`update --check` works without a key."
+func TestLoadSettings(t *testing.T) {
+	dir := writeConfig(t, `{"server": "https://g.example/", "provider": " alpha "}`, 0o600)
+	if c, err := LoadSettings(dir); err != nil || c.Server != "https://g.example" || c.Provider != "alpha" {
+		t.Errorf("LoadSettings() = %+v, %v", c, err)
+	}
+	if _, err := LoadSettings(writeConfig(t, `{"server": "https://g.example/?q"}`, 0o600)); err == nil || !strings.Contains(err.Error(), "client config ") {
+		t.Errorf("LoadSettings() = %v, want that the address is refused", err)
+	}
+}

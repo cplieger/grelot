@@ -44,7 +44,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	text, err := r.textOf(*file, map[bool]int{false: maxText, true: maxDocument}[*doc])
+	text, err := r.textOrNone(*file, *doc)
 	if err != nil {
 		return err
 	}
@@ -68,9 +68,24 @@ func (r *run) post(ctx context.Context, args []string) error {
 		if *desc != "" && r.helper != "" {
 			done += " A helper has no description of its own, so --desc is not kept."
 		}
+		if text == "" {
+			done += " No text came with it: others see the title alone."
+		}
 		return done
 	})
 	return err
+}
+
+// textOrNone is the text of something new. A document has one.
+func (r *run) textOrNone(file string, document bool) (string, error) {
+	if document {
+		return r.textOf(file, maxDocument)
+	}
+	text, err := r.textOf(file, maxText)
+	if errors.Is(err, errNoText) {
+		return "", nil
+	}
+	return text, err
 }
 
 // onlyMarkdown refuses a file of another kind as a document.
@@ -397,19 +412,30 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 		r.hearers(&got)
 	}
 	r.follows(&got)
+	if r.command == cmdPost && got.Item.Path != "" {
+		r.startsOut(got.Status)
+	}
 	if got.Unheard {
 		r.out.say("What others put at %s does not reach you: %s wakes you for it.", shownPath(got.Item.Path), r.toRun("`grelot follow` with that path", "follow", quoted(got.Item.Path)))
 	}
-	if res, err := r.paths(); err == nil {
-		if f, found := res.ScanLocal(ctx, text); found {
-			instead := "put into the text what stands there, or push it"
-			if f.Canonical != "" {
-				instead = "write " + f.Canonical
-			}
-			r.out.say("Agents on other machines cannot read %s: %s.", f.Token, instead)
-		}
-	}
+	r.localPath(ctx, &got, text)
 	return &got, nil
+}
+
+// localPath warns of a path in a text that somebody who gets it cannot read, or who comes later.
+func (r *run) localPath(ctx context.Context, p *wire.Posted, text string) {
+	heard := len(p.Woken) + len(p.CannotBeWoken) + int(p.Quiet)
+	res, err := r.paths()
+	if err != nil || r.command != cmdChange && heard > 0 && p.Outside == 0 {
+		return
+	}
+	if f, found := res.ScanLocal(ctx, text); found {
+		instead := "put into the text what stands there, or push it"
+		if f.Canonical != "" {
+			instead = "write " + f.Canonical
+		}
+		r.out.say("Agents on other machines cannot read %s: %s.", f.Token, instead)
+	}
 }
 
 // secret says where something that went out looks like a password or a key, and how to take it back: a message goes altogether,
@@ -461,6 +487,9 @@ func (r *run) hearers(p *wire.Posted) {
 		r.out.say("Woken: %s.", names(p.Woken))
 	case r.command != cmdChange && p.Quiet == 0 && len(p.CannotBeWoken) == 0:
 		r.out.say("Nobody hears of it now.")
+		if p.Item.Path != "" {
+			r.out.say("If somebody has to know, send it to them: `grelot post '@<name>' '<title>'`.")
+		}
 	default:
 		r.out.say("Nobody is woken.")
 	}

@@ -22,6 +22,7 @@ type run struct {
 	*Env
 	out, errs *printer
 	command   string
+	release   func() // of the closed pipe that the inbox catches
 	asJSON    bool
 	helper    string // for whom it speaks, without its agent
 	// asked is what the caller has named, for the words of a refusal.
@@ -38,6 +39,7 @@ type run struct {
 	self         string // the name of the agent that calls, once an answer has said it
 	stood        bool   // the status line is out
 	warned       bool   // it is said what the words of others are
+	said         bool   // and that others can read the key
 }
 
 func (r *run) config() (*client.Config, error) {
@@ -49,12 +51,31 @@ func (r *run) config() (*client.Config, error) {
 		return nil, err
 	}
 	r.cfg = cfg
-	// A hook runs at every turn, and its output is the agent's to read.
-	if w := cfg.Warning(); w != "" && r.command != cmdHook {
-		r.errs.say("grelot: %s", w)
-	}
+	r.warn(cfg)
 	return cfg, nil
 }
+
+// settings are the config without its key, for what needs none.
+func (r *run) settings() (*client.Config, error) {
+	if r.cfg != nil {
+		return r.cfg, nil
+	}
+	cfg, err := client.LoadSettings(r.ConfigDir)
+	if err == nil {
+		r.warn(cfg)
+	}
+	return cfg, err
+}
+
+// warn says once that others can read the key. A hook runs at every turn, and its output is the agent's to read.
+func (r *run) warn(cfg *client.Config) {
+	if w := cfg.Warning(); w != "" && r.command != cmdHook && !r.said {
+		r.said = true
+		r.errs.say("grelot: %s", w)
+	}
+}
+
+func (r *run) marks() *hook.Marks { return hook.NewMarks(r.ConfigDir, r.Now) }
 
 func (r *run) tree() []proctree.Process {
 	if !r.readTree {
@@ -68,7 +89,7 @@ func (r *run) provider() (*provider.Provider, error) {
 	if r.prov != nil {
 		return r.prov, nil
 	}
-	cfg, err := r.config()
+	cfg, err := r.settings()
 	if err == nil {
 		r.prov, err = r.Providers.Detect(cmp.Or(r.providerFlag, cfg.Provider), r.Lookup, proctree.Names(r.tree()))
 	}
@@ -94,9 +115,10 @@ func (r *run) calls() (*client.API, error) {
 		}
 		r.session = p.Name + ":" + r.session
 		// A helper with a session of its own speaks for the agent that started it.
-		if parent := hook.NewMarks(r.ConfigDir, r.Now).Value(hook.MarkParent, r.session); r.helper != "" && parent != "" {
+		if parent := r.marks().Value(hook.MarkParent, r.session); r.helper != "" && parent != "" {
 			r.session = parent
 		}
+		r.otherSession(cfg)
 	}
 	a, err := client.NewAPI(cfg, r.Lookup)
 	if err != nil {
@@ -105,6 +127,17 @@ func (r *run) calls() (*client.API, error) {
 	a.Session, a.As, a.Once = r.session, r.helper, r.command == cmdHook
 	r.api = a
 	return a, nil
+}
+
+// otherSession says once to a session that was chosen with --provider that a command without it speaks as another one.
+func (r *run) otherSession(cfg *client.Config) {
+	if r.providerFlag == "" {
+		return
+	}
+	bare, err := r.Providers.Detect(cfg.Provider, r.Lookup, proctree.Names(r.tree()))
+	if (err != nil || bare.Name != r.prov.Name) && r.marks().First(markProvider, r.session) {
+		r.errs.say("grelot: without --provider=%s a command in this shell speaks as another session, or as none. To leave it out, add \"provider\": %q to %s", r.prov.Name, r.prov.Name, client.ConfigFile(r.ConfigDir))
+	}
 }
 
 func (r *run) ask(ctx context.Context, c *client.Call, out any) ([]byte, error) {
@@ -170,6 +203,9 @@ func (r *run) stands(s *wire.Status) string {
 	if n := int(s.Questions); n > 0 {
 		parts = append(parts, count(n, "question")+map[bool]string{true: " waits", false: " wait"}[n == 1]+" for your answer: `grelot show mine`")
 	}
+	if again := r.cutPage(s); again != "" && r.command != cmdInbox { // that one prints it
+		parts = append(parts, "your last inbox page was cut off: `"+again+"`")
+	}
 	door := r.watcher()
 	switch {
 	case s.IdleSince == nil:
@@ -229,7 +265,7 @@ func (r *run) hooksLost() string {
 	if r.prov == nil || r.prov.Hooks.LostFix == "" || r.command == cmdHook {
 		return ""
 	}
-	m := hook.NewMarks(r.ConfigDir, r.Now)
+	m := r.marks()
 	if !m.Has(hook.MarkHostHooked, r.prov.Name) || m.Has(hook.MarkSessionHooked, r.session) || hook.OneShot(r.prov, r.Lookup, r.tree) {
 		return ""
 	}

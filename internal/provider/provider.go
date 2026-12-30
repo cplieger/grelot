@@ -173,6 +173,8 @@ type Role struct {
 	// Budget bounds the role's lookups and request, set only when under
 	// DefaultBudget.
 	Budget time.Duration `json:"budget"`
+	// Once runs the role a single time in the life of a session: until the server has answered it.
+	Once bool `json:"once"`
 }
 
 // Stdin names the hook stdin paths grelot reads at every role.
@@ -241,18 +243,11 @@ type PromptOutputs struct {
 // StopRole is the stop role, at turn end.
 type StopRole struct {
 	Outputs StopOutputs `json:"outputs"`
-	Stdin   StopStdin   `json:"stdin"`
+	Stdin   Stdin       `json:"stdin"`
 	Role
 	// OncePerTurn says the host runs its stop hooks at most once per turn, so
 	// the hold closes the turn whether or not it blocks.
 	OncePerTurn bool `json:"once_per_turn"`
-}
-
-// StopStdin adds Active, the path of what the host says when it has gone on with this turn
-// for a hook before. Nothing hangs on it: the server knows what a turn was held for.
-type StopStdin struct {
-	AgentID string `json:"agent_id"`
-	Active  string `json:"active"`
 }
 
 // StopOutputs are the output kinds the stop role can print.

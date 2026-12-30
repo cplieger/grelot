@@ -101,6 +101,8 @@ func Load(name string, data []byte) (*Provider, error) {
 	}
 	raw := presence(data)
 	p.set = raw.top
+	at := -1
+	p.Doors = slices.DeleteFunc(p.Doors, func(Door) bool { at++; return raw.empty[at] })
 	if err := p.check(name, raw.doors); err != nil {
 		if le, ok := errors.AsType[*LoadError](err); ok {
 			le.Provider = name
@@ -122,6 +124,7 @@ func Load(name string, data []byte) (*Provider, error) {
 type rawKeys struct {
 	top   map[string]bool
 	doors []map[string]bool
+	empty []bool // for each door in the file, whether null stands there
 }
 
 // presence reads which keys a file spells.
@@ -132,6 +135,10 @@ func presence(data []byte) rawKeys {
 	}
 	if json.Unmarshal(data, &doors) == nil {
 		for _, d := range doors.Doors {
+			r.empty = append(r.empty, d.Kind() == 'n')
+			if d.Kind() == 'n' {
+				continue
+			}
 			r.doors = append(r.doors, jsonfile.Keys(d))
 		}
 	}
@@ -427,7 +434,7 @@ func (r *StopRole) check() error {
 	if r == nil {
 		return nil
 	}
-	return firstErr(r.checkRole(), checkPath("stdin.agent_id", r.Stdin.AgentID), checkPath("stdin.active", r.Stdin.Active),
+	return firstErr(r.checkRole(), r.Stdin.check(),
 		checkOutput("outputs.block", r.Outputs.Block), checkOutput("outputs.notice", r.Outputs.Notice))
 }
 

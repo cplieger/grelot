@@ -3,6 +3,7 @@
 package main_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func TestRegister(t *testing.T) {
 		if !strings.HasPrefix(r.first(), "grelot: @ann · nothing new · no message can wake you since ") || !strings.Contains(r.first(), "run `grelot watch --door background` with run_in_background") {
 			t.Errorf("the first line is %q: want who, what is new, and how to be woken", r.first())
 		}
-		r.says("@ann on ", "(claude-code)", "does | looks after x", "works at: /workspace/x, /workspace/y", "`grelot help`")
+		r.says("@ann on ", "(claude-code, linux)", "does | looks after x", "works at: /workspace/x, /workspace/y", "`grelot help`")
 	})
 	t.Run("the same session is told which name it has", func(t *testing.T) {
 		ann.run("", "register", "other", "--desc", "x").ends(1).says("you are @ann already", "`grelot set --name=<name>`")
@@ -92,7 +93,7 @@ func TestBye(t *testing.T) {
 	s.on("", "s-nobody").ok("", "who", "@joe").says("@joe on ").silent("have ended")
 	eve.run("", "inbox").ends(1).says("your name @eve has ended, with `grelot bye` or after 24 hours without a sign of you", "`grelot register eve`")
 	ann.ok("", "show", task).silent("yours")
-	ann.post("everyone", "the news", "text")
+	ann.ok("text", "post", "everyone", "the news", "--desc", "no change").says("Not there any more: @eve since ", "They find this if they come back.")
 	eve.ok("", "register", "eve")
 	eve.ok("", "inbox").says("# unread", "# the news")
 }
@@ -126,6 +127,11 @@ func TestPaths(t *testing.T) {
 	eve.ok("", "who", "@ann").says("works at: /workspace/x").silent("same working copy")
 	s.on(home, "s-joe").in(mine).register("joe", mine).ok("", "who", "@ann").says("in the same working copy as you: /workspace/x")
 	ann.ok("text", "post", filepath.Join(mine, "a", "b.go"), "a file", "--desc", "no change").says("Posted 1 at /workspace/x/a/b.go")
+	if err := os.MkdirAll(filepath.Join(mine, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ann.ok("text", "post", "./a", "from here", "--desc", "no change").says("at /workspace/x/a")
+	ann.ok("", "set", "--paths", "./a, "+filepath.Join(mine, "b")).says("works at: /workspace/x/a, /workspace/x/b")
 	ann.run("", "show", "no-such-place").ends(2).says("is no place that grelot knows", "/workspace/<repository>", "'@<name>'")
 
 	t.Run("another repository of one name", func(t *testing.T) {

@@ -111,7 +111,7 @@ JSON holds no remarks, so the reasons stand here.
 - The `background` door exits at each wake, because the end of a background command wakes an idle session in about 3 seconds. An idle session costs nothing until a message comes.
 - The `monitor` door goes on, because each line under Monitor wakes the session. Its `signal` pattern takes the line out of the wrapper that Claude Code puts around it, so a wake that has nothing left to say ends that turn before the model runs.
 - `context_limit` is 10,000. Claude Code saves a longer output of a hook to a file and gives the model a short preview ([hooks](https://code.claude.com/docs/en/hooks), "JSON output").
-- `source.goes_on` names `compact`: the session goes on, and its turn still runs. `stdin.active` is `stop_hook_active`, by which Claude Code says that a Stop hook has already held this turn.
+- `source.goes_on` names `compact`: the session goes on, and its turn still runs.
 - A `notice` goes out as a `systemMessage`, because the plain output of a Stop hook reaches nobody.
 - `session_end` has a budget of 1 second, because Claude Code gives its SessionEnd hooks 1.5 seconds between them unless a hook's own timeout is longer.
 - `version` is 2, the number that `hooks.json` passes. Number 1 had the hook before each file write.

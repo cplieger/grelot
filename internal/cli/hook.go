@@ -25,6 +25,12 @@ const (
 	markAsked    = "asked" // a turn that was held for a name
 	markHookFile = "hookfile"
 	markHookNote = "hookfilenote"
+	markOnce     = "once"     // a role that runs a single time in a session
+	markProvider = "provider" // that a command without --provider speaks as another session
+	markCut      = "cut"      // how to print an inbox page again that was cut off
+	markUnfit    = "unfit"    // the server that does not take what this program confirms
+	markStarter  = "starter"  // that an agent follows nothing yet
+	markStarted  = "started"  // an agent that has followed something, or posted at a path
 )
 
 // hookedRefresh is how often a hook writes anew that it runs.
@@ -48,6 +54,7 @@ type hookCall struct {
 	shell   string // the session of the hook's environment, "" when the tool leaves it out
 	own     string // the session that the hook speaks for
 	version int    // of the hook file that runs this
+	heard   bool   // the server has answered
 }
 
 // hook runs a hook of a tool. It never fails the tool: what it cannot read, or does not
@@ -56,7 +63,7 @@ func (r *run) hook(ctx context.Context, args []string) error {
 	fs := r.flags()
 	version := fs.Int("hooks", 0, "")
 	rest, err := r.parse(fs, args, 2)
-	if err != nil || len(rest) != 2 {
+	if err != nil || len(rest) != 2 || *version < 0 || *version > provider.MaxHooksVersion {
 		r.errs.say("grelot: a tool's hook file runs this, as grelot hook <tool> <role>")
 		return nil
 	}
@@ -120,12 +127,24 @@ func (h *hookCall) role(ctx context.Context, name string) error {
 // within runs a hook that has something to do for its input, in the time that the tool gives
 // it: whatever it asks for shares that.
 func (h *hookCall) within(ctx context.Context, role *provider.Role, do func(context.Context) error) error {
-	if !h.in.Matches(role.When) {
+	if !h.in.Matches(role.When) || role.Once && h.marks.Has(markOnce, role.Event+" "+h.session) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(role.Budget, provider.DefaultBudget))
 	defer cancel()
-	return do(ctx)
+	err := do(ctx)
+	if role.Once && h.heard {
+		h.marks.Set(markOnce, role.Event+" "+h.session)
+	}
+	return err
+}
+
+// ask makes a call, and notes that the server has answered it, also with a refusal.
+func (h *hookCall) ask(ctx context.Context, c *client.Call, out any) ([]byte, error) {
+	body, err := h.run.ask(ctx, c, out)
+	no, refused := errors.AsType[*client.RefusedError](err)
+	h.heard = h.heard || err == nil || refused && no.Status < http.StatusInternalServerError
+	return body, err
 }
 
 func (h *hookCall) classify(agentID string) hook.Class {
@@ -196,13 +215,75 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 	got, err := h.report(ctx, wire.Report{Event: wire.TurnStarted, Wake: wire.Mark(wake)})
 	switch {
 	case err != nil:
-		return h.emit(role.Outputs.Context, h.failed(err))
+		return h.emit(role.Outputs.Context, strings.Replace(h.failed(err), ". ", ".\n", 1))
 	case got.Settled && role.Outputs.Block != nil:
 		return h.emit(role.Outputs.Block, notTheUser+"what this wake was about has been read, so this turn ends")
 	case got.Status == nil:
 		return nil
 	}
-	return h.emit(role.Outputs.Context, strings.Join(append(h.notes(c), h.stands(got.Status)), "\n"))
+	lines := append(h.notes(c), h.brief(got.Status))
+	if h.starts(got.Status) {
+		lines = append(lines, "grelot: you follow nothing yet: `grelot follow <path>` has what is new there wake you.")
+	}
+	return h.emit(role.Outputs.Context, strings.Join(lines, "\n"))
+}
+
+// briefMost is how many words the first line of a turn has at most: it stands before each of them.
+const briefMost = 30
+
+// brief says in one short line how an agent stands. What has no room in it stands in that of the next turn: what the agent is
+// asked comes first, for that is asked once.
+func (h *hookCall) brief(s *wire.Status) string {
+	line := "grelot: @" + s.Name
+	add := func(must bool, part string) {
+		if must || len(strings.Fields(strings.ReplaceAll(line+" "+part, "·", ""))) <= briefMost {
+			line += " · " + part
+		}
+	}
+	switch {
+	case s.New == 0:
+		add(true, "nothing new")
+	case s.Waking == 0:
+		add(true, fmt.Sprintf("%d new: `grelot inbox`", s.New))
+	default:
+		add(true, fmt.Sprintf("%d new, %d %s you: `grelot inbox`", s.New, s.Waking, map[bool]string{true: "wakes", false: "wake"}[s.Waking == 1]))
+	}
+	if strings.Contains(s.Name, "/") {
+		return line
+	}
+	for _, a := range s.Asks {
+		if a == wire.AskDescription {
+			add(true, "does your description still hold? `grelot set --desc='no change'`")
+		}
+		if a == wire.AskWork {
+			add(true, "do your tasks still hold? `grelot show mine`")
+		}
+	}
+	if again := h.cutPage(s); again != "" {
+		add(false, "your last inbox page was cut off: `"+again+"`")
+	}
+	switch door := h.watcher(); {
+	case s.IdleSince == nil:
+		add(false, "you can be woken")
+	case door != nil && door.Start != "":
+		add(false, "cannot be woken: "+door.Start)
+	default:
+		add(false, "cannot be woken: `grelot inbox --wait=10m`")
+	}
+	if n := int(s.Questions); n > 0 {
+		add(false, count(n, "question")+" for you: `grelot show mine`")
+	}
+	return line
+}
+
+// starterAgain is how long after its registration an agent hears once more that it follows nothing.
+const starterAgain = 30 * time.Minute
+
+// starts says once whether an agent has left that aside when it registered. Whoever has followed something or posted at a path
+// knows how.
+func (h *hookCall) starts(s *wire.Status) bool {
+	told, ok := h.marks.When(markStarter, h.session)
+	return ok && h.Now().Sub(told) >= starterAgain && !h.started(myself(s)) && !h.oneShot() && h.marks.First(markStarter, h.session+" again")
 }
 
 // wakeIn is the word of the wake that a prompt brings: the prompt is the line of a watcher,
@@ -251,6 +332,9 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 		return h.emit(role.Outputs.Block, h.failed(err)+lineAskedOnce)
 	case err != nil:
 		return h.emit(role.Outputs.Notice, h.failed(err))
+	case got.Hold && h.unconfirmed(): // nothing would come of it
+		got.Hold = false
+		_, _ = h.report(ctx, wire.Report{Event: wire.TurnEnded})
 	case role.OncePerTurn && got.Hold: // no hook runs when the turn does end
 		_, _ = h.report(ctx, wire.Report{Event: wire.TurnEnded})
 	}
