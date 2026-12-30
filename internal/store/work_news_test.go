@@ -67,6 +67,8 @@ func (p *player) hear(d *deed) (wrong []string) {
 			err := r.Scan(&p.last, &agent, &item, &why)
 			if all := heard[agent]; all != nil {
 				all[item] = why
+			} else if why != rule.Unkept && why != rule.Frees { // it finds that when it comes back
+				p.posted[item] = append(p.posted[item], agent)
 			}
 			return err
 		}, "select id, agent, item, why from news where id > ? and (wakes = 1 or why = 'unkept') order by id", p.last)

@@ -842,6 +842,15 @@ func TestDue_freeAgain(t *testing.T) {
 		c.done("eve", need)
 		pass(c, fmt.Sprint("frees ", id))
 	})
+	t.Run("it is put into dropped work, which is open again with it", func(t *testing.T) {
+		c := newCast(t)
+		w, id := c.task("ann", atX), c.task("ann", atX)
+		c.drop("ann", w)
+		c.news("follows")
+		c.forward(time.Minute)
+		c.move("ann", id, store.Spot{Item: w})
+		pass(c) // its posting has woken them, and it could start all the while
+	})
 	t.Run("it waited while the name of its owner ended", func(t *testing.T) {
 		c := newCast(t)
 		w, need := c.task("ann", atX), c.task("eve", atX)

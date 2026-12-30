@@ -100,10 +100,10 @@ func (w work) lay(ctx context.Context, n *node, in node, path string) error {
 // placed works out what follows when an item is new in another: whether work in it can start there, and
 // whether what it lies in now is still finished.
 func (w work) placed(ctx context.Context, v *wave, id int64) error {
-	if err := w.refresh(ctx, v, id); err != nil {
+	if err := w.settle(ctx, v, id); err != nil { // first, or dropped work above it holds it up for a moment, and it is told as free anew
 		return err
 	}
-	return w.settle(ctx, v, id)
+	return w.refresh(ctx, v, id)
 }
 
 // placeIn is the item to put another into, and that with all it lies in. It refuses one that lies in it, one that other agents
