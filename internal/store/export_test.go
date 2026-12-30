@@ -33,7 +33,7 @@ func (s *Store) EndRoot(ctx context.Context, id int64) (bool, error) {
 
 // Restore puts a backup in the place of the file.
 func Restore(ctx context.Context, c Config, backup string) error {
-	return sqlitestore.Restore(ctx, c.library(), sqlitestore.Restoring{File: fileName, Backup: backup})
+	return sqlitestore.Restore(ctx, c.library(), sqlitestore.Restoring{File: FileName, Backup: backup})
 }
 
 // Back goes back to what the last Restore has replaced.

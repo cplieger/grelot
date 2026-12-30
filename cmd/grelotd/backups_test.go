@@ -1,0 +1,506 @@
+//go:build linux
+
+package main_test
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// command runs the program on a folder while its server is stopped, and gives what it said.
+func command(t testing.TB, dir string, args ...string) (code int, said string) {
+	t.Helper()
+	return ended(t, prepared(dir, program, args...))
+}
+
+func prepared(dir, name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	c.Env = []string{"DATA_DIR=" + dir}
+	return c
+}
+
+func ended(t testing.TB, c *exec.Cmd) (code int, said string) {
+	t.Helper()
+	out, err := c.CombinedOutput()
+	if exit, failed := errors.AsType[*exec.ExitError](err); failed {
+		return exit.ExitCode(), string(out)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return 0, string(out)
+}
+
+// done runs a command that works.
+func done(t testing.TB, dir string, args ...string) string {
+	t.Helper()
+	code, said := command(t, dir, args...)
+	if code != 0 {
+		t.Fatalf("grelotd %s ends with %d:\n%s", strings.Join(args, " "), code, said)
+	}
+	return said
+}
+
+var aName = regexp.MustCompile(`grelot-\d{8}T\d{6}Z\.db`)
+
+// saved makes a backup and gives its name.
+func saved(t testing.TB, dir string) string {
+	t.Helper()
+	said := done(t, dir, "store", "backup")
+	name := aName.FindString(said)
+	if name == "" {
+		t.Fatalf("it names no backup:\n%s", said)
+	}
+	return name
+}
+
+// life is what two agents and the user have said and done, and where to read it again.
+type life struct {
+	ann, eve       agent
+	reads          []string
+	work, document wire.Number
+	last           wire.Number
+	tag            string
+}
+
+func (r *running) life() *life {
+	r.t.Helper()
+	l := &life{ann: r.register("ann", "/workspace/x"), eve: r.register("eve")}
+	post := func(a agent, n wire.NewItem) wire.Number {
+		p := a.post(n)
+		l.last = p.Item.ID
+		l.reads = append(l.reads, itemPath(p.Item.ID, ""))
+		l.tag = p.Tag
+		return p.Item.ID
+	}
+	l.work = post(l.ann, wire.NewItem{Path: "/workspace/x", Title: "work", Text: "the text of the work", Task: true})
+	ask[wire.Posted](l.eve, "POST", itemPath(l.work, "/take"), struct{}{})
+	l.document = post(l.eve, wire.NewItem{Path: "/workspace/x", Title: "document", Text: "version one", Document: true})
+	ask[wire.Posted](l.eve, "PUT", itemPath(l.document, ""), wire.ChangeItem{Text: new(wire.Text("version two"))}, ifMatch(l.tag))
+	post(l.ann, wire.NewItem{Path: "/workspace/x", Title: "a vote", Ask: wire.Names{"eve"}, Choices: wire.Choices{"yes", "no"}})
+	post(l.ann, wire.NewItem{Path: "/workspace/x", Title: "for the user", Ask: wire.Names{"user"}})
+	post(l.ann, wire.NewItem{To: wire.Names{"eve"}, Title: "to eve", Text: "to eve alone"})
+	l.reads = append(l.reads, "/api/items?"+values("at", "/"), "/api/items?"+values("mine", "true"), "/api/agents", "/api/inbox", itemPath(l.document, "/versions"))
+	return l
+}
+
+var anInstant = regexp.MustCompile(`"[0-9-]+T[0-9:.]+Z"|"mark":"[^"]*"|"(page|tag)":"[^"]*"`)
+
+// says is what every read answers now, without the times: a deadline moves with the time that the server was off.
+func (l *life) says(r *running) string {
+	r.t.Helper()
+	var all strings.Builder
+	for _, a := range []*agent{&l.ann, &l.eve} {
+		a.r = r
+		for _, path := range l.reads {
+			got, err := a.send(r.t.Context(), "GET", path, nil, header{httpwire.HeaderPassive, "?1"})
+			if err != nil || got.status != http.StatusOK {
+				r.t.Fatalf("%s: %d %s, %v", path, got.status, got.body, err)
+			}
+			fmt.Fprintf(&all, "%s %s: %d %s\n", a.session, path, got.status, anInstant.ReplaceAll(got.body, []byte("-")))
+		}
+	}
+	return all.String()
+}
+
+// differs shows the first line in which two answers are not the same.
+func differs(got, want string) string {
+	is, was := strings.Split(got, "\n"), strings.Split(want, "\n")
+	for i := range min(len(is), len(was)) {
+		if is[i] != was[i] {
+			n := 0
+			for n < min(len(is[i]), len(was[i])) && is[i][n] == was[i][n] {
+				n++
+			}
+			n = max(0, n-60)
+			return fmt.Sprintf("%.60s says at %d\n%.300s\nwant\n%.300s", is[i], n, is[i][n:], was[i][n:])
+		}
+	}
+	return "one of them says more"
+}
+
+// A store that is gone while backups are there, or that is damaged: the server says what helps and answers nobody, and the
+// commands that it names bring everything back. "Nothing is ever replaced by itself."
+func TestStore_lost(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	l := r.life()
+	r.stop()
+	name := saved(t, r.dir)
+	r = start(t, r.dir)
+	want := l.says(r)
+	in := l.eve.inbox()
+	l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"})
+	later := r.register("later")
+	r.stop()
+	live := filepath.Join(r.dir, "sqlite-live")
+	for what, lose := range map[string]func(dir string) error{
+		"its folder is gone": os.RemoveAll,
+		"the file is gone, and its log is there": func(dir string) error {
+			return errors.Join(os.Remove(filepath.Join(dir, "grelot.db")), os.WriteFile(filepath.Join(dir, "grelot.db-wal"), []byte("the newest data"), 0o600))
+		},
+		"the file is damaged": func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "grelot.db"), []byte(strings.Repeat("no database", 1000)), 0o600)
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			if err := lose(live); err != nil {
+				t.Fatal(err)
+			}
+			r := start(t, r.dir)
+			for _, words := range []string{"grelotd store backups", "grelotd store restore", "grelotd store reset grelot"} {
+				if !strings.Contains(r.log.String(), words) {
+					t.Errorf("the log does not name %q:\n%s", words, r.log)
+				}
+			}
+			resp, err := http.Get(r.ops + "/healthz")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != "store" || !strings.Contains(string(b), "grelotd store backups") || !strings.Contains(string(b), "grelotd store restore") {
+				t.Errorf("its health is %d of %q: %s", resp.StatusCode, resp.Header.Get("Health-Failing"), b)
+			}
+			if resp, err := http.Get(r.ops + "/metrics"); err != nil || resp.StatusCode != http.StatusOK {
+				t.Errorf("/metrics: %v %v", resp, err)
+			} else {
+				_ = resp.Body.Close()
+			}
+			eve := r.on("one", "eve")
+			eve.refused("store_not_open", "GET", "/api/me", nil)
+			eve.refused("store_not_open", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"})
+			eve.refused("key_refused", "GET", "/api/me", nil, header{"Authorization", "Bearer another"})
+			r.stop()
+			if _, err := os.Stat(filepath.Join(live, "grelot.db")); what != "the file is damaged" && err == nil {
+				t.Error("it has made a store of its own")
+			}
+			if said := done(t, r.dir, "store", "backups"); !strings.Contains(said, name) {
+				t.Errorf("the backup is not in the list:\n%s", said)
+			}
+			code, said := command(t, r.dir, "store", "restore", name)
+			if code != 0 && strings.Contains(said, "--without-today=grelot") { // what only the lost file has is a question to a person
+				code, said = command(t, r.dir, "store", "restore", name, "--without-today=grelot")
+			}
+			if code != 0 {
+				if what == "the file is gone, and its log is there" && strings.Contains(said, "move the log to another folder") {
+					if err := os.Rename(filepath.Join(live, "grelot.db-wal"), filepath.Join(t.TempDir(), "grelot.db-wal")); err != nil {
+						t.Fatal(err)
+					}
+					done(t, r.dir, "store", "restore", name)
+				} else {
+					t.Fatalf("restore: %d %s", code, said)
+				}
+			}
+			r = start(t, r.dir)
+			if !strings.Contains(r.log.String(), `"msg":"store.restore.ended"`) || !strings.Contains(r.log.String(), name) {
+				t.Errorf("the log does not say what came back:\n%s", r.log)
+			}
+			if got := l.says(r); got != want {
+				t.Error(differs(got, want))
+			}
+			l.eve.refused("restored", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(in.Page)})
+			later.r = r
+			later.refused("not_registered", "GET", "/api/me", nil)
+			later.register("later")
+			r.stop()
+			r = start(t, r.dir)
+			if strings.Contains(r.log.String(), "store.restore.ended") {
+				t.Errorf("the start after that says it again:\n%s", r.log)
+			}
+			r.stop()
+			if back := done(t, r.dir, "store", "restore", name); !strings.Contains(back, "Taken back") {
+				t.Error(back)
+			}
+		})
+	}
+}
+
+// After a backup came back over a newer store no number is given twice.
+func TestStore_numbers(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	l := r.life()
+	r.stop()
+	name := saved(t, r.dir)
+	r = start(t, r.dir)
+	l.ann.r = r
+	newer := l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"}).Item.ID
+	r.stop()
+	done(t, r.dir, "store", "restore", name)
+	r = start(t, r.dir)
+	l.ann.r = r
+	l.ann.refused("no_item", "GET", itemPath(newer, ""), nil)
+	if id := l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "new"}).Item.ID; id <= newer {
+		t.Errorf("%d is given a second time, after %d", id, newer)
+	}
+}
+
+// Each command of `store help` does what it says, and another user changes nothing.
+func TestStore_commands(t *testing.T) {
+	t.Parallel()
+	dir, prog := reachable(t)
+	r := start(t, dir)
+	r.life()
+	if code, said := command(t, r.dir, "store", "check"); code != 1 || !strings.Contains(said, "is running. Stop it first.") {
+		t.Errorf("beside a running server: %d %s", code, said)
+	}
+	if code, said := command(t, r.dir, "reset", "messages"); code != 1 || !strings.Contains(said, "is running. Stop it first.") {
+		t.Errorf("reset messages beside a running server: %d %s", code, said)
+	}
+	r.stop()
+	help := done(t, r.dir, "store", "help")
+	for _, c := range []struct{ name, args, says string }{
+		{"check", "", "grelot: in order."},
+		{"backup", "", "grelot-"},
+		{"backups", "", "by_hand"},
+		{"restore", "NAME", "Taken back."},
+		{"back", "", "Done."},
+		{"reset", "grelot", "new and empty"},
+		{"confirm", "grelot", ""},
+	} {
+		if !strings.Contains(help, "grelot store "+c.name) {
+			t.Errorf("store help does not know %s:\n%s", c.name, help)
+		}
+		args := []string{"store", c.name}
+		switch c.args {
+		case "NAME":
+			args = append(args, aName.FindString(done(t, r.dir, "store", "backups")))
+		case "":
+		default:
+			args = append(args, c.args)
+		}
+		if os.Getuid() == 0 && c.name != "confirm" {
+			before := folderOf(t, r.dir)
+			stranger := prepared(r.dir, prog, args...)
+			stranger.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65532, Gid: 65532}}
+			if code, said := ended(t, stranger); code != 1 || said == "" {
+				t.Errorf("another user, %v: %d %s", args, code, said)
+			}
+			if now := folderOf(t, r.dir); !slices.Equal(now, before) {
+				t.Errorf("another user has changed something with %v: %v, before %v", args, now, before)
+			}
+		}
+		if code, said := command(t, r.dir, args...); code != 0 || !strings.Contains(said, c.says) {
+			t.Errorf("%v: %d %s", args, code, said)
+		}
+	}
+	if code, said := command(t, r.dir, "store", "sing"); code != 2 || !strings.Contains(said, "there is no command") {
+		t.Errorf("store sing: %d %s", code, said)
+	}
+	for _, args := range [][]string{{"reset"}, {"reset", "all"}, {"reset", "messages", "now"}} {
+		if code, said := command(t, r.dir, args...); code != 2 || !strings.Contains(said, "usage: ") {
+			t.Errorf("%v: %d %s", args, code, said)
+		}
+	}
+}
+
+// reachable is a folder that every user can reach, and the program in it.
+func reachable(t testing.TB) (dir, prog string) {
+	t.Helper()
+	top, err := os.MkdirTemp("/var/tmp", "grelotd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(top) })
+	dir, prog = filepath.Join(top, "data"), filepath.Join(top, "grelotd")
+	b, err := os.ReadFile(program)
+	if err := errors.Join(err, os.Chmod(top, 0o755), os.Mkdir(dir, 0o755), os.WriteFile(prog, b, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	return dir, prog
+}
+
+// folderOf is every file of a folder, with its size and when it was written.
+func folderOf(t testing.TB, dir string) (all []string) {
+	t.Helper()
+	if err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		i, err := d.Info()
+		if err == nil {
+			all = append(all, fmt.Sprint(p, i.Size(), i.ModTime()))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return all
+}
+
+// "While the server is stopped, it empties talk and names and keeps work, documents, questions to the user with their words, and
+// what is left": and a backup is there of what was before.
+func TestReset_messages(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	l := r.life()
+	want := l.says(r)
+	r.stop()
+	said := done(t, r.dir, "reset", "messages")
+	if !strings.Contains(said, "1 pieces of work, 1 documents, 1 questions to the user") || !strings.Contains(said, "2 names") {
+		t.Errorf("it says\n%s", said)
+	}
+	name := aName.FindString(said)
+	r = start(t, r.dir)
+	l.eve.r, l.ann.r = r, r
+	l.eve.refused("not_registered", "GET", "/api/me", nil)
+	l.eve.register("eve")
+	if got := ask[wire.Shown](l.eve, "GET", itemPath(l.work, ""), nil); got.Item.Text != "the text of the work" || got.Item.Owner != "" {
+		t.Errorf("the work is %+v", got.Item)
+	}
+	l.eve.refused("no_item", "GET", itemPath(l.last, ""), nil)
+	ask[wire.Posted](l.eve, "POST", itemPath(l.work, "/take"), struct{}{})
+	r.stop()
+	done(t, r.dir, "store", "restore", name)
+	r = start(t, r.dir)
+	if got := l.says(r); got != want {
+		t.Error("the backup from before it: " + differs(got, want))
+	}
+	r.stop()
+
+	empty := t.TempDir()
+	if code, said := command(t, empty, "reset", "messages"); code != 1 || !strings.Contains(said, "nothing was emptied: there is no such file") {
+		t.Errorf("without a store: %d %s", code, said)
+	}
+	if _, err := os.Stat(filepath.Join(empty, "sqlite-live", "grelot.db")); err == nil {
+		t.Error("it has made one")
+	}
+}
+
+// heavy is a store that takes some time to write, with the server stopped.
+func heavy(t testing.TB) (*running, *life) {
+	t.Helper()
+	r := start(t, "")
+	l := r.life()
+	for range 12 {
+		l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "a large one", Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 60000))})
+	}
+	return r, l
+}
+
+// A power cut in the middle of a backup, of a restore and of `reset messages`: after it the store is as it was or as it should
+// become, and never something between.
+func TestStore_cut(t *testing.T) {
+	t.Parallel()
+	r, l := heavy(t)
+	old := l.says(r)
+	r.stop()
+	name := saved(t, r.dir)
+	r = start(t, r.dir)
+	l.ann.r = r
+	l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"})
+	now := l.says(r)
+	r.stop()
+	restored := false
+	for what, args := range map[string][]string{"a backup": {"store", "backup"}, "a restore": {"store", "restore", name}} {
+		t.Run(what, func(t *testing.T) {
+			for n := range 5 {
+				c := prepared(r.dir, program, args...)
+				if err := c.Start(); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(time.Duration(60+n*110) * time.Millisecond)
+				_ = c.Process.Kill()
+				_ = c.Wait()
+				if said := done(t, r.dir, "store", "check"); !strings.Contains(said, "in order") {
+					t.Fatalf("cut after %d: %s", n, said)
+				}
+				s := start(t, r.dir)
+				got := l.says(s)
+				s.stop()
+				want, is := now, strings.Contains(got, "since the backup")
+				if !is {
+					want = old
+				}
+				if got != want || !is && what == "a backup" && !restored {
+					t.Errorf("cut %d: %s", n, differs(got, want))
+				}
+				restored = restored || !is
+				for b := range strings.SplitSeq(strings.TrimSpace(done(t, r.dir, "store", "backups")), "\n") {
+					if strings.Contains(b, "cannot be taken back") {
+						t.Errorf("cut %d: half a backup is in the list: %s", n, b)
+					}
+				}
+			}
+		})
+	}
+	t.Run("reset messages", func(t *testing.T) {
+		emptied := false
+		for n := range 7 {
+			c := prepared(r.dir, program, "reset", "messages")
+			if err := c.Start(); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Duration(100+n*110) * time.Millisecond)
+			_ = c.Process.Kill()
+			_ = c.Wait()
+			s := start(t, r.dir)
+			eve := s.on("one", "eve")
+			got, err := eve.send(t.Context(), "GET", itemPath(l.last, ""), nil, header{httpwire.HeaderPassive, "?1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			there := got.status == http.StatusOK
+			if !there && !strings.Contains(string(got.body), "not_registered") {
+				t.Errorf("cut %d: %d %s", n, got.status, got.body)
+			}
+			if emptied = emptied || !there; emptied == there {
+				t.Errorf("cut %d: what was emptied is there again", n)
+			}
+			user := s.on("one", "look").register("look")
+			work := ask[wire.Shown](user, "GET", itemPath(l.work, ""), nil)
+			if (work.Item.Owner == "") != emptied || work.Item.Text != "the text of the work" {
+				t.Errorf("cut %d: emptied %t, and the work is %+v", n, emptied, work.Item)
+			}
+			ask[wire.Gone](user, "POST", "/api/me/leave", nil)
+			s.stop()
+		}
+	})
+}
+
+// A disk that is full in the middle: the command says so, and the store is as it was. A limit for the size of a file stands for
+// the disk here.
+func TestStore_fullDisk(t *testing.T) {
+	t.Parallel()
+	r, l := heavy(t)
+	want := l.says(r)
+	r.stop()
+	name := saved(t, r.dir)
+	list := func() (all []string) {
+		all, err := filepath.Glob(filepath.Join(r.dir, "backups", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	for _, args := range []string{"store backup", "store restore " + name, "reset messages"} {
+		before := list()
+		c := prepared(r.dir, "/bin/sh", "-c", "ulimit -f 4096; exec "+program+" "+args)
+		if code, said := ended(t, c); code != 1 || said == "" {
+			t.Errorf("%s: %d %s", args, code, said)
+		}
+		if left := list(); !slices.Equal(left, before) {
+			t.Errorf("%s has left %v, before %v", args, left, before)
+		}
+		s := start(t, r.dir)
+		if got := l.says(s); got != want {
+			t.Errorf("after %s %s", args, differs(got, want))
+		}
+		s.stop()
+	}
+}

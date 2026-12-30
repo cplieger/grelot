@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -321,6 +322,8 @@ type everybody struct {
 	all   []int64
 	log   []string
 	night string // the last one
+	back  int64  // when a backup came back, and off is how old it was
+	off   int64
 }
 
 func (p *everybody) one(is func(row) bool) int64 {
@@ -579,7 +582,7 @@ func (p *everybody) step() string {
 		}
 		what, said = fmt.Sprintf("opens %d", id), false
 		if _, err = p.Show(ctx, by, id, store.Part{}); err == nil {
-			p.opened[p.was[id].root] = p.now().UnixMilli()
+			p.opened[p.was[id].root] = p.model(p.now().UnixMilli())
 		}
 	case n < 90:
 		for _, name := range names {
@@ -597,7 +600,7 @@ func (p *everybody) step() string {
 	} else if err != nil {
 		p.t.Fatalf("%s %s: %v\n%s", who, what, err, strings.Join(p.log, "\n"))
 	} else if got.Item.ID != 0 {
-		if at := p.now().UnixMilli(); said {
+		if at := p.model(p.now().UnixMilli()); said {
 			p.touched[p.was[id].root], p.touched[got.Item.Root] = at, at
 		}
 		if _, was := p.was[got.Item.ID]; !was {
@@ -620,7 +623,7 @@ func (p *everybody) sweeps(all bool) []string {
 	night := today != p.night
 	ok(p.t, p.Due(p.t.Context()))
 	if night {
-		_, err := p.Night(p.t.Context())
+		_, err := p.Night(p.t.Context(), 0)
 		ok(p.t, err)
 	}
 	p.night = today
@@ -631,7 +634,7 @@ func (p *everybody) sweeps(all bool) []string {
 	}
 	_, err := p.Sweep(p.t.Context())
 	ok(p.t, err)
-	p.is, p.at = p.rows(), p.now().UnixMilli()
+	p.is, p.at = p.rows(), p.model(p.now().UnixMilli())
 	p.all = slices.Sorted(maps.Keys(p.is))
 	wrong := append(p.wrong(), p.kept(before, night, all)...)
 	if len(p.all) == 0 {
@@ -706,6 +709,65 @@ func (p *everybody) hidden() (wrong []string) {
 	return wrong
 }
 
+// newEverybody begins with what a random walk comes to seldom.
+func newEverybody(t *testing.T, random *rand.Rand) *everybody {
+	t.Helper()
+	p := &everybody{cast: newCast(t), Rand: random, ledger: &ledger{
+		opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, chosen: map[int64]string{}, book: newBook(),
+	}}
+	p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
+	// In a question to the user lie a document that they wrote and eve has now, and a task that they finished and eve once more.
+	root := p.task("ann", atX)
+	q := p.ask("ann", in(root), store.Ask{Who: []string{"user"}}).ID
+	d := p.document("user", in(q), "text of the user").ID
+	p.hand("user", d, "eve")
+	done := p.task("ann", in(q))
+	for _, h := range []store.Hand{{By: p.by("user"), Result: "it was enough"}, {By: p.by("eve"), Result: "it is more now"}} {
+		h.Item = done
+		_, err := p.Take(t.Context(), h)
+		ok(t, err)
+		_, err = p.Done(t.Context(), h)
+		ok(t, err)
+	}
+	p.said[done] = []string{"it was enough"}
+	p.all = []int64{root, q, d, done, p.post("ann", toEve, "text").Item.ID}
+	p.is = p.rows()
+	for id, i := range p.is {
+		p.wrote(id, i.author, i.title, i.text, false)
+	}
+	return p
+}
+
+// model is a time as the ledger counts it: without the time that the server was off before a backup came back, by which every
+// deadline has moved.
+func (p *everybody) model(ms int64) int64 {
+	if p.back != 0 && ms >= p.back {
+		return ms - p.off
+	}
+	return ms
+}
+
+func (p *everybody) rows() rows {
+	p.t.Helper()
+	all := p.home.rows()
+	for id, i := range all {
+		i.created, i.finished, i.closed = p.model(i.created), p.model(i.finished), p.model(i.closed)
+		all[id] = i
+	}
+	return all
+}
+
+// putBack brings back what there is now as a backup, three weeks later.
+func (p *everybody) putBack() string {
+	p.t.Helper()
+	const off = 21 * day
+	name, _ := p.backup(backup.ByHand)
+	p.clock.forward(off)
+	p.restore(name)
+	p.back, p.off = p.now().UnixMilli(), off.Milliseconds()
+	return "and a backup of now comes back three weeks later"
+}
+
 // Whatever everybody does: after each sweep nothing is gone that somebody still needs, see [ledger], and nobody finds a line of
 // a root they could not read.
 // GRELOT_ROOTS says how many of these stores there are.
@@ -725,30 +787,11 @@ func TestLeft_random(t *testing.T) {
 			if !long && seed >= storesAlways && time.Since(began()) > treesLast {
 				t.Skip("the time for this test is over")
 			}
-			p := &everybody{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 2)), ledger: &ledger{
-				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, chosen: map[int64]string{}, book: newBook(),
-			}}
-			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
-			// In a question to the user lie a document that they wrote and eve has now, and a task that they finished and eve once more.
-			root := p.task("ann", atX)
-			q := p.ask("ann", in(root), store.Ask{Who: []string{"user"}}).ID
-			d := p.document("user", in(q), "text of the user").ID
-			p.hand("user", d, "eve")
-			done := p.task("ann", in(q))
-			for _, h := range []store.Hand{{By: p.by("user"), Result: "it was enough"}, {By: p.by("eve"), Result: "it is more now"}} {
-				h.Item = done
-				_, err := p.Take(t.Context(), h)
-				ok(t, err)
-				_, err = p.Done(t.Context(), h)
-				ok(t, err)
-			}
-			p.said[done] = []string{"it was enough"}
-			p.all = []int64{root, q, d, done, p.post("ann", toEve, "text").Item.ID}
-			p.is = p.rows()
-			for id, i := range p.is {
-				p.wrote(id, i.author, i.title, i.text, false)
-			}
+			p := newEverybody(t, rand.New(rand.NewPCG(seed, 2)))
 			for n := range 120 {
+				if n == 60 {
+					p.log = append(p.log, p.putBack())
+				}
 				p.log = append(p.log, p.step())
 				wrong := append(p.sweeps(n%40 == 39), p.forest().wrong()...)
 				if n%40 == 39 {

@@ -152,6 +152,7 @@ The server writes JSON log lines for its events and serves Prometheus metrics on
 - [Wake agents from the server](docs/server-push.md) wakes agents through their tool's own API.
 - [Provider files](docs/providers.md) is for replacing a shipped provider file or writing one for another tool.
 - [Monitoring and alerts](docs/monitoring.md) lists the logs, metrics, dashboards and alert rules.
+- [Backups and the commands on the server](docs/backups.md) says what a backup holds, where it lies and how it comes back.
 - [Hardening and resource limits](docs/hardening.md) gives memory limits and a hardened profile.
 
 ## Credits

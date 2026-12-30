@@ -25,7 +25,9 @@ import (
 )
 
 const (
-	fileName = "app"
+	// FileName is the name of the one file of the store, for the commands of the server. It is that of the app, so that a backup is
+	// grelot-<time>.db.
+	FileName = App
 	newMark  = "lower(hex(randomblob(6)))"
 )
 
@@ -33,12 +35,18 @@ const (
 var tables string
 
 // answers are the kept answers of the calls that make something. They lie in the same file, so
-// that one is saved together with what the call has made.
-var answers = storewire.Part()
+// that one is saved together with what the call has made. No backup has them: they are for a call that is sent again within minutes.
+var answers = func() sqlitestore.Part {
+	p := storewire.Part()
+	p.NoBackup = append(p.NoBackup, "storewire_answers")
+	return p
+}()
 
 var part = sqlitestore.Part{
-	Name:     fileName,
-	Steps:    []sqlitestore.Step{{SQL: tables}},
+	Name:  "app",
+	Steps: []sqlitestore.Step{{SQL: tables}},
+	// The key of a machine opens the server.
+	Secret:   []string{"machines.key"},
 	Restored: anew, WentBack: anew,
 }
 
@@ -64,12 +72,14 @@ type Config struct {
 	Dir string
 	// Version is the app's.
 	Version string
+	// Old takes only a store that is there: a first start is not for a command to make.
+	Old bool
 }
 
 func (c Config) library() sqlitestore.Config {
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
-		Files: []sqlitestore.File{{Name: fileName, Parts: []sqlitestore.Part{answers, part}}},
+		Files: []sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, part}}},
 	}
 }
 
@@ -81,16 +91,17 @@ type Store struct {
 	log *slog.Logger
 
 	started int64
+	ran     time.Time     // see Ran
 	gap     time.Duration // how far the clock can be from the last beat without a move of the deadlines
 }
 
-// Open opens the store, moves the deadlines when the server was off. Nobody can be woken
+// Open opens the store and moves the deadlines when the server was off. Nobody can be woken
 // until [Store.Reachable] says so again. A folder
 // without files and without backups is a first start and gets a new store. Its
 // errors are those of the library.
 func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.library())
-	if errors.Is(err, sqlitestore.ErrMissing) {
+	if errors.Is(err, sqlitestore.ErrMissing) && !c.Old {
 		set, err = create(ctx, c, err)
 	}
 	if err != nil {
@@ -104,7 +115,14 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		s.log = slog.Default()
 	}
 	s.started = s.now().UnixMilli()
-	if s.db, err = set.DB(fileName); err == nil {
+	if s.db, err = set.DB(FileName); err == nil {
+		var ran maybe
+		_, err = seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
+			return scanned(ctx, w, []any{&ran}, "select ran_at from clock")
+		})
+		s.ran = ran.Time
+	}
+	if err == nil {
 		err = s.save(ctx, func(ctx context.Context, w work) error { return w.start(ctx) })
 	}
 	if err != nil {
@@ -117,7 +135,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 // create makes the store of a first start. Where a backup lies, or a file that
 // belongs to a store, it was no first start, and missing says so.
 func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, error) {
-	switch left, err := os.ReadDir(filepath.Join(c.Dir, "backups")); {
+	switch left, err := os.ReadDir(c.backups()); {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, fmt.Errorf("%w, and the folder of the backups cannot be read: %w", missing, err)
 	case len(left) > 0:

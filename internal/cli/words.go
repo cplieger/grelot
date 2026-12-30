@@ -163,6 +163,7 @@ var sentences = map[string]any{
 	"internal_error":          "the server failed over it",
 	"outcome_unknown":         "the server failed over it",
 	"store_full":              "the server has no room left on its disk{nothing}. Tell the user",
+	"store_not_open":          "the store of the server is gone or cannot be read{nothing}. Tell the user: the log of the server says what helps",
 	"store_damaged":           "the server cannot read its own data{nothing}. Tell the user",
 
 	"wire_mismatch":               noFit,

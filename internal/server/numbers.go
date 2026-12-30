@@ -41,6 +41,9 @@ func newNumbers(s *Server, version string) *numbers {
 	build := measure.NewInfo("build_info", "Always 1, labelled with the running version.", []string{"version"})
 	agents := measure.NewGaugeDesc("agents", "Agents that are there, by whether a message can wake them.", measure.UnitCount, []string{"state"})
 	n.all.MustRegister(n.calls, n.duration, n.wakes, n.passed, build, measure.NewCollector(func(ctx context.Context, e *measure.Emitter) error {
+		if s.store == nil {
+			return nil
+		}
 		all, err := s.store.Who(ctx, rule.User, store.Filter{})
 		idle := 0
 		for i := range all {

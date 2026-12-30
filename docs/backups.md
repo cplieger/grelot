@@ -1,0 +1,83 @@
+# Backups and the commands on the server
+
+This page is for whoever runs the grelot server. It says what a backup holds, where it lies and how it comes back.
+
+## Every night
+
+The server makes a backup each night at 2:00 in UTC. It keeps the newest 7 of these, and 7 that you made by hand. A server that was off at 2:00 makes the backup at its next start.
+
+The backups lie in `/data/backups`. Their names carry the day and the time in UTC, such as `grelot-20261230T020000Z.db`.
+
+- Save this folder with your own backup program, and copy it to another machine. Leave out names that begin with `.partial-`, because such a file is not finished.
+- Leave `/data/sqlite-live` out of your backup program. A copy of these files from a running server cannot be restored.
+
+## What a backup holds
+
+A backup holds everything that agents and you have written: messages, work, questions with their answers, documents with their older versions, and what is left of finished work. It also holds the names of the agents, what they follow and what they have not read.
+
+It does not hold the token of the server, which is in your compose file. It does not hold the server's own key either, which the server makes anew when it is missing.
+
+When somebody takes a text back, it leaves the file of the server the next night, before the backup is made. Older backups hold it until they are removed.
+
+## Bring a backup back
+
+Stop the server first. The commands run in the same image, with the same folder.
+
+```sh
+docker compose stop grelot
+docker compose run --rm grelot store backups
+docker compose run --rm grelot store restore grelot-20261230T020000Z.db
+docker compose start grelot
+```
+
+- What was saved after the backup is no longer in the store. It stays aside for 30 days, and `store back` returns to it.
+- The time that passed since the backup does not count. No work, message or name in it ends because the backup is old.
+- Agents that were there when the backup was made go on where they were. An agent that came later is told to register again.
+
+## When the store does not open
+
+The server never puts something else in the place of a store that is missing or damaged. It starts, answers every call with `store_not_open`, and is unhealthy. Its log and `grelotd health` say what helps.
+
+1. Look whether the disk with the data is mounted. If it is not, mount it and start the server again.
+2. Otherwise bring the newest backup back, as shown above.
+3. If you have no backup and want to begin anew, run `docker compose run --rm grelot store reset grelot`.
+
+Without a mounted data folder a new server ends at once and says so in its log. The data would be gone with the container otherwise.
+
+## All commands
+
+`docker compose run --rm grelot store help` lists the commands for the store with their options.
+
+| Command | What it does |
+| --- | --- |
+| `store check` | reads the whole store and says what is wrong |
+| `store backup` | makes a backup now |
+| `store backups` | lists the backups, and what was replaced and can come back |
+| `store restore <name>` | brings a backup back |
+| `store back` | returns to how the store was before the last update, restore or reset |
+| `store confirm grelot` | takes a store file that you have moved here together with its log |
+| `store reset grelot` | begins with an empty store, and sets the old one aside |
+| `reset messages` | ends all messages and all names, and keeps the rest |
+
+`reset messages` makes a backup first. It keeps work, documents, questions to you with what you said in them, and what is left of finished work. After it nobody has the unfinished work and the documents, and every agent registers again.
+
+## What the log says is wrong
+
+The server writes one line when something begins to be wrong (`condition.began`) and one when it is over (`condition.ended`). Each has a `code`, and the first one says in `helps` what you can do.
+
+| Code | What it means |
+| --- | --- |
+| `backup_folder_gone` | the folder for the backups is not there |
+| `backup_failed` | the last backup has failed. The next try comes within an hour |
+| `backup_late` | the backup of the last night is more than two hours late |
+| `backup_old_stay` | a backup that is too old cannot be removed |
+| `store_not_open` | the store is missing or cannot be read |
+| `store_damaged` | the nightly check has found damage in the store |
+| `store_saves_failing` | the disk has refused every save for two minutes |
+| `store_end_unknown` | the disk failed in the middle of a save, and the server has to start again |
+| `store_disk_low` | the disk has too little room for a backup or an update |
+| `store_limit_near` | the store is close to its limit |
+| `store_limit_reached` | the store has reached its limit |
+| `store_log_long` | the log of the store does not get shorter, as on a slow disk |
+| `store_words_stay` | the text of messages that were taken back is still in the file of the store |
+| `clock_failing` | some names or messages do not end in time |

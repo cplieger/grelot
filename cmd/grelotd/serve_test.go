@@ -43,9 +43,6 @@ func TestServe_refused(t *testing.T) {
 		"no whole path":                 {[]string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
 		"one port for both":             {[]string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
 		"a port that is taken":          {[]string{"DATA_DIR=" + t.TempDir(), "PLAIN_LISTEN_ADDR=" + strings.TrimPrefix(r.url, "http://")}, []string{"PLAIN_LISTEN_ADDR", "port already in use"}},
-		"a store that is gone": {
-			[]string{"DATA_DIR=" + broken(t)}, []string{"the store is gone, and something is left of it"},
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -61,16 +58,6 @@ func TestServe_refused(t *testing.T) {
 		})
 	}
 	r.register("ann") // the first one is not bothered
-}
-
-// broken is a folder whose store is lost.
-func broken(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	if err := errors.Join(os.Mkdir(filepath.Join(dir, "backups"), 0o700), os.WriteFile(filepath.Join(dir, "backups", "one.db"), nil, 0o600)); err != nil {
-		t.Fatal(err)
-	}
-	return dir
 }
 
 func TestServe_ops(t *testing.T) {

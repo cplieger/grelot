@@ -58,15 +58,15 @@ const (
 	OffAtStart = 2 * time.Minute
 )
 
-// nightAt is the hour in which nobody misses the server for some seconds.
-const nightAt = 3
+// NightAt is the hour of the night's backup, in which nobody misses the server for some seconds.
+const NightAt = 2
 
 // Night is the first moment after a time in which the server can be slow, where that time is read.
 func Night(after time.Time) time.Time {
 	y, m, d := after.Date()
-	night := time.Date(y, m, d, nightAt, 0, 0, 0, after.Location())
+	night := time.Date(y, m, d, NightAt, 0, 0, 0, after.Location())
 	if !night.After(after) {
-		night = time.Date(y, m, d+1, nightAt, 0, 0, 0, after.Location())
+		night = time.Date(y, m, d+1, NightAt, 0, 0, 0, after.Location())
 	}
 	return night
 }

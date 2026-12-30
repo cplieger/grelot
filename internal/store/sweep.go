@@ -5,8 +5,6 @@ package store
 import (
 	"context"
 	"slices"
-
-	"github.com/cplieger/grelot/internal/rule"
 )
 
 // Sweep ends the roots whose time is over, each with all that lies in it and in a
@@ -26,30 +24,6 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 		return id, failed
 	})
 	return slices.DeleteFunc(gone, func(id int64) bool { return id == 0 }), err
-}
-
-// Night thins out the older versions of documents once a night. It writes the file anew when a message was taken back since the
-// last time, or versions were deleted by hand, and the next night has come, so that none of those words are left in it. Saves wait
-// for that, some seconds in a large store. It says whether it did.
-func (s *Store) Night(ctx context.Context) (bool, error) {
-	var wiped, thinned maybe
-	_, err := seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
-		return scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock")
-	})
-	now := s.now()
-	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location()))) }
-	if err == nil && due(thinned) {
-		err = s.save(ctx, func(ctx context.Context, w work) error { return w.thins(ctx) })
-	}
-	if err != nil || wiped.IsZero() || !due(wiped) {
-		return false, err
-	}
-	if err := s.db.Rewrite(ctx); err != nil {
-		return false, err
-	}
-	return true, s.save(ctx, func(ctx context.Context, w work) error { // what was taken back since then waits for the next night
-		return w.run(ctx, "update clock set wiped_at = iif(wiped_last_at >= ?, wiped_last_at, null)", now.UnixMilli())
-	})
 }
 
 // end ends a root, or takes away what was left of one, when its time is still over.

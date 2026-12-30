@@ -181,7 +181,7 @@ func TestNight(t *testing.T) {
 	}
 	night := func(when string, want bool) {
 		t.Helper()
-		if did, err := c.Night(t.Context()); err != nil || did != want {
+		if did, err := c.Night(t.Context(), 0); err != nil || did != want {
 			t.Errorf("%s: Night() = %t, %v, want %t", when, did, err, want)
 		}
 	}
@@ -194,8 +194,8 @@ func TestNight(t *testing.T) {
 	c.drop("ann", c.post("ann", atX, word).Item.ID)
 	c.put("update items set created_at = ? where id = ?", c.now().UnixMilli(), taken)
 	c.drop("ann", taken)
-	c.forward(18*time.Hour - time.Millisecond) // it was nine in the morning
-	night("before three in the night", false)
+	c.forward(17*time.Hour - time.Millisecond) // it was nine in the morning
+	night("before two in the night", false)
 	if !inFiles() {
 		t.Fatal("the word is not in the files, so the test would see nothing")
 	}

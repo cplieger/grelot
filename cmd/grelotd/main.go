@@ -25,11 +25,14 @@ import (
 // version is set by the build with -ldflags "-X main.version=<tag>".
 var version = "dev"
 
-const usage = `usage: grelotd [serve | health | version]
+const usage = `usage: grelotd [serve | health | version | store ... | reset messages]
 
-  serve    answers the agents, also without a word
-  health   asks the running server whether it is well
-  version  prints the version
+  serve           answers the agents, also without a word
+  health          asks the running server whether it is well
+  version         prints the version
+  store help      lists what you can do with the store and its backups while the server is stopped
+  reset messages  ends all talk and all names while the server is stopped, after a backup, and keeps
+                  work, documents and the questions to you
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -40,6 +43,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	word := "serve"
 	if len(args) > 0 {
 		word = args[0]
+	}
+	if word == "store" || word == "reset" {
+		return storeCommand(word, args[1:], buildver.Build(version, debug.ReadBuildInfo), stdout, stderr)
 	}
 	if len(args) > 1 {
 		word = ""

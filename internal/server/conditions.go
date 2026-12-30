@@ -1,0 +1,90 @@
+//go:build linux
+
+package server
+
+import (
+	"context"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
+)
+
+// The conditions of the server's own, beside those of the store and of its backups.
+const (
+	condNotOpen = "store_not_open"
+	condDamaged = "store_damaged"
+	condWords   = "store_words_stay"
+	condClock   = "clock_failing"
+)
+
+// condition is something that is wrong and lasts.
+type condition struct {
+	since time.Time // as far as this server knows
+	code  string
+	helps string
+}
+
+// helps says for each code what helps. They are all that there are.
+var helps = map[string]string{
+	condNotOpen: notOpen,
+	condDamaged: "a part of the store is damaged: stop the server, look with grelotd store check, and take the newest good backup back with grelotd store restore <name>",
+	condWords:   "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
+	condClock:   "some names or messages do not end in time: look for clock.pass.failed in the log",
+
+	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
+	sqlitestore.CondFailing:  "nothing is saved: look whether the disk is full, or can only be read",
+	sqlitestore.CondFull:     "the store has reached its limit, and takes nothing new",
+	sqlitestore.CondNearFull: "the store is near its limit",
+	sqlitestore.CondDiskLow:  "the disk of the store has too little room for a backup or an update: make room",
+	sqlitestore.CondLogLong:  "the log of the store does not get shorter, as on a slow disk: start the server again if it stays so",
+
+	backup.CondFolderGone: "the folder for the backups is not there: mount it again",
+	backup.CondFailed:     "the last backup has failed: look for backup.failed in the log. The next try comes within an hour",
+	backup.CondLate:       "the backup of the last night is late: look for backup.failed in the log",
+	backup.CondOldStay:    "a backup that is too old cannot be removed, so the folder grows: delete it by hand, or let the server write there",
+}
+
+// notOpen is what helps when there is no store to serve. It names no file, since who asks for the health does not sign in.
+const notOpen = "the store is gone or cannot be read, and the server puts nothing in its place: grelotd store backups lists what can come back, and grelotd store restore <name> takes it back. Then start the server again"
+
+// wrong are the codes of all that is wrong now.
+func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
+	if s.store == nil {
+		return []string{condNotOpen}, nil
+	}
+	if s.backups != nil {
+		codes = s.backups.State(s.now()).Conditions
+	}
+	ofStore, err := s.store.Wrong(ctx)
+	for code, is := range map[string]bool{condDamaged: s.damaged, condWords: !s.notBefore.IsZero(), condClock: s.faulty} {
+		if is {
+			codes = append(codes, code)
+		}
+	}
+	return append(codes, ofStore...), err
+}
+
+// notice keeps the list of what is wrong, and says in the log of each once that it has begun and once that it is over.
+func (s *Server) notice(ctx context.Context) error {
+	codes, err := s.wrong(ctx)
+	if err != nil {
+		return err
+	}
+	is := make(map[string]condition, len(codes))
+	for _, code := range codes {
+		c, known := s.conditions[code]
+		if !known {
+			c = condition{code: code, since: s.now(), helps: helps[code]}
+			s.log.WarnContext(ctx, "condition.began", "code", code, "helps", c.helps)
+		}
+		is[code] = c
+	}
+	for code, c := range s.conditions {
+		if _, still := is[code]; !still {
+			s.log.InfoContext(ctx, "condition.ended", "code", code, "seconds", s.now().Sub(c.since).Seconds())
+		}
+	}
+	s.conditions = is
+	return nil
+}

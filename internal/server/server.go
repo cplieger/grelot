@@ -23,15 +23,21 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/docs"
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
 // Config is what a server is built from.
 type Config struct {
+	// Store is nil when it does not open and only a person can help, see [store.Lost]. The server then answers every call with
+	// store_not_open, and says in its health what helps.
 	Store *store.Store
+	// Backups are made each night while Run runs, none when nil.
+	Backups *backup.Backups
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
 	// Logger is slog.Default() when nil. It never gets a title, a text or a key.
@@ -60,12 +66,17 @@ type Server struct {
 	clock    *health.Status
 	version  string
 
-	notBefore time.Time // when the file is written anew at the earliest, after that has failed
+	backups    *backup.Backups
+	conditions map[string]condition // what is wrong, by its code
+	notBefore  time.Time            // when the file is written anew at the earliest, after that has failed
+	examine    time.Time            // when all of the file is read next
+	damaged    bool                 // as it was read last
+	faulty     bool                 // the last pass could not do all that was due
 }
 
 // New builds the server of an open store.
 func New(c Config) (*Server, error) {
-	s := &Server{store: c.Store, now: c.Now, log: c.Logger, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
+	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -103,7 +114,11 @@ func New(c Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.endNews = s.store.OnNews(s.sessions.news)
+	s.endNews = func() {}
+	if s.store != nil {
+		s.endNews = s.store.OnNews(s.sessions.news)
+	}
+	s.examine = rule.Night(s.now()).Add(afterBackup)
 	return s, nil
 }
 

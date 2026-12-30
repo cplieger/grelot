@@ -52,7 +52,7 @@ func (*guard) Codes(a httpwire.Access) []errcode.Code {
 	if a.Class == httpwire.Public {
 		return nil
 	}
-	return []errcode.Code{codeKey, codeCaller, codeNoHelper, store.NotRegistered, store.TakenOver, httpwire.CodeAccountsUnavailable}
+	return []errcode.Code{codeKey, codeCaller, codeNoHelper, store.NotRegistered, store.TakenOver, codeNotOpen, httpwire.CodeAccountsUnavailable}
 }
 
 // Admit says who calls. That is a sign of life of the agent, but on a row that looks at
@@ -64,6 +64,9 @@ func (g *guard) Admit(r *http.Request, name string, a httpwire.Access, _ bool) h
 	machine, right := g.machine(r.Header)
 	if !right {
 		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: codeKey}, "Bearer")
+	}
+	if g.s.store == nil {
+		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: codeNotOpen}, "")
 	}
 	called := g.rows[name]
 	me, unclear := said(r.Header, machine, called.helpers)

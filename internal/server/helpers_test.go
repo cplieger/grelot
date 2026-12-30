@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -36,15 +37,27 @@ type lab struct {
 }
 
 // newLab builds a server with its clockwork. end stops both, as a bubble has to.
-func newLab(t *testing.T) *lab {
+func newLab(t *testing.T) *lab { t.Helper(); return newLabIn(t, t.TempDir(), false) }
+
+// newLabIn has its data in a folder, and makes backups if it should.
+func newLabIn(t *testing.T, dir string, backups bool) *lab {
 	t.Helper()
-	st, err := store.Open(t.Context(), store.Config{Dir: t.TempDir(), Version: "test", Logger: slog.New(slog.DiscardHandler)})
+	log := &bytes.Buffer{}
+	logger := slog.New(slog.NewJSONHandler(log, nil))
+	c := store.Config{Dir: dir, Version: "test", Logger: logger}
+	st, err := store.Open(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &lab{t: t, log: &bytes.Buffer{}, over: make(chan struct{}), began: time.Now()}
+	var nights *backup.Backups
+	if backups {
+		if nights, err = backup.New(c.Backup(func() *store.Store { return st })); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := &lab{t: t, log: log, over: make(chan struct{}), began: time.Now()}
 	l.got.Store("")
-	if l.Server, err = New(Config{Store: st, Key: masked.NewSecret("test-key"), Sealer: sealed.NewEphemeral(), Version: "test", Logger: slog.New(slog.NewJSONHandler(l.log, nil))}); err != nil {
+	if l.Server, err = New(Config{Store: st, Backups: nights, Key: masked.NewSecret("test-key"), Sealer: sealed.NewEphemeral(), Version: "test", Logger: logger}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

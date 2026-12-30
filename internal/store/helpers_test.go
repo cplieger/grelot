@@ -78,7 +78,7 @@ func made(do func(*home)) ([]byte, error) {
 	if err := h.Close(context.Background()); err != nil {
 		return nil, err
 	}
-	return os.ReadFile(filepath.Join(dir, "sqlite-live", "app.db"))
+	return os.ReadFile(filepath.Join(dir, "sqlite-live", "grelot.db"))
 }
 
 func newHome(t testing.TB) *home { t.Helper(); return homeFrom(t, empty) }
@@ -92,7 +92,7 @@ func homeFrom(t testing.TB, file func() ([]byte, error)) *home {
 		err = os.MkdirAll(filepath.Join(h.dir, "sqlite-live"), 0o700)
 	}
 	if err == nil {
-		err = os.WriteFile(filepath.Join(h.dir, "sqlite-live", "app.db"), data, 0o600)
+		err = os.WriteFile(filepath.Join(h.dir, "sqlite-live", "grelot.db"), data, 0o600)
 	}
 	ok(t, err)
 	h.open()

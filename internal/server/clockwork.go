@@ -13,10 +13,17 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-const beat = time.Minute
+const (
+	beat = time.Minute
+	// afterBackup is how long after the night's backup the clockwork looks what of the night is still to do.
+	afterBackup = time.Hour
+)
 
 // Healthz answers whether the clockwork runs, and can save. It may miss two beats.
 func (s *Server) Healthz() http.Handler {
+	if s.store == nil {
+		return health.CheckHandler(health.Check{Name: "store", Reason: notOpen})
+	}
 	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
 	return health.CheckHandler(
 		health.Check{Name: "store", Signal: s.clock, Reason: "the store does not take what is new"},
@@ -30,8 +37,22 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
-// watcher can wake.
+// watcher can wake. Beside that the backups of the nights are made.
 func (s *Server) Run(ctx context.Context) error {
+	if s.store == nil {
+		err := s.notice(ctx)
+		<-ctx.Done()
+		return err
+	}
+	if s.backups != nil {
+		nights, stop := context.WithCancel(ctx)
+		over := make(chan struct{})
+		go func() {
+			defer close(over)
+			s.backups.Nights(nights, func() int { return rule.NightAt })
+		}()
+		defer func() { stop(); <-over }()
+	}
 	t := time.NewTicker(beat)
 	defer t.Stop()
 	for {
@@ -62,6 +83,8 @@ func (s *Server) pass(ctx context.Context) {
 	}
 	s.night(ctx)
 	err = errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
+	s.faulty = err != nil
+	err = errors.Join(err, s.notice(ctx))
 	switch {
 	case ctx.Err() != nil: // the server stops
 		return
@@ -73,20 +96,38 @@ func (s *Server) pass(ctx context.Context) {
 	s.clock.Set(saves)
 }
 
-// night does what can hold everybody up for some seconds. When it fails, as with too little room for a second copy of the
-// file, nothing else does, and it comes again a night later.
+// night does what the backup of the night has not done, as when its folder is gone, and reads all of the file. When it fails, as with
+// too little room for a second copy of the file, nothing else does, and it comes again a night later.
 func (s *Server) night(ctx context.Context) {
 	began := s.now()
 	if began.Before(s.notBefore) {
 		return
 	}
-	switch did, err := s.store.Night(ctx); {
+	_, err := s.store.Night(ctx, afterBackup)
+	switch {
 	case ctx.Err() != nil: // the server stops
+		return
 	case err != nil:
 		s.notBefore = rule.Night(began)
 		s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
-	case did:
-		s.log.InfoContext(ctx, "store.rewrite.done", "seconds", s.now().Sub(began).Seconds())
+	default:
+		s.notBefore = time.Time{}
+	}
+	if began.Before(s.examine) {
+		return
+	}
+	problems, err := s.store.Examine(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	s.examine = rule.Night(began).Add(afterBackup)
+	switch s.damaged = len(problems) > 0; {
+	case err != nil:
+		s.log.ErrorContext(ctx, "store.check.failed", "error", err.Error())
+	case s.damaged:
+		s.log.ErrorContext(ctx, "store.check.damaged", "problems", problems)
+	default:
+		s.log.InfoContext(ctx, "store.check.done", "seconds", s.now().Sub(began).Seconds())
 	}
 }
 

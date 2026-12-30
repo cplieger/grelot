@@ -4960,6 +4960,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -4975,6 +4976,7 @@
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -5407,6 +5409,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -5421,6 +5424,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -5885,6 +5889,7 @@
                         "stopping",
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -5900,6 +5905,7 @@
               "stopping",
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -6301,6 +6307,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -6315,6 +6322,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -6752,6 +6760,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -6766,6 +6775,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -7174,6 +7184,7 @@
                         "stopping",
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -7189,6 +7200,7 @@
               "stopping",
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -7623,6 +7635,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -7637,6 +7650,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -8163,6 +8177,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -8178,6 +8193,7 @@
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -8730,6 +8746,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -8745,6 +8762,7 @@
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -9236,6 +9254,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -9251,6 +9270,7 @@
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -9664,6 +9684,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -9678,6 +9699,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -10289,6 +10311,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -10303,6 +10326,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -10844,6 +10868,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -10859,6 +10884,7 @@
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -11371,6 +11397,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -11385,6 +11412,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -11933,6 +11961,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -11948,6 +11977,7 @@
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -12427,6 +12457,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -12442,6 +12473,7 @@
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -12846,6 +12878,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -12861,6 +12894,7 @@
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -13295,6 +13329,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -13309,6 +13344,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -13661,6 +13697,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -13675,6 +13712,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -14125,6 +14163,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -14139,6 +14178,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -14556,6 +14596,7 @@
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -14571,6 +14612,7 @@
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -15378,6 +15420,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "store_not_open",
                         "accounts_unavailable"
                       ]
                     },
@@ -15392,6 +15435,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "store_not_open",
               "accounts_unavailable"
             ]
           },
@@ -16092,6 +16136,12 @@
       "no_effect": true,
       "remediation": "The disk with the server's data is full. Free some space on it, then send the request again.",
       "status": 507
+    },
+    "store_not_open": {
+      "no_effect": true,
+      "pre_lookup": true,
+      "remediation": "The store of the server is gone or cannot be read, and nothing was put in its place. Whoever runs the server finds in its log and in its health what helps.",
+      "status": 503
     },
     "store_unavailable": {
       "no_effect": true,
