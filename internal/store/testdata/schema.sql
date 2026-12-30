@@ -22,14 +22,15 @@ CREATE TABLE agents(
 CREATE TABLE asked(
   item integer not null references items(id) on delete cascade,
   who integer not null references agents(id) on delete no action,
-  answered_at integer, -- null as long as the question waits for them
+  answered_at integer, -- when the newest answer came that counts
+  waits integer not null default 1 check(waits in (0, 1)), -- for them: also again, when somebody else has said something to the user since
   choice text, -- for each row
   primary key(item, who)
 ) strict, without rowid;
 CREATE TABLE clock(
   only integer primary key check(only = 1),
   ran_at integer not null,
-  wiped_at integer, -- when a message was taken back whose words can still be somewhere in the file
+  wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;
@@ -51,8 +52,9 @@ CREATE TABLE items(
   ready_at integer, -- since when open work can start: nothing it needs or lies in stands in the way
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   rows integer, closes_at integer, closes_after integer, closed_at integer,
+  all_at integer, enough_at integer, -- when the one who asked heard that all have answered, and that as many have as closes_after says
   keep integer, -- milliseconds
-  opened_at integer, said_at integer not null, ends_at integer, -- of a root, and the last also of a line that is left of one
+  opened_at integer, said_at integer not null, ends_at integer, -- of a root, and once it has ended when what is left of it goes
   free_at integer, -- since when nobody has it: a document, or unfinished work
   freed_by integer references agents(id) on delete no action, freed_helper text not null default '', -- who made it so that it can be taken, nobody when the time did
   told_at integer, -- when those who follow the place heard that it is free
@@ -150,8 +152,8 @@ CREATE INDEX agents_before on agents(machine, before) where before is not null;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
 CREATE INDEX agents_here on agents(machine, tool);
 CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where session is not null;
-CREATE INDEX asked_open on asked(who, item) where answered_at is null;
-CREATE INDEX items_answers on items(answers) where answers is not null;
+CREATE INDEX asked_open on asked(who, item) where waits = 1;
+CREATE INDEX items_answers on items(answers, author) where answers is not null;
 CREATE INDEX items_asks on items(root, closed_at) where asks = 1;
 CREATE INDEX items_author on items(author, id);
 CREATE INDEX items_begun on items(root) where state = 'open' and begun_at is not null;
@@ -163,8 +165,8 @@ CREATE INDEX items_everyone on items(everyone, id, said_at, left_over) where eve
 CREATE INDEX items_first on items(id) where first = 1 and state in ('idea', 'open');
 CREATE INDEX items_free on items(id) where state = 'open' and owner is null and ready_at is not null;
 CREATE INDEX items_free_in on items(root) where state = 'open' and owner is null and ready_at is not null;
-CREATE INDEX items_left on items(root) where left_over = 1 and ends_at is not null;
-CREATE INDEX items_left_by on items(author) where left_over = 1 and ends_at is not null;
+CREATE INDEX items_left on items(root) where left_over = 1 and (asks = 1 or state is not null);
+CREATE INDEX items_left_by on items(author) where left_over = 1 and (asks = 1 or state is not null);
 CREATE INDEX items_owner on items(owner, state) where owner is not null;
 CREATE INDEX items_parent on items(parent, state) where parent is not null;
 CREATE INDEX items_path on items(path, id, said_at, state, left_over) where path is not null;
