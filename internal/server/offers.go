@@ -54,6 +54,7 @@ func changes(can *store.Can) saveOffer {
 		{can.Keep, []string{"keep_ms"}},
 		{can.Plan, []string{fieldTask, "first", "needs"}},
 		{can.Shelve, []string{fieldIdea}},
+		{can.Forget, []string{"forget_older"}},
 	} {
 		if f.can {
 			change.Fields = append(change.Fields, f.fields...)

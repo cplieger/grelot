@@ -109,7 +109,7 @@ func (s *Server) agents(ctx context.Context, me *caller, c call[none, agentsQuer
 
 // seal gives a page the cursors to the one before and the one behind it. from is where
 // it began, for a page with nothing on it.
-func seal[Q, T any](c *call[none, Q, none], l *httpwire.List[T], from string, at func(T) string) (err error) {
+func seal[P, Q, T any](c *call[P, Q, none], l *httpwire.List[T], from string, at func(T) string) (err error) {
 	first, last := from, from
 	if n := len(l.Items); n > 0 {
 		first, last = at(l.Items[0]), at(l.Items[n-1])

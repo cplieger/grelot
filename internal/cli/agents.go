@@ -96,7 +96,7 @@ func (r *run) who(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	c := get("/api/agents", "limit", "200")
+	c := get("/api/agents")
 	if len(rest) > 0 {
 		at, wrong := r.spotOf(ctx, rest[0], wordHere)
 		switch {
@@ -112,7 +112,7 @@ func (r *run) who(ctx context.Context, args []string) error {
 			c.Query.Set(wordPath, at.path)
 		}
 	}
-	all, err := r.agents(ctx, c)
+	all, err := pages[wire.Agent](ctx, r, c)
 	if err != nil {
 		return err
 	}
@@ -141,10 +141,12 @@ type page[T any] struct {
 	Left       int    `json:"left,omitempty"` // of items: how many lines of ended work it does not list
 }
 
-func (r *run) agents(ctx context.Context, c *client.Call) (all page[wire.Agent], err error) {
+// pages reads all pages of a list.
+func pages[T any](ctx context.Context, r *run, c *client.Call) (all page[T], err error) {
+	c.Query.Set("limit", "200")
 	for more := true; more; more = all.NextCursor != "" {
 		c.Query.Set("cursor", all.NextCursor)
-		var p page[wire.Agent]
+		var p page[T]
 		if _, err = r.ask(ctx, c, &p); err != nil {
 			return all, err
 		}

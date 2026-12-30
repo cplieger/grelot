@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/cplieger/go/core/errcode"
@@ -59,6 +60,7 @@ type Posted struct {
 	Again   bool     // this change was saved before, and nothing happened now
 	Unheard bool     // it is the first at a path that its author neither follows nor works at: they hear of nothing new there
 
+	Versions int              // how many older versions of a document there are still, after some were deleted
 	Numbers  map[string]int64 // of the parts that came with it, by their words
 	Finished []int64          // work that was finished with the last work in it
 	Starts   []int64          // work of the one who did it that can start now
@@ -299,7 +301,8 @@ func checkText(s string, document bool) error {
 	switch {
 	case len(s) > most:
 		return tooLong("text", most, errcode.RangeBytes)
-	case !utf8.ValidString(s), strings.ContainsRune(s, 0): // SQLite cuts a text at a zero
+	case !utf8.ValidString(s), strings.ContainsRune(s, 0), // SQLite cuts a text at a zero
+		document && strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && !strings.ContainsRune("\t\n\r", r) }):
 		return invalid("text", errcode.FieldMalformed)
 	}
 	return nil

@@ -64,6 +64,8 @@ func TestContract(t *testing.T) {
 		{"items.take", l.request("ann", "POST", "/api/items/3/take", nil)},
 		{"items.drop", l.request("eve", "POST", "/api/items/3/drop", wire.DropItem{Why: "over"})},
 		{"items.get", l.request("ann", "GET", "/api/items/3", nil)},
+		{"items.get", l.request("ann", "GET", "/api/items/3?at=2020-01-01T00:00:00Z", nil)},
+		{"items.versions", l.request("ann", "GET", "/api/items/3/versions", nil)},
 		{"items.drop", l.request("eve", "POST", "/api/items/3/drop", wire.DropItem{})},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", wire.DropItem{})},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", wire.DropItem{})},

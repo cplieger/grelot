@@ -25,6 +25,7 @@ type asked struct {
 	asks  wire.Names  // who is asked
 	paths []placement // where one works
 	spot  string      // what is followed
+	then  string      // of what time a document is shown
 	doubt string      // where one sees whether a call was done of which nobody knows it
 }
 
@@ -364,21 +365,26 @@ var options = map[string]string{
 
 // unfit says what is wrong with an option that does not go with the others.
 var unfit = map[string]string{
-	"keep_ms unknown":    "--keep is for a message that lies in no other item: what lies in one stays as long as that, a document until it is dropped, and work until it is finished",
-	"needs unknown":      "--needs is for work: say --task with it, or --idea",
-	"first unknown":      "--first is for work: say --task with it, or --idea",
-	"needs duplicate":    "--needs names something twice",
-	"document duplicate": oneOf,
-	"idea duplicate":     oneOf,
-	"ask duplicate":      oneOf,
-	"ask malformed":      "--ask is for the user, or for agents: whoever wants both asks twice",
-	"ask required":       "--choices, --rows and --closes go with --ask: say who is asked",
-	"choices unknown":    "--choices go with --ask: say who is asked",
-	"choices required":   "--choices has at least two, as in --choices='yes,no'",
-	"choices duplicate":  "--choices names something twice",
-	"rows unknown":       "--rows goes with --choices",
-	"closes_ms unknown":  "--closes is for a question to agents: one to the user stays until they answer",
+	"keep_ms unknown":      "--keep is for a message that lies in no other item: what lies in one stays as long as that, a document until it is dropped, and work until it is finished",
+	"needs unknown":        "--needs is for work: say --task with it, or --idea",
+	"first unknown":        "--first is for work: say --task with it, or --idea",
+	"at unknown":           "--at is for a document: nothing else has older versions",
+	"forget_older unknown": "--forget-older is for a document: nothing else has older versions",
+	"text malformed":       "the text holds a character that no text has. If the file is no Markdown, " + leaveIt,
+	"needs duplicate":      "--needs names something twice",
+	"document duplicate":   oneOf,
+	"idea duplicate":       oneOf,
+	"ask duplicate":        oneOf,
+	"ask malformed":        "--ask is for the user, or for agents: whoever wants both asks twice",
+	"ask required":         "--choices, --rows and --closes go with --ask: say who is asked",
+	"choices unknown":      "--choices go with --ask: say who is asked",
+	"choices required":     "--choices has at least two, as in --choices='yes,no'",
+	"choices duplicate":    "--choices names something twice",
+	"rows unknown":         "--rows goes with --choices",
+	"closes_ms unknown":    "--closes is for a question to agents: one to the user stays until they answer",
 }
+
+const leaveIt = "leave it where it is and name its path"
 
 const oneOf = "it can be only one of --task, --idea, --doc and --ask"
 

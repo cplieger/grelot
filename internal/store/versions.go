@@ -1,0 +1,130 @@
+//go:build linux
+
+package store
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/rule"
+)
+
+// Version is a document as somebody has saved it.
+type Version struct {
+	Saved   time.Time
+	By      string // an agent, or the user
+	Title   string
+	Size    int  // of its text, in bytes
+	Current bool // it is what the document says today
+
+	id int64
+}
+
+// Key is where a version stands among those of its document: a later one has a higher number.
+func (v *Version) Key() int64 { return v.id }
+
+// Versions are the older versions of an item that by can read, the newest first. Only a document has any.
+func (s *Store) Versions(ctx context.Context, by rule.Who, id int64) ([]Version, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) ([]Version, error) {
+		if _, err := w.speaker(ctx, by); err != nil {
+			return nil, err
+		}
+		if _, err := w.item(ctx, by.Agent, id); err != nil {
+			return nil, err
+		}
+		return sqlitestore.All(ctx, w, func(r *sql.Rows) (v Version, err error) {
+			var saved int64
+			err = r.Scan(&v.id, &saved, &v.By, &v.Title, &v.Size)
+			v.Saved = at(saved)
+			return v, err
+		}, versionsOf, id)
+	})
+}
+
+// setAside keeps what a document says before a save puts other words there. It runs in that save, behind the new revision.
+func (w work) setAside(ctx context.Context, id int64, text string) error {
+	packed, err := pack(text)
+	if err != nil {
+		return err
+	}
+	return w.run(ctx, `insert into versions(item, saved_at, saved_by, aside_at, revision, title, size, text)
+		select id, coalesce(saved_at, created_at), coalesce(saved_by, author), ?2, revision - 1, title, ?3, ?4 from items where id = ?1`, id, w.now, len(text), packed)
+}
+
+// was makes of an opened document what it said at a time: the version that was saved last before that, or the oldest there is.
+func (w work) was(ctx context.Context, i *Item, then time.Time) (*Version, error) {
+	v := Version{Title: i.Title, Size: i.Size, Current: true}
+	var saved int64
+	_, err := scanned(ctx, w, []any{&saved, &v.By}, "select coalesce(i.saved_at, i.created_at), a.name from items i join agents a on a.id = coalesce(i.saved_by, i.author) where i.id = ?", i.ID)
+	if v.Saved = at(saved); err != nil || !v.Saved.After(then) {
+		return &v, err
+	}
+	old := Version{}
+	var packed []byte
+	found, err := scanned(ctx, w, []any{&saved, &old.By, &old.Title, &old.Size, &packed}, versionAt, i.ID, then.UnixMilli())
+	if err != nil || !found {
+		return &v, err
+	}
+	old.Saved, i.Title, i.Size = at(saved), old.Title, old.Size
+	i.Text, err = unpack(packed)
+	return &old, err
+}
+
+// forgets deletes the older versions of a document, and says how many are left: what the user wrote goes only by their own word.
+// The file is written anew the next night, so that none of it is left there.
+func (w work) forgets(ctx context.Context, id int64, by rule.Who) (left int, err error) {
+	err = w.run(ctx, "delete from versions where item = ?1 and (?2 = 1 or saved_by <> 1)", id, by.Agent)
+	err = w.runIf(ctx, err, wipes, w.now)
+	if err != nil {
+		return 0, err
+	}
+	left, _, err = one[int](ctx, w, "select count(*) from versions where item = ?", id)
+	return left, err
+}
+
+// thins deletes the versions that were set aside [rule.VersionLasts] ago, and of those that were for a day all but the last of
+// each day. What the user wrote is not thinned out.
+func (w work) thins(ctx context.Context) error {
+	err := w.run(ctx, oldVersions, w.now-millis(rule.VersionLasts))
+	err = w.runIf(ctx, err, thinVersions, w.now-millis(rule.EachVersionLasts))
+	return w.runIf(ctx, err, "update clock set thinned_at = ?", w.now)
+}
+
+func pack(text string) ([]byte, error) {
+	var b bytes.Buffer
+	z, err := gzip.NewWriterLevel(&b, gzip.BestSpeed)
+	if err == nil {
+		_, err = io.WriteString(z, text)
+	}
+	if err == nil {
+		err = z.Close()
+	}
+	return b.Bytes(), err
+}
+
+func unpack(packed []byte) (string, error) {
+	z, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	_, err = io.Copy(&b, io.LimitReader(z, rule.MaxDocument)) // no document is longer
+	return b.String(), err
+}
+
+const (
+	versionsOf = "select v.id, v.saved_at, a.name, v.title, v.size from versions v join agents a on a.id = v.saved_by where v.item = ? order by v.id desc"
+	versionAt  = `select v.saved_at, a.name, v.title, v.size, v.text from versions v join agents a on a.id = v.saved_by
+		where v.id = coalesce((select max(id) from versions where item = ?1 and saved_at <= ?2), (select min(id) from versions where item = ?1))`
+	oldVersions  = "delete from versions where aside_at between 0 and ?"
+	thinVersions = `delete from versions where aside_at between 0 and ? and saved_by <> 1
+		and exists(select 1 from versions v where v.item = versions.item and v.id > versions.id and v.saved_at / 86400000 = versions.saved_at / 86400000)`
+	// wipes notes that words were deleted which can still be somewhere in the file.
+	wipes = "update clock set wiped_at = coalesce(wiped_at, ?1), wiped_last_at = ?1"
+)

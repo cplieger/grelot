@@ -31,6 +31,7 @@ CREATE TABLE clock(
   only integer primary key check(only = 1),
   ran_at integer not null,
   wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
+  thinned_at integer, -- when the older versions of documents were last thinned out
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;
@@ -65,6 +66,7 @@ CREATE TABLE items(
   created_at integer not null, revision integer not null default 1,
   -- the newest change: when, by whom, the state it was made from and the mark of the call
   changed_at integer, changed_by integer references agents(id) on delete no action, changed_from text, attempt text,
+  saved_at integer, saved_by integer references agents(id) on delete no action, -- when title or text last changed, and who did it
   -- what lists and inboxes show of a document, so that none of them reads all of it
   beginning text generated always as (iif(document = 1, substr(text, 1, 4000), null)) stored,
   -- The long ones last: what stands before them is read without them.
@@ -148,6 +150,15 @@ CREATE TABLE storewire_answers(
   retry_after_ms integer not null,
   body blob not null
 ) strict;
+CREATE TABLE versions(
+  id integer primary key autoincrement,
+  item integer not null references items(id) on delete cascade,
+  saved_at integer not null, saved_by integer not null references agents(id) on delete no action,
+  aside_at integer not null, -- when another one took its place, later by all the time since then that the server was off
+  revision integer not null, -- the last one with these words
+  title text not null, size integer not null, text blob not null, -- packed with gzip, and size without that
+  unique(item, revision)
+) strict;
 CREATE INDEX agents_before on agents(machine, before) where before is not null;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
 CREATE INDEX agents_here on agents(machine, tool);
@@ -187,3 +198,4 @@ CREATE UNIQUE INDEX places_item on places(item, agent) where item is not null;
 CREATE UNIQUE INDEX places_path on places(path, agent, wakes) where path is not null;
 CREATE INDEX receivers_agent on receivers(agent, item);
 CREATE INDEX storewire_answers_expires on storewire_answers(expires_at);
+CREATE INDEX versions_aside on versions(aside_at);

@@ -74,6 +74,7 @@ create table items(
   created_at integer not null, revision integer not null default 1,
   -- the newest change: when, by whom, the state it was made from and the mark of the call
   changed_at integer, changed_by integer references agents(id) on delete no action, changed_from text, attempt text,
+  saved_at integer, saved_by integer references agents(id) on delete no action, -- when title or text last changed, and who did it
   -- what lists and inboxes show of a document, so that none of them reads all of it
   beginning text generated always as (iif(document = 1, substr(text, 1, 4000), null)) stored,
   -- The long ones last: what stands before them is read without them.
@@ -112,6 +113,18 @@ create index items_called on items(called_at) where called_at is not null and us
 create index items_untold on items(free_at) where free_at is not null and told_at is null;
 create index items_unowned on items(free_at) where free_at is not null and state in ('idea', 'open');
 create index items_ends on items(ends_at) where ends_at is not null;
+
+-- What a document said before each save.
+create table versions(
+  id integer primary key autoincrement,
+  item integer not null references items(id) on delete cascade,
+  saved_at integer not null, saved_by integer not null references agents(id) on delete no action,
+  aside_at integer not null, -- when another one took its place, later by all the time since then that the server was off
+  revision integer not null, -- the last one with these words
+  title text not null, size integer not null, text blob not null, -- packed with gzip, and size without that
+  unique(item, revision)
+) strict;
+create index versions_aside on versions(aside_at);
 
 create table receivers(
   item integer not null references items(id) on delete cascade,
@@ -186,6 +199,7 @@ create table clock(
   only integer primary key check(only = 1),
   ran_at integer not null,
   wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
+  thinned_at integer, -- when the older versions of documents were last thinned out
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;

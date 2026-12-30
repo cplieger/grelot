@@ -28,6 +28,7 @@ type Edit struct {
 	Keep     time.Duration // how long a message stays after the last word in it
 	Item     int64
 	Document bool       // a message becomes a document
+	Forget   bool       // the older versions of a document are deleted, but what the user wrote only by the user
 	State    rule.State // a message becomes work, [rule.StateOpen] or [rule.StateIdea], or an idea the one or the other
 	Needs    []Need     // of work, in the place of those it has. None at all is not the same as nil
 	First    *bool      // of work: it is given out before others
@@ -41,7 +42,7 @@ func (e *Edit) plans() bool { return e.State != "" || e.Needs != nil || e.First 
 
 // may says whether it is up to whoever sends the change to make it.
 func (e *Edit) may(i rule.Item) rule.No {
-	if e.words() || e.plans() || e.Keep != 0 || e.Ask != nil {
+	if e.words() || e.plans() || e.Keep != 0 || e.Ask != nil || e.Forget {
 		return i.Belongs(e.By)
 	}
 	return i.Move(e.By)
@@ -99,7 +100,7 @@ func (e *Edit) check() error {
 		return checkPath("path", e.To.Path)
 	case e.Document && e.State != "":
 		return invalid("document", errcode.FieldDuplicate)
-	case e.To.Item == 0 && e.Keep == 0 && !e.words() && !e.plans() && e.Ask == nil:
+	case e.To.Item == 0 && e.Keep == 0 && !e.words() && !e.plans() && e.Ask == nil && !e.Forget:
 		return invalid("", errcode.FieldRequired)
 	}
 	return nil
@@ -116,19 +117,31 @@ func (w work) allowed(n *node, e Edit) error {
 			return err
 		}
 	}
-	if n.State == "" && (e.Needs != nil || e.First != nil) {
-		return invalid(map[bool]string{true: "needs", false: "first"}[e.Needs != nil], errcode.FieldUnknown)
-	}
-	if e.Keep != 0 && (n.holds || e.To.Item != 0 || e.To.Path == "" && n.parent != 0) {
-		return invalid("keep_ms", errcode.FieldUnknown)
-	}
-	if !e.words() {
-		return nil
+	if err := e.goesWith(n); err != nil || !e.words() {
+		return err
 	}
 	if err := n.refuse(n.Change(e.By, w.time()), e.By, w.time()); err != nil {
 		return err
 	}
 	return e.fits(n)
+}
+
+// goesWith refuses what is meant for another kind of item.
+func (e *Edit) goesWith(n *node) error {
+	field := ""
+	switch {
+	case n.State == "" && e.Needs != nil:
+		field = "needs"
+	case n.State == "" && e.First != nil:
+		field = "first"
+	case e.Forget && !n.Document:
+		field = "forget_older"
+	case e.Keep != 0 && (n.holds || e.To.Item != 0 || e.To.Path == "" && n.parent != 0):
+		field = "keep_ms"
+	default:
+		return nil
+	}
+	return invalid(field, errcode.FieldUnknown)
 }
 
 // turns makes a document, work or a question of a message, or an idea of work, and work of an idea.
@@ -190,8 +203,8 @@ func (w work) lastChange(ctx context.Context, id int64) (c change, err error) {
 func (w work) edit(ctx context.Context, n node, was rule.Item, e Edit) (p Posted, err error) {
 	v := &wave{by: e.By}
 	err = w.run(ctx, "update items set "+changedNow+" where id = ?1", n.id, w.now, e.By.Agent, orNull(e.From), orNull(e.Attempt))
-	if err == nil && (e.words() || n.State != was.State) {
-		p, err = w.reword(ctx, n, was, e)
+	if err == nil {
+		p, err = w.rewords(ctx, n, was, e)
 	}
 	if err == nil && e.plans() {
 		err = w.replan(ctx, v, &n, was, e)
@@ -287,6 +300,32 @@ func (w work) newNeeds(ctx context.Context, n *node, e Edit) error {
 	return err
 }
 
+// rewords changes the words of an item, and deletes those that it had before where that was asked for.
+func (w work) rewords(ctx context.Context, n node, was rule.Item, e Edit) (p Posted, err error) {
+	if e.words() || n.State != was.State {
+		p, err = w.reword(ctx, n, was, e)
+	}
+	if err == nil && e.Forget {
+		p.Versions, err = w.forgets(ctx, n.id, e.By)
+	}
+	return p, err
+}
+
+// wording is a title with its text.
+type wording struct{ title, text string }
+
+// write puts new words into an item, and keeps those of a document that they take the place of.
+func (w work) write(ctx context.Context, n *node, was rule.Item, by rule.Who, had, now wording) (err error) {
+	if n.Document { // one that becomes a document can bring a text along that was a message
+		err = checkText(now.text, true)
+	}
+	if err == nil && was.Document && now != had {
+		err = w.setAside(ctx, n.id, had.text)
+	}
+	return w.runIf(ctx, err, `update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep),
+		saved_at = iif(?6, ?7, saved_at), saved_by = iif(?6, ?8, saved_by) where id = ?1`, n.id, now.title, now.text, n.Document, orNull(n.Owner), now != had, w.now, by.Agent)
+}
+
 // reword gives an item its new title and text, and makes it a document where it becomes one.
 func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted, error) {
 	var hadTitle, hadText string
@@ -301,7 +340,7 @@ func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted
 	case title == hadTitle && text == hadText && n.Document == was.Document:
 		return Posted{}, nil
 	}
-	err = w.run(ctx, "update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep) where id = ?1", n.id, title, text, n.Document, orNull(n.Owner))
+	err = w.write(ctx, &n, was, e.By, wording{hadTitle, hadText}, wording{title, text})
 	if err == nil {
 		err = w.word(ctx, n.root)
 	}
@@ -433,7 +472,7 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	if n.Asks {
 		words = "" // what somebody has answered says nothing without them
 	} else {
-		err = w.run(ctx, "update clock set wiped_at = coalesce(wiped_at, ?1), wiped_last_at = ?1", w.now)
+		err = w.run(ctx, wipes, w.now)
 	}
 	err = w.runIf(ctx, err, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
 	if err == nil && n.Asks {

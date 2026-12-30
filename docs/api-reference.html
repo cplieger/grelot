@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="9faa64ac661357cc">
+<meta name="document-digest" content="c114a1e42f007aad">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -124,6 +124,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opItemsList"><code>GET /api/items</code> items.list</a></li>
 <li><a href="#opItemsSave"><code>PUT /api/items/{id}</code> items.save</a></li>
 <li><a href="#opItemsTake"><code>POST /api/items/{id}/take</code> items.take</a></li>
+<li><a href="#opItemsVersions"><code>GET /api/items/{id}/versions</code> items.versions</a></li>
 </ul>
 </li>
 <li><a href="#areaLifecycle">Area <code>lifecycle</code></a>
@@ -224,6 +225,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeReport">Shape <code>Report</code></a></li>
 <li><a href="#shapeReported">Shape <code>Reported</code></a></li>
 <li><a href="#shapeSaid">Shape <code>Said</code></a></li>
+<li><a href="#shapeSavedVersion">Shape <code>SavedVersion</code></a></li>
 <li><a href="#shapeSecret">Shape <code>Secret</code></a></li>
 <li><a href="#shapeSpot">Shape <code>Spot</code></a></li>
 <li><a href="#shapeSpotInput">Shape <code>SpotInput</code></a></li>
@@ -250,6 +252,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeItemsPage">Shape <code>itemsPage</code></a></li>
 <li><a href="#shapeOfferedItem">Shape <code>offeredItem</code></a></li>
 <li><a href="#shapeShown">Shape <code>shown</code></a></li>
+<li><a href="#shapeVersionsPage">Shape <code>versionsPage</code></a></li>
 </ul>
 </li>
 </ul>
@@ -1057,6 +1060,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>not_there</code>: names in it that nobody has.</li>
 <li><code>renamed</code>: who is called by a name of before (<code>was</code>), with the <code>name</code> of today.</li>
 <li><code>again</code>: true when this very change was saved before and its answer was lost. Who heard of it was said then.</li>
+<li><code>versions</code>: how many older versions of a document there still are after a call with <code>forget_older</code>.</li>
 <li><code>finished</code>: work that was finished with the last work in it.</li>
 <li><code>starts</code>: work of the agent that calls that can start now. All others hear of theirs.</li>
 <li><code>stuck</code>: work that waits since this call for what was dropped with it, or is an idea now: the <code>item</code>, what it <code>needs</code> and the <code>state</code> of that, a hundred at most of <code>stuck_count</code>. It waits until somebody gives it other needs.</li>
@@ -1336,6 +1340,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.</p>
 <ul>
 <li><code>offers</code>: what the agent can do with the item now, one for each <code>call</code>. An open one of items.save has the <code>fields</code> that can be sent, <code>words_until</code>, when title and text of a message can no longer be changed, or <code>words_blocked</code>, why they cannot. <code>blocked</code> is the code that the call would answer, with its <code>detail</code>, and with <code>blocked_from</code> only from then on.</li>
+<li><code>at</code>: a time, for what a document said then. <code>version</code> says which one that is: <code>saved_at</code> and <code>saved_by</code>, its <code>title</code> and <code>text_bytes</code>, and <code>current</code> when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the <code>tag</code> is the one of today, so that the text can be saved again.</li>
 <li><code>inside</code>: what lies in it, 200 of them or as many as <code>limit</code> says, each with the beginning of its text.</li>
 <li><code>next</code>: what to send as <code>after</code> to go on, left out at the end. With <code>after</code> the item itself has only the beginning of its text.</li>
 <li><code>readers</code>: who has it in the inbox, or had: the <code>name</code>, <code>why</code> it came, whether it woke the agent (<code>woken</code>), and <code>read_at</code>, left out while it is unread.</li>
@@ -1357,6 +1362,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>after</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1000</code></td><td></td></tr>
+<tr><td><code>at</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
 <tr><td><code>Grelot-Machine</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>128</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The name of the machine that calls, the same in every call from it.</td></tr>
 <tr><td><code>Grelot-Session</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[^:]&#43;:.&#43;$&#34;</code></td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
 <tr><td><code>Grelot-As</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>48</code> characters; pattern <code>&#34;^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$&#34;</code></td><td>The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent.</td></tr>
@@ -1529,6 +1535,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>title</code>, <code>text</code>: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.</li>
 <li><code>document</code>: true makes a document of a message.</li>
+<li><code>forget_older</code>: true deletes the older versions of a document at once, for a text that had a key in it, by its owner and the user. What the user wrote stays unless they do it, and <code>versions</code> in the answer says how many there still are. A backup from before still has all of them.</li>
 <li><code>ask</code>, <code>choices</code>, <code>rows</code>, <code>closes_ms</code>, <code>closes_after</code>: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents: how long it is open from now on, and after how many answers the one who asked is woken.</li>
 <li><code>task</code>, <code>idea</code>: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.</li>
 <li><code>first</code>, <code>needs</code>: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; <code>part</code> is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.</li>
@@ -1646,6 +1653,61 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opItemsVersions"><code>GET /api/items/{id}/versions</code> items.versions</h3>
+<p>List the older versions of a document</p>
+<p>Each save of other words puts what the document said before aside, for 30 days: every version for a day, and then the last one of each day, in UTC, and all that the user wrote. The newest comes first. Of anything but a document there are none.</p>
+<ul>
+<li><code>saved_at</code>, <code>saved_by</code>: when somebody saved it, and who. items.get with that time as <code>at</code> gives it.</li>
+<li><code>title</code>, <code>text_bytes</code>: its title, and how long its text is. <code>current</code> stands only in the answer of items.get.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>an API key</dd>
+<dt>Credentials</dt>
+<dd><code>key</code> (HTTP bearer)</dd>
+</dl>
+<table>
+<caption>Parameters of items.versions</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>Grelot-Machine</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>128</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The name of the machine that calls, the same in every call from it.</td></tr>
+<tr><td><code>Grelot-Session</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[^:]&#43;:.&#43;$&#34;</code></td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
+<tr><td><code>Grelot-As</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>48</code> characters; pattern <code>&#34;^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$&#34;</code></td><td>The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of items.versions</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeVersionsPage"><code>versionsPage</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of items.versions</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>caller_unclear</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>key_refused</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -1972,6 +2034,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>closes_ms</code></td><td>integer</td><td>no</td><td><code>60000</code> to <code>31622400000</code></td></tr>
 <tr><td><code>document</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>first</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>forget_older</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>idea</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>in</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>keep_ms</code></td><td>integer</td><td>no</td><td><code>60000</code> to <code>31622400000</code></td></tr>
@@ -3228,6 +3291,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>stuck_count</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>unheard</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>versions</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>woken</code></td><td>array of string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
@@ -3333,6 +3397,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSavedVersion">Shape <code>SavedVersion</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SavedVersion</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>current</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>saved_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>saved_by</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>text_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSecret">Shape <code>Secret</code></h3>
@@ -3687,6 +3766,23 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>unheard</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>version</code></td><td><a href="#shapeSavedVersion"><code>SavedVersion</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeVersionsPage">Shape <code>versionsPage</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of versionsPage</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeSavedVersion"><code>SavedVersion</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
 </section>

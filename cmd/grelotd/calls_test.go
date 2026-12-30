@@ -3,10 +3,12 @@
 package main_test
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/internal/server"
@@ -301,6 +303,51 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			}
 			c.ann.refused("no_item", "GET", "/api/items/99", nil)
 			c.ann.refused("invalid_path", "GET", "/api/items/x", nil)
+		},
+	},
+	"items.versions": {
+		func(t *testing.T, c cast) {
+			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: "v0", Document: true})
+			saved := []time.Time{d.Item.CreatedAt}
+			for n := range 4 {
+				p := ask[wire.Posted](c.ann, "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text(fmt.Sprint("v", n+1)))}, ifMatch(d.Tag))
+				d.Tag = p.Tag
+				time.Sleep(2 * time.Millisecond) // each has a time of its own
+			}
+			list := func(query string) page[wire.SavedVersion] {
+				t.Helper()
+				return ask[page[wire.SavedVersion]](c.eve, "GET", itemPath(d.Item.ID, "/versions"+query), nil)
+			}
+			all := list("")
+			if len(all.Items) != 4 || all.Total != 4 || all.NextCursor != "" || !all.Items[3].SavedAt.Equal(saved[0]) || all.Items[0].SavedBy != "ann" || all.Items[0].TextBytes != 2 || all.Items[0].Title != "a title" {
+				t.Fatalf("the versions are %+v", all)
+			}
+			first := list("?limit=3")
+			second := list("?" + values("limit", "3", "cursor", first.NextCursor))
+			before := list("?" + values("limit", "3", "cursor", second.PrevCursor))
+			if !slices.Equal(slices.Concat(first.Items, second.Items), all.Items) || second.NextCursor != "" || second.Offset != 3 || !slices.Equal(before.Items, first.Items) {
+				t.Errorf("in pages they are %+v, %+v and before that %+v", first.List, second.List, before.List)
+			}
+			for n, v := range all.Items {
+				got := ask[wire.Shown](c.eve, "GET", itemPath(d.Item.ID, "?"+values("at", v.SavedAt.Format(time.RFC3339Nano))), nil)
+				if want := fmt.Sprint("v", 3-n); got.Item.Text != want || got.Version == nil || *got.Version != v || got.Tag != d.Tag {
+					t.Errorf("at %v it is %q, %+v under %s, want %q under the tag of today", v.SavedAt, got.Item.Text, got.Version, got.Tag, want)
+				}
+			}
+			if v := ask[wire.Shown](c.eve, "GET", itemPath(d.Item.ID, "?"+values("at", time.Now().UTC().Format(time.RFC3339))), nil).Version; v == nil {
+				t.Error("nothing says which version it is")
+			}
+			if p := ask[wire.Posted](c.ann, "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{ForgetOlder: true}, ifMatch(d.Tag)); p.Versions != 0 || len(list("").Items) != 0 {
+				t.Errorf("deleted, and there are %+v", list("").Items)
+			}
+		},
+		func(t *testing.T, c cast) {
+			private := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Document: true, Text: "v1"})
+			c.joe.refused("no_item", "GET", itemPath(private.Item.ID, "/versions"), nil)
+			c.joe.refused("no_item", "GET", itemPath(private.Item.ID, "?at=2026-01-01T00:00:00Z"), nil)
+			message := c.ann.post(wire.NewItem{Path: "/workspace/x"})
+			field(t, c.ann.refused("bad_query", "GET", itemPath(message.Item.ID, "?at=2026-01-01T00:00:00Z"), nil), "at", "unknown")
+			field(t, c.ann.refused("invalid_body", "PUT", itemPath(message.Item.ID, ""), wire.ChangeItem{ForgetOlder: true}, ifMatch(message.Tag)), "forget_older", "unknown")
 		},
 	},
 	"items.save": {

@@ -18,6 +18,7 @@ func (r *run) show(ctx context.Context, args []string) error {
 	opts := r.flags()
 	since, find := opts.String("since", "", ""), opts.String("find", "", "")
 	folder, more := opts.String("to", "", ""), opts.String("more", "", "")
+	opts.StringVar(&r.asked.then, "at", "", "")
 	rest, err := r.parse(opts, args, 1)
 	if err != nil {
 		return err
@@ -30,6 +31,9 @@ func (r *run) show(ctx context.Context, args []string) error {
 		return err
 	}
 	if at.item == 0 {
+		if r.asked.then != "" {
+			return usagef("--at shows one document as it was: `grelot show <number> --at=2026-12-28`")
+		}
 		if *folder != "" {
 			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
 		}
@@ -162,15 +166,98 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	if err != nil || more != "" && what != moreLine && what != moreItem {
 		return usagef("--more takes only what grelot has printed there")
 	}
-	c := get(itemPath(id))
+	then, err := r.then()
+	if err != nil {
+		return err
+	}
+	c := get(itemPath(id), "at", then)
 	if what == moreItem {
 		c.Query.Set("after", n)
 	}
 	var got wire.Shown
-	if err := r.answer(ctx, c, &got); err != nil {
+	err = r.answer(ctx, c, &got)
+	if err != nil {
 		return err
 	}
+	if what == "" {
+		err = r.asItWas(ctx, &got)
+	}
 	r.shows(&got, what, from)
+	return err
+}
+
+// The clock where the program runs, to the thousandth of a second: an agent can save twice within one.
+const (
+	exactTime = "15:04:05.000"
+	exactly   = "2006-01-02T" + exactTime
+)
+
+// timesShown is how many versions of one day are named.
+const timesShown = 20
+
+// then is the time of --at for the server: just that one, or the end of that day, minute or second.
+func (r *run) then() (string, error) {
+	said := r.asked.then
+	if said == "" {
+		return "", nil
+	}
+	at, err := time.Parse(time.RFC3339, said)
+	for layout, end := range map[string]func(time.Time) time.Time{
+		time.DateOnly:         func(t time.Time) time.Time { return t.AddDate(0, 0, 1) },
+		"2006-01-02T15:04":    func(t time.Time) time.Time { return t.Add(time.Minute) },
+		"2006-01-02T15:04:05": func(t time.Time) time.Time { return t.Add(time.Second) },
+	} {
+		begins, no := time.ParseInLocation(layout, said, r.Now().Location())
+		if no != nil {
+			continue
+		}
+		if at, err = begins, nil; !strings.Contains(said, ".") { // the last one takes a part of a second too
+			at = end(begins).Add(-time.Millisecond)
+		}
+	}
+	if err != nil {
+		return "", usagef("--at takes a day or a time, as in --at=2026-12-28 or --at=2026-12-28T14:00")
+	}
+	return at.UTC().Format(time.RFC3339Nano), nil
+}
+
+// asItWas says which version of a document an answer holds, and which days there are.
+func (r *run) asItWas(ctx context.Context, got *wire.Shown) error {
+	v := got.Version
+	if v == nil {
+		return nil
+	}
+	c := get(itemPath(int64(got.Item.ID)) + "/versions")
+	c.Passive = true
+	all, err := pages[wire.SavedVersion](ctx, r, c)
+	if err != nil {
+		return err
+	}
+	here := r.Now().Location()
+	saved := fmt.Sprintf("@%s saved it at %s", v.SavedBy, v.SavedAt.In(here).Format(exactly))
+	if v.Current {
+		r.out.say("This is what the document says today: %s.", saved)
+	} else {
+		r.out.say("This is an older version, and not what the document says today: %s.", saved)
+	}
+	var days []string
+	times := map[string][]string{}
+	for _, v := range slices.Backward(all.Items) {
+		at := v.SavedAt.In(here)
+		day := at.Format(time.DateOnly)
+		if times[day] == nil {
+			days = append(days, day)
+		}
+		times[day] = append(times[day], at.Format(exactTime))
+	}
+	for i, day := range days {
+		at := times[day]
+		if n := len(at); n > timesShown {
+			at = append([]string{fmt.Sprintf("%d earlier ones", n-timesShown)}, at[n-timesShown:]...)
+		}
+		days[i] += " (" + strings.Join(at, ", ") + ")"
+	}
+	r.sayAll("Older versions there are, by the clock here: %s. --at=<day> shows the last one of a day, --at=<day>T<time> each of them.", days)
 	return nil
 }
 

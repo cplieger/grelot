@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -74,20 +75,31 @@ func itemRows() []row {
 			Name:    "items.get", Method: http.MethodGet, Path: pathItems + "/{id}", Summary: "Open an item",
 			Description: explained("Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.",
 				"`offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.",
+				"`at`: a time, for what a document said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.",
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.",
 				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.",
 				"`unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.",
 				"`needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
 			),
-			Codes: []errcode.Code{store.NoItem},
+			Codes: []errcode.Code{httpwire.CodeBadQuery, store.NoItem},
 		}, (*Server).open),
+		answers(row{
+			helpers: true,
+			Name:    "items.versions", Method: http.MethodGet, Path: pathItems + "/{id}/versions", List: true, Summary: "List the older versions of a document",
+			Description: explained("Each save of other words puts what the document said before aside, for 30 days: every version for a day, and then the last one of each day, in UTC, and all that the user wrote. The newest comes first. Of anything but a document there are none.",
+				"`saved_at`, `saved_by`: when somebody saved it, and who. items.get with that time as `at` gives it.",
+				"`title`, `text_bytes`: its title, and how long its text is. `current` stands only in the answer of items.get.",
+			),
+			Codes: []errcode.Code{httpwire.CodeBadQuery, store.NoItem},
+		}, (*Server).versions),
 		answers(row{
 			helpers: true,
 			Name:    "items.save", Method: http.MethodPut, Path: pathItems + "/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change an item",
 			Description: explained("Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.",
 				"`title`, `text`: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
+				"`forget_older`: true deletes the older versions of a document at once, for a text that had a key in it, by its owner and the user. What the user wrote stays unless they do it, and `versions` in the answer says how many there still are. A backup from before still has all of them.",
 				"`ask`, `choices`, `rows`, `closes_ms`, `closes_after`: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents: how long it is open from now on, and after how many answers the one who asked is woken.",
 				"`task`, `idea`: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.",
 				"`first`, `needs`: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; `part` is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.",
@@ -270,7 +282,7 @@ func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, no
 	warned := me.secret(written{field: fieldTitle, text: deref(c.Body.Title)}, written{field: fieldText, text: deref(c.Body.Text)})
 	p, err := s.store.Change(ctx, store.Edit{
 		State: state, First: c.Body.First, Needs: needsOf(c.Body.Needs),
-		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
+		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch, Forget: c.Body.ForgetOlder,
 		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document, To: store.Spot{Path: string(c.Body.Path), Item: int64(c.Body.In)},
 		Keep: time.Duration(c.Body.KeepMS) * time.Millisecond, Ask: askOf(&c.Body.Asking),
 	})
@@ -341,8 +353,9 @@ type (
 		Next    wire.Number   `json:"next,omitempty"`
 		Readers []wire.Reader `json:"readers,omitempty"`
 
-		NeededBy []wire.Number `json:"needed_by,omitempty"`
-		Unheard  bool          `json:"unheard,omitempty"`
+		NeededBy []wire.Number      `json:"needed_by,omitempty"`
+		Version  *wire.SavedVersion `json:"version,omitempty"`
+		Unheard  bool               `json:"unheard,omitempty"`
 	}
 )
 
@@ -384,7 +397,7 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if me.passive {
 		show = s.store.Look
 	}
-	got, err := show(ctx, me.who(), int64(c.Params.ID), store.Part{After: int64(c.Query.After), Limit: int(c.Query.Limit)})
+	got, err := show(ctx, me.who(), int64(c.Params.ID), store.Part{After: int64(c.Query.After), Limit: int(c.Query.Limit), Then: c.Query.At})
 	if err != nil {
 		return shown{}, err
 	}
@@ -393,6 +406,9 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if out.Item.Offers, err = s.offers(ctx, me, &got.Item); err != nil {
 		return shown{}, err
 	}
+	if v := got.Version; v != nil {
+		out.Version = new(versionOf(v))
+	}
 	if got.More {
 		out.Next = out.Inside[len(out.Inside)-1].ID
 	}
@@ -400,6 +416,48 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 		out.Readers = append(out.Readers, wire.Reader{Name: r.Name, ReadAt: moment(r.Read), Why: wire.Why(r.Why), Woken: r.Wakes})
 	}
 	return out, nil
+}
+
+type (
+	versionsQuery struct{ httpwire.Page }
+	versionsPage  struct {
+		wire.Answer
+		httpwire.List[wire.SavedVersion]
+	}
+)
+
+func (s *Server) versions(ctx context.Context, me *caller, c call[wire.ItemRef, versionsQuery, none]) (versionsPage, error) {
+	at, back, err := c.OpenCursor(nil)
+	if err != nil {
+		return versionsPage{}, err
+	}
+	from := int64(math.MaxInt64)
+	if len(at) > 0 {
+		if from, err = strconv.ParseInt(string(at), 10, 64); err != nil {
+			return versionsPage{}, err
+		}
+	}
+	all, err := s.store.Versions(ctx, me.who(), int64(c.Params.ID))
+	if err != nil {
+		return versionsPage{}, err
+	}
+	begin := slices.IndexFunc(all, func(v store.Version) bool { return v.Key() < from || back && v.Key() == from })
+	if begin < 0 {
+		begin = len(all)
+	}
+	if back {
+		begin = max(0, begin-c.Limit)
+	}
+	some := all[begin:min(begin+c.Limit, len(all))]
+	page, keys := versionsPage{Total: int64(len(all)), Offset: int64(begin), Items: make([]wire.SavedVersion, len(some))}, map[time.Time]int64{}
+	for i := range some {
+		page.Items[i], keys[some[i].Saved] = versionOf(&some[i]), some[i].Key()
+	}
+	return page, seal(&c, &page.List, string(at), func(v wire.SavedVersion) string { return strconv.FormatInt(keys[v.SavedAt], 10) })
+}
+
+func versionOf(v *store.Version) wire.SavedVersion {
+	return wire.SavedVersion{SavedAt: v.Saved, SavedBy: v.By, Title: v.Title, TextBytes: wire.Count(v.Size), Current: v.Current}
 }
 
 func itemsOf(all []store.Item) []wire.Item {
@@ -442,7 +500,7 @@ func itemOf(i *store.Item) wire.Item {
 // postedOf says what became of an item, without the words of it: who wrote them has
 // them. secret is what they were warned of.
 func postedOf(p store.Posted, warned secret) wire.Posted {
-	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
+	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, Versions: wire.Count(p.Versions), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	out.Finished, out.Starts, out.AtWork = numbersOf(p.Finished), numbersOf(p.Starts), workersOf(p.AtWork)
 	out.StuckCount = wire.Count(p.StuckAll)

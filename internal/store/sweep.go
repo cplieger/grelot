@@ -28,16 +28,20 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	return slices.DeleteFunc(gone, func(id int64) bool { return id == 0 }), err
 }
 
-// Night writes the file anew when a message was taken back since the last time and the next night has come, so that none of
-// its words are left in it. Saves wait for that, some seconds in a large store. It says whether it did.
+// Night thins out the older versions of documents once a night. It writes the file anew when a message was taken back since the
+// last time, or versions were deleted by hand, and the next night has come, so that none of those words are left in it. Saves wait
+// for that, some seconds in a large store. It says whether it did.
 func (s *Store) Night(ctx context.Context) (bool, error) {
-	wiped, err := seen(ctx, s, func(ctx context.Context, w work) (maybe, error) {
-		var at maybe
-		_, err := scanned(ctx, w, []any{&at}, "select wiped_at from clock")
-		return at, err
+	var wiped, thinned maybe
+	_, err := seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
+		return scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock")
 	})
 	now := s.now()
-	if err != nil || wiped.IsZero() || now.Before(rule.Night(wiped.In(now.Location()))) {
+	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location()))) }
+	if err == nil && due(thinned) {
+		err = s.save(ctx, func(ctx context.Context, w work) error { return w.thins(ctx) })
+	}
+	if err != nil || wiped.IsZero() || !due(wiped) {
 		return false, err
 	}
 	if err := s.db.Rewrite(ctx); err != nil {

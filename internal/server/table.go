@@ -184,6 +184,7 @@ var areas = []httpwire.Area{
 		"`not_there`: names in it that nobody has.",
 		"`renamed`: who is called by a name of before (`was`), with the `name` of today.",
 		"`again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.",
+		"`versions`: how many older versions of a document there still are after a call with `forget_older`.",
 		"`finished`: work that was finished with the last work in it.",
 		"`starts`: work of the agent that calls that can start now. All others hear of theirs.",
 		"`stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.",

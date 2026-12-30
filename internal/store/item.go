@@ -64,6 +64,8 @@ type Can struct {
 	Keep, Become bool
 	// Plan: what it needs can be said, and Shelve: it can become an idea.
 	Plan, Shelve bool
+	// Forget: its older versions can be deleted.
+	Forget bool
 	// Owned: it is something that somebody can have, and Taken: the one who asks has it and nothing is left to take.
 	Owned, Taken bool
 	// Work: it can be finished, and Asks: it is a question, which can be closed.
@@ -84,6 +86,7 @@ func (i *Item) Can(by rule.Who, now time.Time) Can {
 	if c.Owned {
 		c.Plan = c.Work && c.Move == nil
 		c.Shelve = c.Plan && f.Shelve(by) == ""
+		c.Forget = f.Document && c.Words == nil
 		return c
 	}
 	if q := i.Question; q != nil {

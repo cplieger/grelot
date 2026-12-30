@@ -76,7 +76,7 @@ func TestOffers(t *testing.T) {
 		"a question one is asked":        {c.eve, question, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann"), "items.done": blocked("not_yours", "ann")}},
 		"somebody else's message":        {c.eve, message, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann")}},
 		"what one took back":             {c.ann, taken, map[string]wire.Offer{"items.save": blocked("taken_back", ""), "items.drop": blocked("taken_back", "")}},
-		"one's own document":             {c.ann, document, map[string]wire.Offer{"items.save": open(place + " " + words), "items.drop": open(""), "items.give": open("")}},
+		"one's own document":             {c.ann, document, map[string]wire.Offer{"items.save": open(place + " " + words + " forget_older"), "items.drop": open(""), "items.give": open("")}},
 		"somebody else's document":       {c.eve, document, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann"), "items.take": blocked("someone_has_it", "ann"), "items.give": blocked("not_yours", "ann")}},
 		"a document that nobody has":     {c.eve, free, map[string]wire.Offer{"items.save": blocked("not_taken", ""), "items.drop": blocked("not_taken", ""), "items.take": open(""), "items.give": blocked("not_taken", "")}},
 		"what one wrote and gave away":   {c.ann, given, map[string]wire.Offer{"items.save": {Fields: strings.Fields(place), WordsBlocked: "not_yours"}, "items.drop": blocked("not_yours", "eve"), "items.take": blocked("someone_has_it", "eve"), "items.give": blocked("not_yours", "eve")}},

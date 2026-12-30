@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
@@ -34,6 +35,10 @@ func (r *run) post(ctx context.Context, args []string) error {
 	}
 	if *desc == "" && r.helper == "" {
 		return usagef("say what you do now: --desc='<what you do>', or --desc='%s'", noChange)
+	}
+	err = onlyMarkdown(*doc, *file)
+	if err != nil {
+		return err
 	}
 	at, err := r.spotOf(ctx, rest[0], wordHere, wordEveryone)
 	if err != nil {
@@ -66,6 +71,14 @@ func (r *run) post(ctx context.Context, args []string) error {
 		return done
 	})
 	return err
+}
+
+// onlyMarkdown refuses a file of another kind as a document.
+func onlyMarkdown(document bool, file string) error {
+	if ext := strings.ToLower(filepath.Ext(file)); document && file != "" && ext != ".md" && ext != ".markdown" {
+		return usagef("a document is a Markdown text: leave the file where it is and name its path")
+	}
+	return nil
 }
 
 // isYours says of a document of one's own how it is read and saved.
@@ -133,8 +146,12 @@ func (r *run) change(ctx context.Context, args []string) error {
 	fs.StringVar(&c.title, "title", "", "")
 	fs.StringVar(&c.in, "in", "", "")
 	fs.BoolVar(&c.Document, "doc", false, "")
+	fs.BoolVar(&c.ForgetOlder, "forget-older", false, "")
 	fs.Var(&c.keep, "keep", "")
 	id, err := r.oneItem(ctx, fs, args, 1)
+	if err == nil {
+		err = onlyMarkdown(c.Document, c.file)
+	}
 	if err == nil {
 		err = r.reads(ctx, &c)
 	}
@@ -223,6 +240,13 @@ func (c *changing) done(p *wire.Posted) string {
 	done := fmt.Sprintf("Changed %d.", p.Item.ID)
 	if c.Document {
 		done += isYours(&p.Item)
+	}
+	if c.ForgetOlder {
+		done += " Its older versions are deleted"
+		if p.Versions > 0 {
+			done += fmt.Sprintf(", but for the %s that @user wrote: only they delete that", count(int(p.Versions), "version"))
+		}
+		done += ". A backup from before still has them."
 	}
 	if c.Task || c.Idea || c.Needs != nil {
 		done += workSays(&p.Item)
@@ -411,7 +435,7 @@ func (r *run) secret(p *wire.Posted) {
 	case field == fieldTitle:
 		back = r.toRun("", cmdChange, id, "--title='<title>'") + " gives it another one"
 	case p.Item.Document:
-		back = "take it out of the file that " + r.toRun("", "show", id, "--to='<folder>'") + " writes, and save that"
+		back = "take it out of the file that " + r.toRun("", "show", id, "--to='<folder>'") + " writes, save that, and delete the versions before it: " + r.toRun("", cmdChange, id, "--forget-older")
 	default:
 		back = r.toRun("", cmdChange, id, "--file='<file>'") + " puts another text in its place"
 	}

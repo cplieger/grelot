@@ -35,7 +35,7 @@ func (w work) leave(ctx context.Context, root int64) error {
 	err = w.runIf(ctx, err, "delete from items where root = ? and left_over = 0", root)
 	err = w.runIf(ctx, err, "update items set ends_at = ? where id = ?", w.now+millis(rule.LeftFor), root)
 	for _, traces := range []string{
-		"delete from news where item in " + inRoots, "delete from places where item in " + inRoots, "delete from needs where item in " + inRoots,
+		"delete from news where item in " + inRoots, "delete from places where item in " + inRoots, "delete from needs where item in " + inRoots, "delete from versions where item in " + inRoots,
 		"delete from asked where item in " + inRoots + " and who <> 1",
 		"delete from moves where item in " + inRoots + " and id <> (select max(m.id) from moves m where m.item = moves.item)",
 		"update moves set words = '' where words <> '' and item in " + inRoots,

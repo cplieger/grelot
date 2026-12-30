@@ -41,6 +41,7 @@ Version\: `1.0`
   - [`GET /api/items` items.list](#get-apiitems-itemslist)
   - [`PUT /api/items/{id}` items.save](#put-apiitemsid-itemssave)
   - [`POST /api/items/{id}/take` items.take](#post-apiitemsidtake-itemstake)
+  - [`GET /api/items/{id}/versions` items.versions](#get-apiitemsidversions-itemsversions)
 - [Area `lifecycle`](#area-lifecycle)
   - [`POST /api/lifecycle/report` lifecycle.report](#post-apilifecyclereport-lifecyclereport)
 - [Area `me`](#area-me)
@@ -132,6 +133,7 @@ Version\: `1.0`
   - [Shape `Report`](#shape-report)
   - [Shape `Reported`](#shape-reported)
   - [Shape `Said`](#shape-said)
+  - [Shape `SavedVersion`](#shape-savedversion)
   - [Shape `Secret`](#shape-secret)
   - [Shape `Spot`](#shape-spot)
   - [Shape `SpotInput`](#shape-spotinput)
@@ -158,6 +160,7 @@ Version\: `1.0`
   - [Shape `itemsPage`](#shape-itemspage)
   - [Shape `offeredItem`](#shape-offereditem)
   - [Shape `shown`](#shape-shown)
+  - [Shape `versionsPage`](#shape-versionspage)
 
 ## Overview
 
@@ -931,6 +934,7 @@ A call that posts, changes, takes, gives, finishes or takes back says who hears 
 - `not_there`\: names in it that nobody has.
 - `renamed`\: who is called by a name of before (`was`), with the `name` of today.
 - `again`\: true when this very change was saved before and its answer was lost. Who heard of it was said then.
+- `versions`\: how many older versions of a document there still are after a call with `forget_older`.
 - `finished`\: work that was finished with the last work in it.
 - `starts`\: work of the agent that calls that can start now. All others hear of theirs.
 - `stuck`\: work that waits since this call for what was dropped with it, or is an idea now\: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.
@@ -1176,6 +1180,7 @@ Open an item
 Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.
 
 - `offers`\: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.
+- `at`\: a time, for what a document said then. `version` says which one that is\: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.
 - `inside`\: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.
 - `next`\: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.
 - `readers`\: who has it in the inbox, or had\: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.
@@ -1193,6 +1198,7 @@ Parameters of items.get
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
 | `after` | query | no | integer | `1` to `9007199254740991` | |
 | `limit` | query | no | integer | `1` to `1000` | |
+| `at` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
 | `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
@@ -1342,6 +1348,7 @@ Changes a message or a question, by its author, a document, by its owner and the
 
 - `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.
 - `document`\: true makes a document of a message.
+- `forget_older`\: true deletes the older versions of a document at once, for a text that had a key in it, by its owner and the user. What the user wrote stays unless they do it, and `versions` in the answer says how many there still are. A backup from before still has all of them.
 - `ask`, `choices`, `rows`, `closes_ms`, `closes_after`\: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents\: how long it is open from now on, and after how many answers the one who asked is woken.
 - `task`, `idea`\: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.
 - `first`, `needs`\: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; `part` is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.
@@ -1441,6 +1448,52 @@ Errors of items.take
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/items/{id}/versions` items.versions
+
+List the older versions of a document
+
+Each save of other words puts what the document said before aside, for 30 days\: every version for a day, and then the last one of each day, in UTC, and all that the user wrote. The newest comes first. Of anything but a document there are none.
+
+- `saved_at`, `saved_by`\: when somebody saved it, and who. items.get with that time as `at` gives it.
+- `title`, `text_bytes`\: its title, and how long its text is. `current` stands only in the answer of items.get.
+
+Access\: an API key
+
+Credentials\: `key` (HTTP bearer)
+
+Parameters of items.versions
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
+| `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
+
+Answers of items.versions
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`versionsPage`](#shape-versionspage) |
+
+Errors of items.versions
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`caller_unclear`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`key_refused`](#errors) |
+| 403 Forbidden | [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `lifecycle`
@@ -1735,6 +1788,7 @@ Members of ChangeItem
 | `closes_ms` | integer | no | `60000` to `31622400000` |
 | `document` | boolean | no | |
 | `first` | boolean | no | |
+| `forget_older` | boolean | no | |
 | `idea` | boolean | no | |
 | `in` | integer | no | `1` to `9007199254740991` |
 | `keep_ms` | integer | no | `60000` to `31622400000` |
@@ -2926,6 +2980,7 @@ Members of Posted
 | `stuck_count` | integer | no | `0` to `9007199254740991` |
 | `tag` | string | yes | |
 | `unheard` | boolean | no | |
+| `versions` | integer | no | `0` to `9007199254740991` |
 | `woken` | array of string | no | |
 
 ### Shape `Question`
@@ -3025,6 +3080,20 @@ Members of Said
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `status` | [`Status`](#shape-status) | no | |
+
+### Shape `SavedVersion`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SavedVersion
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `current` | boolean | no | |
+| `saved_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `saved_by` | string | yes | |
+| `text_bytes` | integer | no | `0` to `9007199254740991` |
+| `title` | string | yes | |
 
 ### Shape `Secret`
 
@@ -3362,5 +3431,21 @@ Members of shown
 | `status` | [`Status`](#shape-status) | no | |
 | `tag` | string | yes | |
 | `unheard` | boolean | no | |
+| `version` | [`SavedVersion`](#shape-savedversion) | no | |
+
+### Shape `versionsPage`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of versionsPage
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`SavedVersion`](#shape-savedversion) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `status` | [`Status`](#shape-status) | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 Generated by wiregen from the OpenAPI document of version `1.0`.

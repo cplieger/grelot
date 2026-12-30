@@ -59,11 +59,18 @@ func sum(text string) string {
 // writeOut writes an item and each document in it as files into a folder. What somebody has changed
 // in one of them and not saved is never written over.
 func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
-	var top wire.Shown
-	if _, err := r.ask(ctx, get(itemPath(id)), &top); err != nil {
+	then, err := r.then()
+	if err != nil {
 		return err
 	}
-	all, err := r.documentsIn(ctx, &top)
+	var top wire.Shown
+	if _, err = r.ask(ctx, get(itemPath(id), "at", then), &top); err != nil {
+		return err
+	}
+	var all []int64
+	if then == "" { // of an older version nothing else is there
+		all, err = r.documentsIn(ctx, &top)
+	}
 	if err != nil {
 		return err
 	}
@@ -90,6 +97,11 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 	if r.asJSON {
 		err = r.outJSON(files)
 	} else {
+		r.status(top.Status)
+		err = r.asItWas(ctx, &top)
+		if err != nil {
+			return err
+		}
 		r.wrote(&top, files.Written)
 	}
 	for i, file := range files.Left {
@@ -121,7 +133,6 @@ func (r *run) documentsIn(ctx context.Context, top *wire.Shown) (all []int64, er
 }
 
 func (r *run) wrote(top *wire.Shown, files []string) {
-	r.status(top.Status)
 	if top.Item.TakenBack {
 		r.out.say("%d was taken back, and is not written.", top.Item.ID)
 	}
@@ -195,8 +206,8 @@ func (r *run) standing(text string, now *wire.Shown, file string) (why string, c
 	case sum(text[len(f.line):]) != f.sum:
 		return fmt.Sprintf("somebody has changed it and not saved it. %s saves it, and %s writes what grelot has beside it",
 			r.toRun(fmt.Sprintf("change %d with --file", id), cmdChange, digits(id), opt("file", file)), r.beside(id, file)), false
-	case f.tag == now.Tag:
-		return "", true
+	case f.tag == now.Tag: // of that state it can hold an older version
+		return "", f.sum == sum(now.Item.Text)
 	}
 	before, epoch := wire.Tag(f.tag).Parts()
 	count, same := wire.Tag(now.Tag).Parts()

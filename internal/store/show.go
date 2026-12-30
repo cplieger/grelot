@@ -51,6 +51,8 @@ type List struct {
 type Part struct {
 	After int64 // the last number of the part before, 0 for the first part
 	Limit int   // 200 when 0, at most 1,000
+	// Then asks of a document what it said at that time, zero for what it says now.
+	Then time.Time
 }
 
 // How much of a list one call gives.
@@ -295,8 +297,9 @@ type Shown struct {
 	// NeededBy is the unfinished work that needs it and that the reader can read, a thousand at most.
 	NeededBy []int64
 	Item     Item
-	More     bool // more follows after Inside
-	Unheard  bool // others have said something in it, and its reader hears of nothing they say next
+	More     bool     // more follows after Inside
+	Version  *Version // of a document, when it was asked for what it said at some time
+	Unheard  bool     // others have said something in it, and its reader hears of nothing they say next
 }
 
 // Reader is one who has an item in its inbox, or had.
@@ -349,6 +352,24 @@ func (w work) unheardIn(ctx context.Context, agent int64, n *node) (bool, error)
 	return out, err
 }
 
+// inFull gives an opened document all of its text, or what it said at the time that was asked for.
+func (w work) inFull(ctx context.Context, s *Shown, n *node, p Part) (err error) {
+	switch {
+	case n.Document || n.Dropped:
+	case p.Then.IsZero():
+		return nil
+	default:
+		return invalid("at", errcode.FieldUnknown)
+	}
+	if p.After == 0 {
+		s.Item.Text, _, err = one[string](ctx, w, "select text from items where id = ?", n.id)
+	}
+	if err == nil && !p.Then.IsZero() {
+		s.Version, err = w.was(ctx, &s.Item, p.Then)
+	}
+	return err
+}
+
 func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown, err error) {
 	most := whole
 	if p.After != 0 { // who goes on has the text
@@ -359,10 +380,9 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 		return s, err
 	}
 	s.Item = items[0]
-	if (n.Document || n.Dropped) && p.After == 0 {
-		if s.Item.Text, _, err = one[string](ctx, w, "select text from items where id = ?", n.id); err != nil {
-			return s, err
-		}
+	err = w.inFull(ctx, &s, &n, p)
+	if err != nil {
+		return s, err
 	}
 	inside := insideItem
 	if n.parent == 0 {

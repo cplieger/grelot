@@ -82,6 +82,8 @@ news|news_page|50000 1000 50
 news|sqlite_autoindex_news_1|100000 1 1
 places|places_agent|5000 100
 places|places_path|5000 200 1 1
+versions|versions_aside|20000 20
+versions|sqlite_autoindex_versions_1|20000 20 1
 receivers|receivers|5000 5 1
 receivers|receivers_agent|5000 100 1`
 

@@ -483,6 +483,8 @@ type ChangeItem struct {
 	KeepMS KeepMS `json:"keep_ms,omitempty"`
 	// Document makes a document of a message.
 	Document bool `json:"document,omitempty"`
+	// ForgetOlder deletes the older versions of a document. What the user wrote goes only by their own word.
+	ForgetOlder bool `json:"forget_older,omitempty"`
 	// Task makes work of a message or an idea, and Idea an idea of a message or of work.
 	Task bool `json:"task,omitempty"`
 	Idea bool `json:"idea,omitempty"`
@@ -664,6 +666,8 @@ type Posted struct {
 	Again bool `json:"again,omitempty"`
 	// Parts are the numbers of what came with a new item.
 	Parts []Planted `json:"parts,omitempty"`
+	// Versions is how many older versions of a document there are still, after some were deleted.
+	Versions Count `json:"versions,omitempty"`
 	// Finished is work that was finished with the last work in it, and Starts work of the
 	// one who did this that can start now.
 	Finished []Number `json:"finished,omitempty"`
@@ -712,6 +716,19 @@ type ItemQuery struct {
 	After Number `json:"after,omitempty"`
 	// Limit is 200 when it is left out.
 	Limit Limit `json:"limit,omitempty"`
+	// At asks of a document what it said at that time.
+	At time.Time `json:"at,omitzero"`
+}
+
+// SavedVersion is a document as somebody has saved it.
+type SavedVersion struct {
+	SavedAt time.Time `json:"saved_at"`
+	// SavedBy is an agent, or user.
+	SavedBy   string `json:"saved_by"`
+	Title     string `json:"title"`
+	TextBytes Count  `json:"text_bytes,omitempty"`
+	// Current says that it is what the document says today.
+	Current bool `json:"current,omitempty"`
 }
 
 // Shown is an item with what lies in it, the oldest first.
@@ -726,6 +743,8 @@ type Shown struct {
 	Readers []Reader `json:"readers,omitempty"`
 	// NeededBy is the unfinished work that needs it.
 	NeededBy []Number `json:"needed_by,omitempty"`
+	// Version is what of a document was asked for with At. Its title and text stand in Item.
+	Version *SavedVersion `json:"version,omitempty"`
 	// Unheard says that others have said something in it, and that what they say next does not reach the agent.
 	Unheard bool `json:"unheard,omitempty"`
 }
