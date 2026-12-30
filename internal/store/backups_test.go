@@ -212,7 +212,7 @@ func TestBackup_comesBack(t *testing.T) {
 			if got := c.again(); got != want {
 				t.Errorf("it is\n%s\nwant\n%s", got, want)
 			}
-			if problems, err := c.Examine(t.Context()); err != nil || len(problems) > 0 {
+			if problems, err := c.DB().Check(t.Context()); err != nil || len(problems) > 0 {
 				t.Errorf("the file has %v, %v", problems, err)
 			}
 			if id := c.post("ann", atX, "new").Item.ID; id <= last {
@@ -294,7 +294,7 @@ func TestEmpty(t *testing.T) {
 	says(t, c.NoReaction(t.Context(), c.session("eve"), wake), store.Restored, store.Facts{})
 	_, err = c.Take(t.Context(), store.Hand{By: rule.Who{Agent: eve.ID}, Item: work})
 	ok(t, err)
-	if problems, err := c.Examine(t.Context()); err != nil || len(problems) > 0 {
+	if problems, err := c.DB().Check(t.Context()); err != nil || len(problems) > 0 {
 		t.Errorf("the file has %v, %v", problems, err)
 	}
 	c.forward(18 * time.Hour)
@@ -343,7 +343,7 @@ func TestEmpty_random(t *testing.T) {
 				}
 			}
 			p.sound(t, "it was emptied")
-			if problems, err := p.Examine(t.Context()); err != nil || len(problems) > 0 {
+			if problems, err := p.DB().Check(t.Context()); err != nil || len(problems) > 0 {
 				t.Errorf("the file has %v, %v", problems, err)
 			}
 		})

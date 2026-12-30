@@ -55,9 +55,6 @@ func Lost(err error) bool {
 // when the backup was made.
 func (s *Store) Ran() time.Time { return s.ran }
 
-// Examine reads all of the file, while saves go on. It has no words about one that is in order.
-func (s *Store) Examine(ctx context.Context) (problems []string, err error) { return s.db.Check(ctx) }
-
 // Wrong are the codes of the library for what is wrong with the file now.
 func (s *Store) Wrong(ctx context.Context) ([]string, error) {
 	st, err := s.db.State(ctx)

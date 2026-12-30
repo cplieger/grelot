@@ -13,7 +13,6 @@ import (
 // The conditions of the server's own, beside those of the store and of its backups.
 const (
 	condNotOpen = "store_not_open"
-	condDamaged = "store_damaged"
 	condWords   = "store_words_stay"
 	condClock   = "clock_failing"
 )
@@ -27,10 +26,10 @@ type condition struct {
 
 // helps says for each code what helps. They are all that there are.
 var helps = map[string]string{
-	condNotOpen: notOpen,
-	condDamaged: "a part of the store is damaged: stop the server, look with grelotd store check, and take the newest good backup back with grelotd store restore <name>",
-	condWords:   "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
-	condClock:   "some names or messages do not end in time: look for clock.pass.failed in the log",
+	condNotOpen:             notOpen,
+	sqlitestore.CondDamaged: "a part of the store is damaged: stop the server, look with grelotd store check, and take the newest good backup back with grelotd store restore <name>",
+	condWords:               "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
+	condClock:               "some names or messages do not end in time: look for clock.pass.failed in the log",
 
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
 	sqlitestore.CondFailing:  "nothing is saved: look whether the disk is full, or can only be read",
@@ -57,7 +56,7 @@ func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 		codes = s.backups.State(s.now()).Conditions
 	}
 	ofStore, err := s.store.Wrong(ctx)
-	for code, is := range map[string]bool{condDamaged: s.damaged, condWords: !s.notBefore.IsZero(), condClock: s.faulty} {
+	for code, is := range map[string]bool{condWords: !s.notBefore.IsZero(), condClock: s.faulty} {
 		if is {
 			codes = append(codes, code)
 		}

@@ -26,7 +26,6 @@ import (
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/docs"
-	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -69,8 +68,6 @@ type Server struct {
 	backups    *backup.Backups
 	conditions map[string]condition // what is wrong, by its code
 	notBefore  time.Time            // when the file is written anew at the earliest, after that has failed
-	examine    time.Time            // when all of the file is read next
-	damaged    bool                 // as it was read last
 	faulty     bool                 // the last pass could not do all that was due
 }
 
@@ -118,7 +115,6 @@ func New(c Config) (*Server, error) {
 	if s.store != nil {
 		s.endNews = s.store.OnNews(s.sessions.news)
 	}
-	s.examine = rule.Night(s.now()).Add(afterBackup)
 	return s, nil
 }
 

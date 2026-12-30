@@ -96,8 +96,8 @@ func (s *Server) pass(ctx context.Context) {
 	s.clock.Set(saves)
 }
 
-// night does what the backup of the night has not done, as when its folder is gone, and reads all of the file. When it fails, as with
-// too little room for a second copy of the file, nothing else does, and it comes again a night later.
+// night does what the backup of the night has not done, as when its folder is gone. When it fails, as with too little room for a second copy
+// of the file, nothing else does, and it comes again a night later.
 func (s *Server) night(ctx context.Context) {
 	began := s.now()
 	if began.Before(s.notBefore) {
@@ -106,28 +106,11 @@ func (s *Server) night(ctx context.Context) {
 	_, err := s.store.Night(ctx, afterBackup)
 	switch {
 	case ctx.Err() != nil: // the server stops
-		return
 	case err != nil:
 		s.notBefore = rule.Night(began)
 		s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
 	default:
 		s.notBefore = time.Time{}
-	}
-	if began.Before(s.examine) {
-		return
-	}
-	problems, err := s.store.Examine(ctx)
-	if ctx.Err() != nil {
-		return
-	}
-	s.examine = rule.Night(began).Add(afterBackup)
-	switch s.damaged = len(problems) > 0; {
-	case err != nil:
-		s.log.ErrorContext(ctx, "store.check.failed", "error", err.Error())
-	case s.damaged:
-		s.log.ErrorContext(ctx, "store.check.damaged", "problems", problems)
-	default:
-		s.log.InfoContext(ctx, "store.check.done", "seconds", s.now().Sub(began).Seconds())
 	}
 }
 

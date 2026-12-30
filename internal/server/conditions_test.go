@@ -40,7 +40,7 @@ func (l *lab) told(which ...string) (all []string) {
 
 // Every condition that the library can report has a word that helps.
 func TestConditions_help(t *testing.T) {
-	for _, code := range slices.Concat(backup.Conditions(), sqlitestore.Conditions(), []string{condNotOpen, condDamaged, condWords, condClock}) {
+	for _, code := range slices.Concat(backup.Conditions(), sqlitestore.Conditions(), []string{condNotOpen, condWords, condClock}) {
 		if helps[code] == "" {
 			t.Errorf("nobody says what helps against %s", code)
 		}
@@ -69,7 +69,7 @@ func TestConditions_backups(t *testing.T) {
 		night := rule.Night(time.Now())
 		time.Sleep(time.Until(night) + 26*time.Hour)
 		synctest.Wait()
-		if got, want := l.told("condition.began", "condition.ended", "store.rewrite.done", "store.check.done"), []string{"condition.began backup_failed", "store.rewrite.done", "store.check.done", "condition.began backup_late", "store.check.done"}; !slices.Equal(got, want) {
+		if got, want := l.told("condition.began", "condition.ended", "store.rewrite.done"), []string{"condition.began backup_failed", "store.rewrite.done", "condition.began backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("without the folder it says\n%v, want\n%v", got, want)
 		}
 		l.log.Reset()
