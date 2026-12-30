@@ -394,6 +394,9 @@ func TestRun_serveRefusesAMissingToken(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Should it ever start all the same, then not on the store and the port of whoever runs the test.
+	t.Setenv("STORE_PATH", filepath.Join(t.TempDir(), "grelot.db"))
+	t.Setenv("LISTEN_ADDR", "127.0.0.1:0")
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	var stderr bytes.Buffer
