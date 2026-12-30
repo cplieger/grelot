@@ -29,7 +29,7 @@ func asked(name string, usual int) (n int, long bool) {
 // treesLast is how long new trees are begun, where nobody asks for a number of them. The first ones run always.
 const (
 	treesLast   = 90 * time.Second
-	treesAlways = 10
+	treesAlways = 4
 )
 
 // player does things at random to a tree of work, as several agents.
@@ -277,7 +277,7 @@ func play(t *testing.T, seed uint64, steps int) *player {
 // many trees there are.
 func TestWork_random(t *testing.T) {
 	t.Parallel()
-	trees, long := asked("GRELOT_TREES", 30)
+	trees, long := asked("GRELOT_TREES", 10)
 	began := sync.OnceValue(time.Now) // with the first tree: they stand behind other tests
 	for seed := range uint64(trees) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {

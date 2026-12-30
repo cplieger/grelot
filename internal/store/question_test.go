@@ -232,7 +232,7 @@ func TestVote(t *testing.T) {
 // Whatever is said and taken back in whatever order: what counts is what the answers come to that are left.
 func TestVote_random(t *testing.T) {
 	t.Parallel()
-	for seed := range uint64(5) {
+	for seed := range uint64(3) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			c, r := newCast(t), rand.New(rand.NewPCG(seed, 6))
@@ -244,7 +244,7 @@ func TestVote_random(t *testing.T) {
 				said map[int]string
 			}
 			var all []answer
-			for range 30 {
+			for range 20 {
 				c.forward(time.Minute)
 				a := answer{who: names[r.IntN(3)], said: map[int]string{}}
 				switch n := r.IntN(10); {

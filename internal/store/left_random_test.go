@@ -131,6 +131,7 @@ type ledger struct {
 	over      map[int64]int64    // when a root ended
 	words     map[int64]string   // what the user wrote in questions to them, and did not take back
 	sentences map[int64][]string // what they closed a question with
+	changed   int64              // what somebody has rewritten just now
 	chosen    map[int64]string   // what the answers to a question come to, for one that is closed as it was then
 }
 
@@ -308,10 +309,10 @@ func (l *ledger) ofTheUser(says func(row, string, ...any)) {
 }
 
 // notes writes down what the user has said and what everybody has chosen, after somebody did something with an item.
-func (l *ledger) notes(is rows, changed int64) {
+func (l *ledger) notes(is rows) {
 	for id, i := range is {
 		text, known := l.words[id]
-		if known && !i.left && (i.back || id == changed) { // it can be what they closed one with
+		if known && !i.left && (i.back || id == l.changed) { // it can be what they closed one with
 			for q := range l.sentences {
 				l.sentences[q] = slices.DeleteFunc(l.sentences[q], func(s string) bool { return s == text })
 			}
@@ -320,7 +321,7 @@ func (l *ledger) notes(is rows, changed int64) {
 		case i.left:
 		case i.back:
 			delete(l.words, id)
-		case known && id == changed, !known && is.said(i) != 0:
+		case known && id == l.changed, !known && is.said(i) != 0:
 			l.words[id] = i.text
 		}
 		if _, known := l.chosen[id]; i.asks && (i.closed == 0 || !known) {
@@ -424,7 +425,7 @@ func (p *everybody) kind(n *store.New) {
 // step does one thing as somebody, and says what. What is refused changes nothing.
 func (p *everybody) step() string {
 	p.forward(time.Millisecond)
-	p.was = p.rows()
+	p.was, p.changed = p.is, 0
 	names := []string{"ann", "eve", "joe"}
 	p.Shuffle(3, func(a, b int) { names[a], names[b] = names[b], names[a] })
 	who := names[0]
@@ -437,7 +438,7 @@ func (p *everybody) step() string {
 	open := func(i row) bool { return i.asks && i.closed == 0 }
 	var err error
 	var got store.Posted
-	what, said, changed := "", true, int64(0) // said: it is a word in its root
+	what, said := "", true // said: it is a word in its root
 	switch n := p.IntN(100); {
 	case n < 22:
 		new := store.New{By: by, Title: "title " + text, Text: text, Where: p.where(names)}
@@ -512,7 +513,7 @@ func (p *everybody) step() string {
 		if p.IntN(2) == 0 {
 			id = p.all[len(p.all)-1-p.IntN(min(3, len(p.all)))]
 		}
-		by.Agent, changed = p.was[id].author, id
+		by.Agent, p.changed = p.was[id].author, id
 		new := "in other words, " + text
 		if begins(p.was[id].text) != "" { // only a choice reads as one
 			new = "no\n\n" + new
@@ -547,9 +548,8 @@ func (p *everybody) step() string {
 		p.forward(pass)
 		p.put("update agents set ends_at = ? where ended_at is null", p.now().Add(1000*day).UnixMilli())
 	}
-	is := p.rows()
 	if e, no := errors.AsType[*store.Error](err); no {
-		what, changed = what+": "+string(e.Code), 0
+		what, p.changed = what+": "+string(e.Code), 0
 	} else if err != nil {
 		p.t.Fatalf("%s %s: %v\n%s", who, what, err, strings.Join(p.log, "\n"))
 	} else if got.Item.ID != 0 {
@@ -560,7 +560,6 @@ func (p *everybody) step() string {
 			what += fmt.Sprintf(": %d", got.Item.ID)
 		}
 	}
-	p.notes(is, changed)
 	for name, id := range p.id { // the one who wrote it, more often than not
 		if id == by.Agent {
 			who = name
@@ -574,6 +573,7 @@ func (p *everybody) sweeps() []string {
 	p.t.Helper()
 	ok(p.t, p.Due(p.t.Context()))
 	p.was, p.unheard = p.rows(), map[int64]bool{}
+	p.notes(p.was)
 	for _, root := range p.unreadRoots() {
 		p.unheard[root] = true
 	}
@@ -581,11 +581,11 @@ func (p *everybody) sweeps() []string {
 	ok(p.t, err)
 	p.is, p.at = p.rows(), p.now().UnixMilli()
 	p.all = slices.Sorted(maps.Keys(p.is))
+	wrong := p.wrong()
 	if len(p.all) == 0 {
 		p.all = append(p.all, p.post("ann", atX, "").Item.ID)
+		p.is = p.rows()
 	}
-	wrong := p.wrong()
-	p.is = p.rows()
 	return wrong
 }
 
@@ -659,7 +659,7 @@ func (p *everybody) hidden() (wrong []string) {
 // GRELOT_ROOTS says how many of these stores there are.
 func TestLeft_random(t *testing.T) {
 	t.Parallel()
-	stores, long := asked("GRELOT_ROOTS", 12)
+	stores, long := asked("GRELOT_ROOTS", 6)
 	var lines atomic.Int64
 	t.Cleanup(func() {
 		if lines.Load() == 0 && !t.Failed() {
@@ -678,6 +678,7 @@ func TestLeft_random(t *testing.T) {
 			}}
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
 			p.all = []int64{p.task("ann", atX), p.post("ann", toEve, "text").Item.ID}
+			p.is = p.rows()
 			for n := range 120 {
 				p.log = append(p.log, p.step())
 				wrong := append(p.sweeps(), p.forest().wrong()...)

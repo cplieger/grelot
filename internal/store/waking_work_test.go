@@ -19,6 +19,9 @@ import (
 // wake it.
 func (c *cast) news(name string) (all []string) {
 	c.t.Helper()
+	if !get[bool](c.home, "select exists(select 1 from news where agent = ? and printed_at is null)", c.id[name]) { // most have none
+		return nil
+	}
 	in := c.give(name, plenty)
 	for _, e := range in.Entries {
 		line := fmt.Sprintf("%s %d", e.Why, e.Item.ID)

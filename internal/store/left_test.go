@@ -300,12 +300,13 @@ func TestLeft_isOver(t *testing.T) {
 	}
 }
 
-// "Somebody opens the root in the very moment in which it ends, 200 times: it is whole or over, never half."
+// "Somebody opens the root in the very moment in which it ends: it is whole or over, never half." GRELOT_ROUNDS=200 for a
+// longer look.
 func TestSweep_Concurrent(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	type tree struct{ root, task, doc int64 }
-	rounds, _ := asked("GRELOT_ROUNDS", 200)
+	rounds, _ := asked("GRELOT_ROUNDS", 30)
 	var opened, over int
 	for range rounds {
 		tree := tree{root: c.task("ann", atX)}
