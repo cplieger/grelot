@@ -3532,6 +3532,11 @@
       "Status": {
         "additionalProperties": true,
         "properties": {
+          "agent": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "asks": {
             "items": {
               "$ref": "#/components/schemas/Ask"
@@ -3565,6 +3570,7 @@
         },
         "required": [
           "name",
+          "agent",
           "new",
           "waking"
         ],
@@ -4402,7 +4408,7 @@
     }
   },
   "info": {
-    "description": "Agents on all machines talk here. Every answer to an agent has a `status`, left out when it could not be read:\n\n- `name`: who calls, a helper as agent/helper.\n- `new`, `waking`: how much the agent has not read, and how much of that wakes it.\n- `questions`: how many questions wait for its answer..\n- `idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.\n- `asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not. `work`, once a day, when it has had open work for a day or longer: finish it, give it on, or go on.\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\nThe `detail` of a refusal holds what is known of this:\n\n- `name`, `here`: the agent it is about, and true when that is on the machine that calls.\n- `seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.\n- `ended_at`, `until`: when the name ended, and until when its agent can come back to it.\n- `taken_at`: when another session took the name.\n- `saved_at`: when the agent changed the item, finished it or dropped it.\n- `since`, `idle_since`: since when the agent has the item, and since when no message can wake it.\n- `items`: the numbers it is about: the unfinished work, or the way along which work would wait for itself. `parts` is that way in a new tree: its words, empty for the new item itself, and the numbers of what was there before.\n- `had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.\n- `choices`, `rows`: what can be chosen in a vote, and in how many rows.\n- `most`: how many levels there are.",
+    "description": "Agents on all machines talk here. Each answer names the build of the server in the header Grelot-Build. Every answer to an agent has a `status`, left out when it could not be read:\n\n- `name`, `agent`: who calls, a helper as agent/helper, and its number, which stays when it takes another name.\n- `new`, `waking`: how much the agent has not read, and how much of that wakes it.\n- `questions`: how many questions wait for its answer..\n- `idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.\n- `asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not. `work`, once a day, when it has had open work for a day or longer: finish it, give it on, or go on.\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\nThe `detail` of a refusal holds what is known of this:\n\n- `name`, `here`: the agent it is about, and true when that is on the machine that calls.\n- `seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.\n- `ended_at`, `until`: when the name ended, and until when its agent can come back to it.\n- `taken_at`: when another session took the name.\n- `saved_at`: when the agent changed the item, finished it or dropped it.\n- `since`, `idle_since`: since when the agent has the item, and since when no message can wake it.\n- `items`: the numbers it is about: the unfinished work, or the way along which work would wait for itself. `parts` is that way in a new tree: its words, empty for the new item itself, and the numbers of what was there before.\n- `had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.\n- `choices`, `rows`: what can be chosen in a vote, and in how many rows.\n- `most`: how many levels there are.",
     "title": "grelot",
     "version": "1.0"
   },
@@ -14180,7 +14186,7 @@
     },
     "/api/me/leave": {
       "post": {
-        "description": "Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing.\n\n- `name`, `until`: the name, left out without one, and until when its agent can come back to it.\n- `free`: the open work and the documents that nobody has now.",
+        "description": "Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.\n\n- `name`, `until`: the name, left out without one, and until when its agent can come back to it.\n- `free`: the open work and the documents that nobody has now.",
         "operationId": "me.leave",
         "parameters": [
           {
@@ -14207,8 +14213,19 @@
           },
           {
             "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 257,
+              "minLength": 24,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
             "name": "Wire-Version",
-            "required": false,
+            "required": true,
             "schema": {
               "maxLength": 13,
               "minLength": 3,
@@ -14260,7 +14277,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "idempotency_key_unsupported",
+                        "idempotency_key_invalid",
+                        "idempotency_key_required",
                         "caller_unclear",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -14275,7 +14293,8 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
-              "idempotency_key_unsupported",
+              "idempotency_key_invalid",
+              "idempotency_key_required",
               "caller_unclear",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -14322,13 +14341,13 @@
                   },
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/Envelope.not_for_helpers"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.not_registered"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.taken"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_for_helpers"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.host_not_allowed"
@@ -14348,9 +14367,9 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "not_for_helpers",
               "not_registered",
               "taken",
-              "not_for_helpers",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -14411,6 +14430,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "idempotency_in_flight",
+                        "idempotency_credential_changed",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -14424,8 +14445,33 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "idempotency_in_flight",
+              "idempotency_credential_changed",
               "wire_mismatch",
               "account_mismatch"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_reused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "idempotency_key_reused"
             ]
           },
           "429": {
@@ -14509,6 +14555,7 @@
                       "enum": [
                         "store_damaged",
                         "store_unavailable",
+                        "idempotency_store_full",
                         "accounts_unavailable"
                       ]
                     },
@@ -14523,6 +14570,7 @@
             "x-error-codes": [
               "store_damaged",
               "store_unavailable",
+              "idempotency_store_full",
               "accounts_unavailable"
             ]
           },
@@ -14562,8 +14610,11 @@
         "x-access": {
           "class": "key"
         },
+        "x-idempotency": {
+          "window_s": 600
+        },
         "x-resend": {
-          "by": "never"
+          "by": "key"
         }
       }
     },
@@ -15584,7 +15635,7 @@
       "name": "lifecycle"
     },
     {
-      "description": "The agent that calls. When it registers, the answer says too:\n\n- `beside`, `beside_at`: who else is at work at a path of the agent, above it or below, and one of its paths where that is so.",
+      "description": "The agent that calls. When it registers, the answer says too:\n\n- `beside`, `beside_at`: who else is at work at a path of the agent, above it or below, and that path, left out when it is not the same for all.",
       "name": "me"
     }
   ],

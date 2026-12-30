@@ -221,7 +221,7 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 	case got.Status == nil:
 		return nil
 	}
-	lines := append(h.notes(c), h.brief(got.Status))
+	lines := append([]string{h.brief(got.Status)}, h.notes(c)...)
 	if h.starts(got.Status) {
 		lines = append(lines, "grelot: you follow nothing yet: `grelot follow <path>` has what is new there wake you.")
 	}
@@ -244,19 +244,19 @@ func (h *hookCall) brief(s *wire.Status) string {
 	case s.New == 0:
 		add(true, "nothing new")
 	case s.Waking == 0:
-		add(true, fmt.Sprintf("%d new: `grelot inbox`", s.New))
+		add(true, fmt.Sprintf("%d new: %s", s.New, h.toRun("", cmdInbox)))
 	default:
-		add(true, fmt.Sprintf("%d new, %d %s you: `grelot inbox`", s.New, s.Waking, map[bool]string{true: "wakes", false: "wake"}[s.Waking == 1]))
+		add(true, fmt.Sprintf("%d new, %d %s you: %s", s.New, s.Waking, map[bool]string{true: "wakes", false: "wake"}[s.Waking == 1], h.toRun("", cmdInbox)))
 	}
 	if strings.Contains(s.Name, "/") {
 		return line
 	}
 	for _, a := range s.Asks {
 		if a == wire.AskDescription {
-			add(true, "does your description still hold? `grelot set --desc='no change'`")
+			add(true, "does your description still hold? "+h.toRun("", "set", "--desc='no change'"))
 		}
 		if a == wire.AskWork {
-			add(true, "do your tasks still hold? `grelot show mine`")
+			add(true, "do your tasks still hold? "+h.toRun("", "show", wordMine))
 		}
 	}
 	if again := h.cutPage(s); again != "" {
@@ -268,10 +268,10 @@ func (h *hookCall) brief(s *wire.Status) string {
 	case door != nil && door.Start != "":
 		add(false, "cannot be woken: "+door.Start)
 	default:
-		add(false, "cannot be woken: `grelot inbox --wait=10m`")
+		add(false, "cannot be woken: "+h.toRun("", cmdInbox, "--wait=10m"))
 	}
 	if n := int(s.Questions); n > 0 {
-		add(false, count(n, "question")+" for you: `grelot show mine`")
+		add(false, count(n, "question")+" for you: "+h.toRun("", "show", wordMine))
 	}
 	return line
 }
@@ -283,7 +283,7 @@ const starterAgain = 30 * time.Minute
 // knows how.
 func (h *hookCall) starts(s *wire.Status) bool {
 	told, ok := h.marks.When(markStarter, h.session)
-	return ok && h.Now().Sub(told) >= starterAgain && !h.started(myself(s)) && !h.oneShot() && h.marks.First(markStarter, h.session+" again")
+	return ok && h.Now().Sub(told) >= starterAgain && !h.started(s) && !h.oneShot() && h.marks.First(markStarter, h.session+" again")
 }
 
 // wakeIn is the word of the wake that a prompt brings: the prompt is the line of a watcher,
@@ -299,7 +299,7 @@ func wakeIn(role *provider.PromptRole, prompt string) string {
 	return transport.WakeOf(strings.TrimSpace(prompt))
 }
 
-// notes are what is said once before the line of a turn.
+// notes are what is said once behind the first line of a turn.
 func (h *hookCall) notes(c hook.Class) []string {
 	var notes []string
 	if h.version < h.prov.Hooks.Version && h.marks.First(markHookNote, hookFileKey(h.prov.Name, h.version)) {
@@ -345,7 +345,7 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 func (h *hookCall) heldFor(got *wire.Held) string {
 	var why []string
 	if got.Hold {
-		why = append(why, fresh(cmp.Or(got.Status, &wire.Status{New: 1, Waking: 1}))+": run `grelot inbox` before you stop")
+		why = append(why, fresh(cmp.Or(got.Status, &wire.Status{New: 1, Waking: 1}))+": run "+h.toRun("", cmdInbox)+" before you stop")
 	}
 	if door := h.watcher(); got.WatcherGone && door != nil && door.Start != "" {
 		why = append(why, fmt.Sprintf(lineWatcher, door.Start))

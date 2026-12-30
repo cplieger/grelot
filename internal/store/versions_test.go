@@ -301,6 +301,24 @@ func TestLeft_questionsInAQuestion(t *testing.T) {
 	if l, err := c.List(t.Context(), c.id["eve"], store.Which{At: "/workspace/x"}, store.Page{}); err != nil || l.Left != 2 { // the work, and the question to the user
 		t.Errorf("it says that %d lines are left, %v", l.Left, err)
 	}
+	var all, fewer int // a count holds what the list would, whoever wrote it and until when
+	for _, author := range []string{"", "ann", "eve", "joe", "user"} {
+		for _, until := range []time.Time{{}, c.show("eve", w).Item.Created, c.show("eve", theirs).Item.Created} {
+			which := store.Which{At: "/workspace/x", By: author, Until: until}
+			said, err := c.List(t.Context(), c.id["eve"], which, store.Page{})
+			ok(t, err)
+			which.Left = true
+			has, err := c.List(t.Context(), c.id["eve"], which, store.Page{})
+			ok(t, err)
+			if said.Left != has.Total {
+				t.Errorf("by %q until %v it says that %d lines are left, and there are %d", author, until, said.Left, has.Total)
+			}
+			all, fewer = max(all, has.Total), fewer+map[bool]int{true: 1}[has.Total < 2]
+		}
+	}
+	if all != 2 || fewer == 0 {
+		t.Errorf("no list has less than all %d", all)
+	}
 }
 
 // A message that becomes work with other words in the same call keeps those of before.

@@ -69,15 +69,16 @@ func TestHook_followsNothing(t *testing.T) {
 		after time.Duration
 		want  []bool // for each turn behind that
 	}{
-		"it did nothing":       {nil, 31 * time.Minute, []bool{true, false}},
-		"it has some time":     {nil, 29 * time.Minute, []bool{false, false}},
-		"it follows":           {[]string{"follow", "/workspace/x"}, 31 * time.Minute, []bool{false}},
-		"it stopped following": {[]string{"follow", "/workspace/x", "--stop"}, 31 * time.Minute, []bool{false}},
-		"it posted at a path":  {[]string{"post", "/workspace/x", "t", "--desc=no change"}, 31 * time.Minute, []bool{false}},
-		"it wrote to somebody": {[]string{"post", "@eve", "t", "--desc=no change"}, 31 * time.Minute, []bool{true}},
+		"it did nothing":        {nil, 31 * time.Minute, []bool{true, false}},
+		"it has some time":      {nil, 29 * time.Minute, []bool{false, false}},
+		"it follows":            {[]string{"follow", "/workspace/x"}, 31 * time.Minute, []bool{false}},
+		"it stopped following":  {[]string{"follow", "/workspace/x", "--stop"}, 31 * time.Minute, []bool{false}},
+		"it has a new name now": {[]string{"follow", "/workspace/x"}, 31 * time.Minute, []bool{false}},
+		"it posted at a path":   {[]string{"post", "/workspace/x", "t", "--desc=no change"}, 31 * time.Minute, []bool{false}},
+		"it wrote to somebody":  {[]string{"post", "@eve", "t", "--desc=no change"}, 31 * time.Minute, []bool{true}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			const status = `"status": {"name": "ann", "new": 0, "waking": 0}`
+			called := "ann"
 			e, out, errs := env(t, "")
 			e.settings(t, `{"token": "sentinel", "server": "`+fake(t, "v1.3.0", func(w http.ResponseWriter, r *http.Request) {
 				b, _ := io.ReadAll(r.Body)
@@ -85,7 +86,7 @@ func TestHook_followsNothing(t *testing.T) {
 				if strings.Contains(string(b), "/workspace/x") {
 					item = `, "item": {"id": 1, "path": "/workspace/x"}, "tag": "x"`
 				}
-				_, _ = io.WriteString(w, `{`+status+`, "agent": {"name": "ann"}`+item+`}`)
+				_, _ = io.WriteString(w, `{"status": {"name": "`+called+`", "agent": 7, "new": 0, "waking": 0}, "agent": {"name": "ann"}`+item+`}`)
 			})+`"}`)
 			now := time.Now()
 			e.Now = func() time.Time { return now }
@@ -104,6 +105,9 @@ func TestHook_followsNothing(t *testing.T) {
 			}
 			if c.does != nil {
 				give("text", c.does...)
+			}
+			if name == "it has a new name now" {
+				called = "anna"
 			}
 			now = now.Add(c.after)
 			for i, want := range c.want {

@@ -51,6 +51,7 @@ type session struct {
 	used    time.Time
 	unarmed time.Time // when it asked for its inbox, and the store could only read
 	wake    store.Wake
+	took    string // the last wake that its watcher said it has, as far as the store knows
 	agent   int64
 	held    int64 // the newest of the news that a turn was held for
 	gives   int   // how often the last wake went out
@@ -170,6 +171,12 @@ func (w *wait) again(got string) (again bool) {
 		return false
 	})
 	return again
+}
+
+// takes reports whether a watcher names a wake that the store does not know yet to be taken.
+func (w *wait) takes(got string) (news bool) {
+	w.all.of(w.on, func(o *session) bool { news, o.took = got != "" && o.took != got, got; return false })
+	return news
 }
 
 // give hands a wake to a wait and says how often it has gone out now. It is 0 when no wake

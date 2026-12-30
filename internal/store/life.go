@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -188,13 +189,18 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 }
 
 // Leave ends the name of the agent of a session at once, as its time does.
-func (s *Store) Leave(ctx context.Context, on Session) (Gone, error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (Gone, error) {
+// last runs last in that save, and gets nobody when the session has no name.
+func (s *Store) Leave(ctx context.Context, on Session, last func(context.Context, *sqlitestore.Tx, Gone) error) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		var g Gone
 		me, err := w.life(ctx, on, "update agents set ends_at = ?2, turn_ends_at = null where id = ?1")
-		if err != nil {
-			return Gone{}, err
+		if err == nil {
+			g, err = w.endName(ctx, me)
 		}
-		return w.endName(ctx, me)
+		if _, nobody := errors.AsType[*Error](err); err != nil && !nobody {
+			return err
+		}
+		return last(ctx, w.Tx, g)
 	})
 }
 

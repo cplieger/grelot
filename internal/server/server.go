@@ -58,13 +58,14 @@ type Server struct {
 	key      httpserver.StaticTokenVerifier
 	machines sync.Map // the number of each machine by its name
 	clock    *health.Status
+	version  string
 
 	notBefore time.Time // when the file is written anew at the earliest, after that has failed
 }
 
 // New builds the server of an open store.
 func New(c Config) (*Server, error) {
-	s := &Server{store: c.Store, now: c.Now, log: c.Logger, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
+	s := &Server{store: c.Store, now: c.Now, log: c.Logger, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -109,7 +110,7 @@ func New(c Config) (*Server, error) {
 // Handler serves the API with one line in the log for each call but those of a watcher.
 func (s *Server) Handler() http.Handler {
 	wait := prefix + pathWait
-	return httpserver.Chain(s.patient(ownKeys(s.api)),
+	return httpserver.Chain(s.built(s.patient(ownKeys(s.api))),
 		httpserver.Logging(
 			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called),
 			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
@@ -120,6 +121,14 @@ func (s *Server) Handler() http.Handler {
 			}),
 		),
 		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()))
+}
+
+// built names the build of the server in each answer. One with the same API can still do something that the one before did not.
+func (s *Server) built(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(wire.HeaderBuild, s.version)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // ownKeys makes the key of a repeat one of its session, so that another one with the same key
@@ -178,7 +187,7 @@ func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
 }
 
 func (c *caller) stands(st store.Standing) *wire.Status {
-	out := &wire.Status{Name: st.Name, IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking), Questions: wire.Count(st.Questions)}
+	out := &wire.Status{Name: st.Name, Agent: wire.Number(c.as.ID), IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking), Questions: wire.Count(st.Questions)}
 	if c.helper != "" {
 		out.Name += "/" + c.helper
 	}

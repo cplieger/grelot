@@ -37,12 +37,19 @@ var tables string
 var answers = storewire.Part()
 
 var part = sqlitestore.Part{
-	Name:  fileName,
-	Steps: []sqlitestore.Step{{SQL: tables}},
-	Restored: func(ctx context.Context, _, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, "update clock set restored = 1, mark = "+newMark)
-		return err
-	},
+	Name:     fileName,
+	Steps:    []sqlitestore.Step{{SQL: tables}},
+	Restored: anew, WentBack: anew,
+}
+
+// anew has a store that was put back take no page and no wake of before for one of its own, and wake again whoever has something
+// to read in it.
+func anew(ctx context.Context, _, tx *sqlitestore.Tx) error {
+	_, err := tx.ExecContext(ctx, "update clock set restored = 1, mark = "+newMark)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, "update agents set signalled_at = null where signalled_at is not null")
+	}
+	return err
 }
 
 // Config says where the store is.
@@ -77,8 +84,7 @@ type Store struct {
 	gap     time.Duration // how far the clock can be from the last beat without a move of the deadlines
 }
 
-// Open opens the store, moves the deadlines when the server was off, and lets every
-// agent be woken anew: the wakes of before may never have arrived. Nobody can be woken
+// Open opens the store, moves the deadlines when the server was off. Nobody can be woken
 // until [Store.Reachable] says so again. A folder
 // without files and without backups is a first start and gets a new store. Its
 // errors are those of the library.

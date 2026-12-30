@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -102,7 +101,7 @@ func (r *run) confirm(ctx context.Context, in *wire.Inbox) error {
 		}
 		return nil
 	case refused && unfits(no):
-		r.marks().SetTo(markUnfit, r.pair(), no.Wire)
+		r.marks().SetTo(markUnfit, r.pair(), r.api.Theirs)
 		return fmt.Errorf("%s. Until then nothing counts as read, and this page wakes you no more", r.words(no))
 	case refused && !no.Sent:
 		return fmt.Errorf("%s. So nothing of this page counts as read", r.words(no))
@@ -121,19 +120,18 @@ func (r *run) unconfirmed() bool {
 	return theirs != "" && theirs == r.api.Theirs
 }
 
-// keepCut remembers for an agent, by its session and by its name, how a page is printed again that was cut off, "" once it was
+// keepCut remembers for an agent how a page is printed again that was cut off, "" once it was
 // printed whole.
 func (r *run) keepCut(s *wire.Status, again string) {
 	if again == "" && r.cutPage(s) == "" {
 		return
 	}
-	r.marks().SetTo(markCut, r.session, again)
-	r.marks().SetTo(markCut, r.cfg.Server+" "+myself(s), again)
+	r.marks().SetTo(markCut, r.agentOf(s), again)
 }
 
 // cutPage is the command for a page of the inbox that was cut off, "" without one.
 func (r *run) cutPage(s *wire.Status) string {
-	return cmp.Or(r.marks().Value(markCut, r.session), r.marks().Value(markCut, r.cfg.Server+" "+myself(s)))
+	return r.marks().Value(markCut, r.agentOf(s))
 }
 
 // fits asks for a page again, smaller, until the tool can take it. What is longer all the same is

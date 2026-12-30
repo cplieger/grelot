@@ -82,7 +82,7 @@ func (l *lab) request(who, method, path string, body any) *http.Request {
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	if method == "POST" && (path == "/api/items" || strings.HasSuffix(path, "/take") || strings.HasSuffix(path, "/give") || strings.HasSuffix(path, "/done")) {
+	if method == "POST" && (path == "/api/items" || strings.HasSuffix(path, "/take") || strings.HasSuffix(path, "/leave") || strings.HasSuffix(path, "/give") || strings.HasSuffix(path, "/done")) {
 		r.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
 		r.Header.Set("Wire-Version", wire.Version)
 	}

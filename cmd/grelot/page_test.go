@@ -78,6 +78,7 @@ func TestInbox_cutOff(t *testing.T) {
 type front struct {
 	addr    string
 	version atomic.Value
+	build   atomic.Value
 }
 
 func inFront(t *testing.T, s *server, instead func(f *front, w http.ResponseWriter, r *http.Request, pass http.Handler)) *front {
@@ -88,9 +89,11 @@ func inFront(t *testing.T, s *server, instead func(f *front, w http.ResponseWrit
 	}
 	f := &front{}
 	f.version.Store("1.0")
+	f.build.Store("v1")
 	proxy := httputil.NewSingleHostReverseProxy(to)
 	proxy.ModifyResponse = func(r *http.Response) error {
 		r.Header.Set("Wire-Version", f.version.Load().(string))
+		r.Header.Set("Grelot-Build", f.build.Load().(string))
 		return nil
 	}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,6 +111,7 @@ func inFront(t *testing.T, s *server, instead func(f *front, w http.ResponseWrit
 func (f *front) refuse(w http.ResponseWriter, status int, code string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Wire-Version", f.version.Load().(string))
+	w.Header().Set("Grelot-Build", f.build.Load().(string))
 	w.WriteHeader(status)
 	_, _ = io.WriteString(w, `{"code": "`+code+`"}`)
 }
@@ -161,7 +165,7 @@ func TestInbox_serverOfAnotherVersion(t *testing.T) {
 	time.Sleep(31 * time.Second) // so long the server takes a page for one that is being printed
 	gus.watch().ends(1, `\[grelot:end\] `+automated+`this watcher stopped: the server does not take what this program confirms, .*: run grelot update`)
 
-	f.version.Store("1.2") // the server has changed
+	f.build.Store("v2") // a repaired server, with the same API
 	ann.post("@gus", "one more", "text")
 	if got := gus.claude("stop", "stop-first").held(); !strings.Contains(got, "run `grelot inbox` before you stop") {
 		t.Errorf("held with %q", got)
@@ -183,7 +187,7 @@ func TestPost_whatIsSaid(t *testing.T) {
 	ann.run(" \n", "post", "/workspace/x", "a plan", "--doc", "--desc", "no change").ends(2).says("there is no text")
 	ann.run(" \n", "reply", id).ends(2).says("there is no text")
 
-	ann.ok("text", "post", "/workspace/lonely", "is anybody there", "--desc", "no change").says("Nobody hears of it now.", "send it to them: `grelot post '@<name>' '<title>'`.")
+	ann.ok("text", "post", "/workspace/lonely", "is anybody there", "--desc", "no change").says("Nobody hears of it now.", "send it to them: `grelot post '@<name>' '<title>' --desc='no change'`.")
 	ann.ok("text", "post", "/workspace/x", "news", "--desc", "no change").silent("Nobody hears of it", "send it to them")
 
 	const cannot = "Agents on other machines cannot read "
@@ -216,6 +220,7 @@ func TestRegister_whoIsThere(t *testing.T) {
 	ann.ok("", "follow", "/workspace/ui")
 	at("three", "/workspace/ui").says(too + "@one, @two. `grelot who /workspace/ui`")
 	at("four", "/workspace").says(too + "@beside, @joe, @one and 2 others. `grelot who /workspace` says on what.")
+	at("five", "/workspace/other", "/workspace/uix").says(too + "@beside, @four, @two. `grelot who` says on what.")
 }
 
 // "`who` says it for each: another machine, another copy of which repository, which system."

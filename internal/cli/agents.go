@@ -83,18 +83,9 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	}
 	r.agent(&got.Agent, true)
 	if r.command == cmdRegister {
-		if n := len(got.Beside); n > 0 {
-			who := names(got.Beside[:min(n, 3)])
-			if n > 3 {
-				who += " and " + count(n-3, "other")
-			}
-			r.out.say("At work at your paths too: %s. %s says on what.", who, r.toRun("`grelot who` with that path", "who", quoted(got.BesideAt)))
-		}
+		r.whoToo(got.Beside, got.BesideAt)
 		r.out.say("The manual is `grelot help`, if you have not read it.")
-		if r.marks().Value(markCut, r.session) != "" { // of whoever had this session before
-			r.marks().Set(markCut, r.session)
-		}
-		if len(got.Agent.Follows) == 0 && !r.started(got.Agent.Name) && !hook.OneShot(r.prov, r.Lookup, r.tree) {
+		if len(got.Agent.Follows) == 0 && !r.started(got.Status) && !hook.OneShot(r.prov, r.Lookup, r.tree) {
 			r.marks().Set(markStarter, r.session)
 			path := "<path>"
 			if len(got.Agent.Paths) > 0 {
@@ -106,13 +97,29 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	return nil
 }
 
+// whoToo names who else is at work at a path of the agent, and at says which when it is one for all.
+func (r *run) whoToo(all []string, at string) {
+	n := len(all)
+	if n == 0 {
+		return
+	}
+	who, look := names(all[:min(n, 3)]), []string{"who"}
+	if n > 3 {
+		who += " and " + count(n-3, "other")
+	}
+	if at != "" {
+		look = append(look, quoted(at))
+	}
+	r.out.say("At work at your paths too: %s. %s says on what.", who, r.toRun("`grelot who` with that path", look...))
+}
+
 // bye ends one's name.
 func (r *run) bye(ctx context.Context, args []string) error {
 	if _, err := r.parse(r.flags(), args, 0); err != nil {
 		return err
 	}
 	c := post("/api/me/leave", nil)
-	c.Repeats = true
+	c.Makes, c.Timeout = true, makeTime
 	var got wire.Gone
 	err := r.answer(ctx, c, &got)
 	hook.NewMarks(r.ConfigDir, r.Now).First(markAsked, r.session) // the end of this turn asks for no name
@@ -130,10 +137,18 @@ func (r *run) bye(ctx context.Context, args []string) error {
 
 // startsOut notes that an agent knows how to follow, and started says whether it does.
 func (r *run) startsOut(s *wire.Status) {
-	r.marks().Touch(markStarted, r.cfg.Server+" "+myself(s), hookedRefresh)
+	r.marks().Touch(markStarted, r.agentOf(s), hookedRefresh)
 }
 
-func (r *run) started(name string) bool { return r.marks().Has(markStarted, r.cfg.Server+" "+name) }
+func (r *run) started(s *wire.Status) bool { return r.marks().Has(markStarted, r.agentOf(s)) }
+
+// agentOf names an agent of a server, whatever it is called and in whatever session it speaks.
+func (r *run) agentOf(s *wire.Status) string {
+	if s == nil {
+		return r.cfg.Server
+	}
+	return r.cfg.Server + " " + digits(int64(s.Agent))
+}
 
 func (r *run) who(ctx context.Context, args []string) error {
 	rest, err := r.parse(r.flags(), args, 1)
@@ -214,7 +229,7 @@ func (r *run) agent(a *wire.Agent, me bool) {
 	}
 	if a.Here && !me {
 		same := "on your machine"
-		if !a.SameEnvironment {
+		if !a.SameEnvironment && r.self != "" {
 			same += ", in another container"
 		}
 		head = append(head, same)

@@ -108,10 +108,12 @@ const (
 	findMine     = "with" + hits + mine + "where true" + found + tail
 	findBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 
-	leftAt       = "select count(*) from " + "(select id from items indexed by items_path where " + atPath + " and left_over = 1) r" + itsLines
-	leftWith     = "select count(*) from (" + receives + " and r.left_over = 1) r" + itsLines
-	leftEveryone = "select count(*) from (select id from items indexed by items_everyone where everyone = 1 and left_over = 1) r" + itsLines
-	leftBy       = "select count(*) from items i indexed by items_left_by join items r on r.id = i.root where i.author = coalesce(?5, ?1) and " + isLine + " and " + readable
+	leftAt       = "select count(*) from " + "(select id from items indexed by items_path where " + atPath + " and left_over = 1) r" + itsLines + ofLeft
+	leftWith     = "select count(*) from (" + receives + " and r.left_over = 1) r" + itsLines + ofLeft
+	leftEveryone = "select count(*) from (select id from items indexed by items_everyone where everyone = 1 and left_over = 1) r" + itsLines + ofLeft
+	leftBy       = "select count(*) from items i indexed by items_left_by join items r on r.id = i.root where i.author = coalesce(?5, ?1) and " + isLine + " and " + readable + ofLeft
+	// ofLeft has a count of what is left keep to what a list is asked for.
+	ofLeft = " and i.id <= ?12 and (?13 is null or i.author = ?13)"
 )
 
 const (

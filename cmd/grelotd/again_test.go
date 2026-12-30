@@ -3,6 +3,7 @@
 package main_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -86,4 +87,27 @@ func TestPost_key(t *testing.T) {
 	ann.refused("idempotency_key_reused", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "two"}, under("a"))
 	ann.refused("idempotency_key_required", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"}, header{"Idempotency-Key", ""})
 	ann.refused("idempotency_key_invalid", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"}, header{"Idempotency-Key", "short"})
+}
+
+// A call that ends a name is known when it comes again: whoever has taken a name meanwhile keeps it.
+func TestLeave_again(t *testing.T) {
+	c := newCast(t)
+	key := header{"Idempotency-Key", `"0123456789abcdef0123456789abcdef"`}
+	leave := func() string {
+		t.Helper()
+		got, err := c.eve.send(t.Context(), "POST", "/api/me/leave", nil, key, header{"Wire-Version", wire.Version})
+		if err != nil || got.status != http.StatusOK {
+			t.Fatalf("%v %d\n%s", err, got.status, got.body)
+		}
+		return string(got.body)
+	}
+	first := leave()
+	c.eve.register("eve")
+	id := c.eve.post(wire.NewItem{Path: "/workspace/x", Title: "a plan", Document: true}).Item.ID
+	if again := leave(); again != first {
+		t.Errorf("sent again it says\n%s, want its first answer\n%s", again, first)
+	}
+	if owner := ask[wire.Shown](c.eve, "GET", itemPath(id, ""), nil).Item.Owner; owner != "eve" {
+		t.Errorf("the plan belongs to %q, want eve, who is back", owner)
+	}
 }

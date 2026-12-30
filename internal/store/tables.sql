@@ -21,7 +21,8 @@ create table agents(
   missed_at integer, -- the wake that brought no reaction
   turn_ends_at integer, -- of a turn that runs: when it counts no longer
   wake integer not null default 0, -- the number of its last wake
-  signalled_at integer, -- when that was, until it has run its inbox
+  got_wake integer not null default 0, -- the number of the last one that its watcher said it has
+  signalled_at integer, -- when the last one was, until it has run its inbox
   ended_at integer,
   ends_at integer, -- the end of the name, and once it has ended the end of the wait for its agent
   page integer not null default 0, -- the last one its inbox gave out

@@ -141,10 +141,21 @@ func TestWake_afterAStart(t *testing.T) {
 	if !c.wake("eve") || c.wake("eve") {
 		t.Fatal("eve has one wake")
 	}
-	c.stop()
-	c.open()
-	if !c.wake("eve") {
-		t.Error("after a start nothing wakes eve any more")
+	again := func() store.Wake {
+		c.stop()
+		c.forward(time.Second)
+		c.open()
+		w, err := c.Wake(t.Context(), c.session("eve"), false)
+		ok(t, err)
+		return w
+	}
+	w := again()
+	if w.Number == 0 {
+		t.Error("nobody knows whether eve has the wake, and it does not go out again")
+	}
+	ok(t, c.Took(t.Context(), c.session("eve"), w))
+	if again().Number != 0 {
+		t.Error("the watcher of eve has the wake, and it goes out again")
 	}
 }
 
@@ -371,12 +382,16 @@ func TestRestored(t *testing.T) {
 	c.stop()
 	c.open()
 	ok(t, c.NoReaction(t.Context(), c.session("eve"), wake)) // a start alone changes nothing about them
+	ok(t, c.Took(t.Context(), c.session("eve"), wake))
 	backup := filepath.Join(t.TempDir(), "backup.db")
 	ok(t, c.DB().Backup(t.Context(), backup))
 	tag := c.show("ann", id).Item.Tag
 	c.stop()
 	ok(t, store.Restore(t.Context(), store.Config{Dir: c.dir, Version: "test"}, backup))
 	c.open()
+	if !c.wake("eve") {
+		t.Error("eve has read it since the backup, for all anybody knows, and is not woken for it again")
+	}
 	before := c.dump()
 	for name, err := range map[string]error{
 		"Printed":    c.Printed(t.Context(), c.session("eve"), page),
@@ -391,6 +406,13 @@ func TestRestored(t *testing.T) {
 	says(t, err, store.Newer, store.Facts{Name: "ann", Saved: c.now()})
 	if in := c.read("eve"); !slices.Equal(numbers(in), []int64{id}) {
 		t.Errorf("asked again, the inbox holds %v, want %d", numbers(in), id)
+	}
+	c.stop()
+	ok(t, store.Back(t.Context(), store.Config{Dir: c.dir, Version: "test"})) // to where the page was given out, and never confirmed
+	c.open()
+	says(t, c.Printed(t.Context(), c.session("eve"), page), store.Restored, store.Facts{})
+	if !c.wake("eve") {
+		t.Error("back again, nothing wakes eve")
 	}
 }
 

@@ -49,7 +49,7 @@ type API struct {
 	Machine string
 	Session string
 	As      string
-	// Theirs is the version of the API that the server has named last.
+	// Theirs is what the server has said last of itself: the version of its API, and its build.
 	Theirs string
 	// Once makes each call a single time: a hook has no time for more.
 	Once bool
@@ -290,7 +290,9 @@ func (a *API) try(ctx context.Context, c *tries, lasts time.Duration, out any) (
 		return nil, gone(err)
 	}
 	v := resp.Header.Get(headerWire)
-	a.Theirs = cmp.Or(v, a.Theirs)
+	if v != "" {
+		a.Theirs = v + " " + resp.Header.Get(wire.HeaderBuild)
+	}
 	other := &UnreachableError{Server: a.server, Sent: true, failure: failProxy, status: resp.StatusCode, wait: retryAfter(resp.Header.Get("Retry-After"))}
 	switch refused := resp.StatusCode < 200 || resp.StatusCode > 299; {
 	case v == "":

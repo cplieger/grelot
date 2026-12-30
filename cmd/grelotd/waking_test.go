@@ -369,3 +369,39 @@ func TestTogether_Concurrent(t *testing.T) {
 		}
 	}
 }
+
+// "At most one wake until their next inbox read", also over a start of the server: only a wake that nobody may have got goes out
+// once more, under its number.
+func TestWake_overAStart(t *testing.T) {
+	for name, b := range map[string]struct {
+		does  func(eve agent, wake string) // before the stop
+		got   bool                         // its watcher goes on, and says which wake it has
+		again bool
+	}{
+		"its watcher has it":            {func(eve agent, wake string) { <-eve.watch(t.Context(), wire.Wait{WaitMS: 1, Got: wire.Mark(wake)}) }, false, false},
+		"its watcher says so behind it": {func(agent, string) {}, true, false},
+		"the agent was heard since":     {func(eve agent, _ string) { ask[wire.Me](eve, "GET", "/api/me", nil) }, false, false},
+		"nobody knows":                  {func(agent, string) {}, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCast(t)
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			wake := (<-c.eve.watch(t.Context(), long)).Wake
+			b.does(c.eve, wake)
+			c.stop()
+			c.eve.r = start(t, c.dir)
+			w := wire.Wait{WaitMS: 300}
+			if b.got {
+				w.Got = wire.Mark(wake)
+			}
+			want := map[bool]string{true: wake}[b.again]
+			if got := (<-c.eve.watch(t.Context(), w)).Wake; wake == "" || got != want {
+				t.Errorf("woken by %q, and after the start by %q, want %q", wake, got, want)
+			}
+			if got := (<-c.eve.watch(t.Context(), wire.Wait{WaitMS: 1, Got: wire.Mark(wake)})).Wake; got != "" {
+				t.Errorf("and once more by %q", got)
+			}
+		})
+	}
+}

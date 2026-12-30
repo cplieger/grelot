@@ -121,6 +121,22 @@ func TestFollow_stays(t *testing.T) {
 	}
 }
 
+// What comes at a followed item while a name has ended waits for it, as it does at a path.
+func TestFollow_anItemWhileAway(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	id := c.post("ann", atX, "").Item.ID
+	ok(t, c.Follow(t.Context(), c.id["far"], store.Spot{Item: id}))
+	c.end()
+	said := c.reply("user", id, "said while it was away").Item.ID
+	c.forward(day)
+	_, err := c.Register(t.Context(), c.session("far"), store.Details{Name: "far"})
+	ok(t, err)
+	if in := c.inbox("far", plenty); !slices.ContainsFunc(in.Entries, func(n store.Entry) bool { return n.Item.ID == said }) {
+		t.Errorf("it comes back to %+v, want %d", in.Entries, said)
+	}
+}
+
 // Whoever is long gone still stands beside what it wrote.
 func TestItem_authorIsGone(t *testing.T) {
 	t.Parallel()

@@ -518,7 +518,7 @@ func itemOf(i *store.Item) wire.Item {
 
 // postedOf says what became of an item, without the words of it: who wrote them has them, and a kept answer holds none. secret is what they were warned of.
 func postedOf(p store.Posted, warned secret) wire.Posted {
-	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, SameText: p.Same, Elsewhere: wire.Count(p.Away), Outside: wire.Count(p.Outside), Versions: wire.Count(p.Versions), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
+	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, SameText: p.Same, Elsewhere: wire.Count(p.Away), Outside: wire.Count(p.Outside), Versions: wire.Count(p.Versions), Quiet: wire.Count(len(slices.DeleteFunc(slices.Clone(p.Quiet), func(t store.Told) bool { return !t.Ended.IsZero() }))), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text, out.Item.Result = "", "", ""
 	if out.Item.LastWord != nil {
 		out.Item.LastWord.Line = ""

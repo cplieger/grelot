@@ -17,6 +17,7 @@ const (
 	HeaderMachine = "Grelot-Machine"
 	HeaderSession = "Grelot-Session"
 	HeaderAs      = "Grelot-As"
+	HeaderBuild   = "Grelot-Build" // of the server, in each answer
 )
 
 // Name is a name of an agent.
@@ -156,6 +157,8 @@ type Status struct {
 	// IdleSince is since when no message can wake it, left out while one can.
 	IdleSince *time.Time `json:"idle_since,omitempty"`
 	Name      string     `json:"name"`
+	// Agent is its number, which stays when it takes another name.
+	Agent Number `json:"agent"`
 	// Asks is what it is asked about itself.
 	Asks []Ask `json:"asks,omitempty"`
 	// New counts what it has not read, Waking those of them that wake.

@@ -433,7 +433,7 @@ func (w work) newIn(ctx context.Context, in node, by rule.Who, named []rule.Who)
 		return rule.Event{}, err
 	}
 	e := rule.Event{By: by, Readers: in.readers, Named: named, Keeper: []rule.Who{rule.Keeper(above)}}
-	e.Follow, err = each[int64](ctx, w, followersOf, list(ids))
+	e.Follow, err = each[int64](ctx, w, followersOf, list(ids), w.now)
 	if err == nil && !in.holds && by.Is(in.Author) {
 		e.Had, err = w.had(ctx, in.id)
 	}
@@ -473,7 +473,7 @@ const (
 	toEverybody = "select id from agents where id > 1 and (ended_at is null or ends_at > ?) order by name"
 	satThere    = `update items set sat_on = (select machine from agents where id = author),
 		sat_in = (select json_group_object(` + repositoryAt + `, p.copy) from places p where p.agent = author and p.copy is not null) where root = ? and id >= ?`
-	awayFrom = "select count(" + elsewhere + "), count(iif(me.machine is i.sat_on and me.environment is (select environment from agents where id = i.author), null, 1)) from news n cross join items i on i.id = n.item cross join agents me on me.id = n.agent where n.item = ?"
+	awayFrom = "select count(" + elsewhere + "), count(iif(me.machine is i.sat_on and me.environment is (select environment from agents where id = i.author), null, 1)) from news n cross join items i on i.id = n.item cross join agents me on me.id = n.agent where n.item = ? and me.ended_at is null"
 	// sentAlone names the only one who got this text, of the last fifty things that somebody wrote
 	sentAlone = `select min(a.name) from (select id from items indexed by items_author where author = ?1 and id < ?2 order by id desc limit 50) l cross join items i on i.id = l.id
 		cross join receivers v on v.item = i.id join agents a on a.id = v.agent
@@ -482,5 +482,5 @@ const (
 	placesAround = `select distinct p.agent from places p join agents a on a.id = p.agent
 		where p.path in (select value from json_each(?)) and p.wakes = ? and (a.ended_at is null or a.ends_at > ?) order by a.name`
 	followersOf = `select distinct p.agent from places p join agents a on a.id = p.agent
-		where p.item in (select value from json_each(?)) and a.ended_at is null order by a.name`
+		where p.item in (select value from json_each(?)) and (a.ended_at is null or a.ends_at > ?) order by a.name`
 )

@@ -201,7 +201,7 @@ func (r *run) stands(s *wire.Status) string {
 		return strings.Join(parts, " · ")
 	}
 	if n := int(s.Questions); n > 0 {
-		parts = append(parts, count(n, "question")+map[bool]string{true: " waits", false: " wait"}[n == 1]+" for your answer: `grelot show mine`")
+		parts = append(parts, count(n, "question")+map[bool]string{true: " waits", false: " wait"}[n == 1]+" for your answer: "+r.toRun("", "show", wordMine))
 	}
 	if again := r.cutPage(s); again != "" && r.command != cmdInbox { // that one prints it
 		parts = append(parts, "your last inbox page was cut off: `"+again+"`")
@@ -213,14 +213,14 @@ func (r *run) stands(s *wire.Status) string {
 	case door != nil && door.Start != "":
 		parts = append(parts, "no message can wake you since "+r.since(*s.IdleSince)+". Start your watcher: "+door.Start)
 	default:
-		parts = append(parts, "no message can wake you since "+r.since(*s.IdleSince)+". Wait for one with `grelot inbox --wait=10m`")
+		parts = append(parts, "no message can wake you since "+r.since(*s.IdleSince)+". Wait for one with "+r.toRun("", cmdInbox, "--wait=10m"))
 	}
 	for _, a := range s.Asks {
 		if a == wire.AskDescription {
-			parts = append(parts, "is it still true what you say you do? `grelot set --desc='<what you do>'`, or `grelot set --desc='no change'` if it is")
+			parts = append(parts, "is it still true what you say you do? "+r.toRun("", "set", "--desc='<what you do>'")+", or "+r.toRun("", "set", "--desc='no change'")+" if it is")
 		}
 		if a == wire.AskWork {
-			parts = append(parts, "do your tasks still hold? `grelot show mine` lists what you have had for a day or longer. Finish it, or give it on: `grelot give <number>` leaves it to others")
+			parts = append(parts, "do your tasks still hold? "+r.toRun("", "show", wordMine)+" lists what you have had for a day or longer. Finish it, or give it on: "+r.toRun("", cmdGive, "<number>")+" leaves it to others")
 		}
 	}
 	if fix := r.hooksLost(); fix != "" {
@@ -236,7 +236,7 @@ func (r *run) isNew(s *wire.Status) string {
 	case r.command == cmdInbox:
 		return fresh(s)
 	}
-	return fresh(s) + ": `grelot inbox`"
+	return fresh(s) + ": " + r.toRun("", cmdInbox)
 }
 
 func fresh(s *wire.Status) string {

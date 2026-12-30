@@ -125,6 +125,8 @@ type Filter struct {
 	Name string // also one that has ended, while it can come back
 	Path string // works at or follows something there, above it or below
 	Here bool   // on the machine of the one who asks
+	// Machine is the one that asks, for a session without a name.
+	Machine int64
 }
 
 // Who lists the agents that are there, by name, as reader sees them, or as somebody without a name does, for 0.
@@ -136,6 +138,9 @@ func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error
 	}
 	return seen(ctx, s, func(ctx context.Context, w work) ([]Agent, error) {
 		var me Agent
+		if f.Here {
+			me.MachineID = f.Machine
+		}
 		if reader != 0 {
 			var err error
 			if me, err = w.living(ctx, reader); err != nil {
@@ -150,14 +155,20 @@ func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error
 	})
 }
 
-// Beside are those who are at work at a path of an agent, or above or below one, with one of its paths where that is so.
+// Beside are those who are at work at a path of an agent, or above or below one, with that path when it is the same for all.
 func (s *Store) Beside(ctx context.Context, agent int64) (path string, names []string, err error) {
+	var paths []string
 	names, err = seen(ctx, s, func(ctx context.Context, w work) ([]string, error) {
 		return sqlitestore.All(ctx, w, func(r *sql.Rows) (name string, err error) {
-			err = r.Scan(&name, &path)
+			var at string
+			err = r.Scan(&name, &at)
+			paths = append(paths, at)
 			return name, err
 		}, worksBeside, agent)
 	})
+	if len(slices.Compact(paths)) == 1 {
+		path = paths[0]
+	}
 	return path, names, err
 }
 

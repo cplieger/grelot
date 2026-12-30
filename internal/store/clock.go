@@ -18,9 +18,6 @@ const beat = "insert into clock(only, ran_at, mark) values(1, ?, " + newMark + "
 
 // start is the first save after the store was opened.
 func (w work) start(ctx context.Context) error {
-	if err := w.run(ctx, "update agents set signalled_at = null where signalled_at is not null"); err != nil {
-		return err
-	}
 	return w.run(ctx, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.started, millis(rule.NameLasts))
 }
 

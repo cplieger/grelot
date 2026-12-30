@@ -10,6 +10,8 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -41,10 +43,10 @@ func nameRows() []row {
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NameTaken, store.NameWaits, store.RepositoryTaken},
 		}, (*Server).changeMe),
-		answers(row{
+		once(row{
 			nameless: true,
 			Name:     "me.leave", Method: http.MethodPost, Path: "/me/leave", Summary: "End one's name",
-			Description: explained("Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing.",
+			Description: explained("Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.",
 				"`name`, `until`: the name, left out without one, and until when its agent can come back to it.",
 				"`free`: the open work and the documents that nobody has now.",
 			),
@@ -77,15 +79,16 @@ func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wi
 	return wire.Me{Agent: agentOf(&a), Beside: names, BesideAt: path}, err
 }
 
-func (s *Server) leave(ctx context.Context, me *caller, _ call[none, none, none]) (wire.Gone, error) {
-	if me.as.ID == 0 {
-		return wire.Gone{}, nil
-	}
-	g, err := s.store.Leave(ctx, me.on)
-	if err == nil {
+// leave keeps its answer in the save that ends the name: sent again, it ends no name that the session has taken since.
+func (s *Server) leave(ctx context.Context, me *caller, _ call[none, none, none]) (out wire.Gone, err error) {
+	err = s.store.Leave(ctx, me.on, func(ctx context.Context, tx *sqlitestore.Tx, g store.Gone) error {
+		out = wire.Gone{Name: g.Name, Until: moment(g.Until), Free: numbersOf(g.Free)}
+		return storewire.Keep(ctx, tx, out, nil)
+	})
+	if err == nil && out.Name != "" {
 		s.sessions.end(me.on)
 	}
-	return wire.Gone{Name: g.Name, Until: moment(g.Until), Free: numbersOf(g.Free)}, err
+	return out, err
 }
 
 func (s *Server) changeMe(ctx context.Context, me *caller, c call[none, none, wire.ChangeMe]) (wire.Me, error) {
@@ -112,7 +115,7 @@ func (s *Server) agents(ctx context.Context, me *caller, c call[none, agentsQuer
 		return agentsPage{}, err
 	}
 	q := c.Query
-	all, err := s.store.Who(ctx, me.as.ID, store.Filter{Name: string(q.Name), Path: string(q.Path), Here: q.Here})
+	all, err := s.store.Who(ctx, me.as.ID, store.Filter{Name: string(q.Name), Path: string(q.Path), Here: q.Here, Machine: me.on.Machine})
 	if err != nil {
 		return agentsPage{}, err
 	}

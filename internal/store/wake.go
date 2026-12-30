@@ -19,7 +19,8 @@ type Wake struct {
 
 // Wake returns a new wake when the agent of a session is to be woken now, and none
 // otherwise. There is no second one until the agent has asked for its inbox: with
-// again, for one that nobody got, it is the last one until then.
+// again, for one that nobody got, it is the last one until then. So it is when the store was opened since, and neither the
+// agent was heard behind it nor its watcher said that it has it.
 func (s *Store) Wake(ctx context.Context, on Session, again bool) (Wake, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Wake, error) {
 		me, err := w.caller(ctx, on)
@@ -29,7 +30,7 @@ func (s *Store) Wake(ctx context.Context, on Session, again bool) (Wake, error) 
 		wake, _, err := sqlitestore.One(ctx, w, func(r *sql.Rows) (wake Wake, err error) {
 			err = r.Scan(&wake.Number, &wake.Mark)
 			return wake, err
-		}, takeWake, me.ID, w.now, again)
+		}, takeWake, me.ID, w.now, again, w.started)
 		return wake, err
 	})
 }
@@ -39,6 +40,14 @@ func (s *Store) Newest(ctx context.Context, agent int64) (int64, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (int64, error) {
 		n, _, err := one[int64](ctx, w, newestWake, agent)
 		return n, err
+	})
+}
+
+// Took notes that the watcher of a session has a wake. A wake of another store is none.
+func (s *Store) Took(ctx context.Context, on Session, wake Wake) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		_, err := w.life(ctx, on, "update agents set got_wake = ?3 where id = ?1 and wake = ?3 and ?2 > 0 and (select mark from clock) = ?4", wake.Number, wake.Mark)
+		return err
 	})
 }
 
@@ -104,7 +113,7 @@ func (w work) armed(ctx context.Context, agent int64, leave bool) error {
 
 const (
 	takeWake = `update agents set wake = wake + (signalled_at is null), signalled_at = ?2
-		where id = ?1 and (signalled_at is null or ?3) and ` + newsWakes + ` returning wake, (select mark from clock)`
+		where id = ?1 and (signalled_at is null or ?3 or signalled_at < ?4 and heard_at <= signalled_at and got_wake <> wake) and ` + newsWakes + ` returning wake, (select mark from clock)`
 	newsWakes   = "exists(select 1" + unreadWakes + ")"
 	newestWake  = "select coalesce(max(n.id), 0)" + unreadWakes
 	unreadWakes = ` from news n join items i on i.id = n.item join items r on r.id = i.root

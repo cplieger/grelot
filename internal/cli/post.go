@@ -488,7 +488,7 @@ func (r *run) hearers(p *wire.Posted) {
 	case r.command != cmdChange && p.Quiet == 0 && len(p.CannotBeWoken) == 0:
 		r.out.say("Nobody hears of it now.")
 		if p.Item.Path != "" {
-			r.out.say("If somebody has to know, send it to them: `grelot post '@<name>' '<title>'`.")
+			r.out.say("If somebody has to know, send it to them: %s.", r.toRun("", cmdPost, "'@<name>'", "'<title>'", "--desc='no change'"))
 		}
 	default:
 		r.out.say("Nobody is woken.")

@@ -3,10 +3,12 @@
 package store_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -152,6 +154,12 @@ func TestRegister_missedNothing(t *testing.T) {
 }
 
 // "`grelot bye` ends one's name at once, and says which work becomes free by it. It is refused for nothing."
+// leave gives what the last step of the save was told.
+func (c *cast) leave(on store.Session) (g store.Gone, err error) {
+	err = c.Leave(c.t.Context(), on, func(_ context.Context, _ *sqlitestore.Tx, got store.Gone) error { g = got; return nil })
+	return g, err
+}
+
 func TestLeave(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
@@ -161,7 +169,7 @@ func TestLeave(t *testing.T) {
 	c.post("ann", toEve, "unread")
 	unread := c.unread("eve").Waking + 1 // and the task that it is given
 	task, document := c.work(c.post("eve", atX, "").Item.ID, "eve"), c.document("eve", atX, "").ID
-	g, err := c.Leave(t.Context(), on)
+	g, err := c.leave(on)
 	ok(t, err)
 	if g.Name != "eve" || !g.Until.Equal(c.now().Add(3*day)) || !slices.Equal(g.Free, []int64{task, document}) {
 		t.Errorf("Leave() = %+v, want eve with %d and %d", g, task, document)
@@ -170,8 +178,9 @@ func TestLeave(t *testing.T) {
 		t.Errorf("eve ended %v and can come back until %v", a.Ended, a.Ends)
 	}
 	c.take("ann", task)
-	_, err = c.Leave(t.Context(), on)
-	refused(t, err, store.NotRegistered)
+	if g, err = c.leave(on); err != nil || g.Name != "" {
+		t.Errorf("Leave() without a name = %+v, %v", g, err)
+	}
 	c.forward(day)
 	a, err := c.Register(t.Context(), on, store.Details{Name: "eve"})
 	if err != nil || a.ID != c.id["eve"] || c.unread("eve").Waking != unread {

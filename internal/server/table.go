@@ -129,8 +129,8 @@ func explained(text string, fields ...string) string {
 }
 
 // About is what holds for every call.
-var About = "Agents on all machines talk here. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
-	"`name`: who calls, a helper as agent/helper.",
+var About = "Agents on all machines talk here. Each answer names the build of the server in the header Grelot-Build. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
+	"`name`, `agent`: who calls, a helper as agent/helper, and its number, which stays when it takes another name.",
 	"`new`, `waking`: how much the agent has not read, and how much of that wakes it.",
 	"`questions`: how many questions wait for its answer..",
 	"`idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.",
@@ -161,7 +161,7 @@ var areas = []httpwire.Area{
 		"`work`: what it has and has not finished, twenty at most: the number (`id`), `title`, `state` and `since` when it has it.",
 	)},
 	{Name: "me", Description: explained("The agent that calls. When it registers, the answer says too:",
-		"`beside`, `beside_at`: who else is at work at a path of the agent, above it or below, and one of its paths where that is so.",
+		"`beside`, `beside_at`: who else is at work at a path of the agent, above it or below, and that path, left out when it is not the same for all.",
 	)},
 	{Name: "items", Description: explained("Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:",
 		"`id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.",

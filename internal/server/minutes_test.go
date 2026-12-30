@@ -664,8 +664,9 @@ func TestRun_minutes(t *testing.T) {
 	t.Run("its health hangs on it", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			l := newLab(t)
+			w := httptest.NewRecorder()
 			healthy := func() int {
-				w := httptest.NewRecorder()
+				w = httptest.NewRecorder()
 				l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/healthz", nil))
 				return w.Code
 			}
@@ -675,8 +676,8 @@ func TestRun_minutes(t *testing.T) {
 			}
 			l.end()
 			time.Sleep(4 * beat)
-			if got := healthy(); got != http.StatusServiceUnavailable {
-				t.Errorf("minutes after it has stopped: %d", got)
+			if got := healthy(); got != http.StatusServiceUnavailable || w.Header().Get("Health-Failing") != "clock" {
+				t.Errorf("minutes after it has stopped: %d of %q", got, w.Header().Get("Health-Failing"))
 			}
 		})
 	})
@@ -704,8 +705,8 @@ func TestRun_minutes(t *testing.T) {
 		synctest.Wait()
 		w := httptest.NewRecorder()
 		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))
-		if w.Code != http.StatusServiceUnavailable || !strings.Contains(l.log.String(), "clock.pass.failed") {
-			l.t.Errorf("a store that takes nothing: %d\n%s", w.Code, l.log)
+		if failing := w.Header().Get("Health-Failing"); w.Code != http.StatusServiceUnavailable || !strings.HasPrefix(failing, "store") || !strings.Contains(l.log.String(), "clock.pass.failed") {
+			l.t.Errorf("a store that takes nothing: %d of %q\n%s", w.Code, failing, l.log)
 		}
 	})
 }

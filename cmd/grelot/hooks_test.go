@@ -182,7 +182,7 @@ func TestHooks(t *testing.T) {
 	})
 	t.Run("an old hook file is named once", func(t *testing.T) {
 		in := eve.payload("claude-code", "prompt-typed")
-		eve.run(in, "hook", "claude-code", "prompt", "--hooks=1").ends(0).says("the hook file of claude-code on this machine is number 1, and this program comes with number 2", "docs/hosts/claude-code.md", "grelot: @eve")
+		eve.run(in, "hook", "claude-code", "prompt", "--hooks=1").ends(0).says("grelot: @eve", "the hook file of claude-code on this machine is number 1, and this program comes with number 2", "docs/hosts/claude-code.md")
 		eve.run(in, "hook", "claude-code", "prompt", "--hooks=1").ends(0).silent("hook file")
 		eve.ok("", "version").says("grelot client v9.8.7", "the hook file of claude-code", "grelot server v9.8.7")
 	})
@@ -304,7 +304,9 @@ func TestHooks_kiro(t *testing.T) {
 		kim.run(in("prompt-tangent"), "hook", "kiro-cli", "prompt").ends(0).says("this chat is a fork of another one", "`grelot --as=<name> ...`")
 		kim.run(in("prompt-tangent"), "hook", "kiro-cli", "prompt").ends(0).nothing()
 		kim.run(in("stop-tangent"), "hook", "kiro-cli", "stop").ends(0).nothing()
-		kim.run(in("prompt-rewind"), "hook", "kiro-cli", "prompt").ends(0).says("this chat is a rewind of an earlier session", "grelot: @kim")
+		if r := kim.run(in("prompt-rewind"), "hook", "kiro-cli", "prompt").ends(0).says("grelot: @kim", "this chat is a rewind of an earlier session"); len(strings.Fields(r.first())) > 30 {
+			t.Errorf("the first line of the turn is %q", r.first())
+		}
 		kim.run(in("prompt-rewind"), "hook", "kiro-cli", "prompt").ends(0).says("grelot: @kim").silent("rewind")
 		kim.run(in("prompt-replaced"), "hook", "kiro-cli", "prompt").ends(0).nothing()
 	})

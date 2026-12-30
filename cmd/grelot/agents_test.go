@@ -67,6 +67,7 @@ func TestWho(t *testing.T) {
 	ann.ok("", "who", "/workspace/x/deeper").says("@joe").silent("@far", "@eve")
 	ann.ok("", "who", "@joe").says("@joe").silent("@far", "@eve")
 	ann.ok("", "who", "here").says("@eve", "@joe").silent("@far")
+	ann.with("CLAUDE_CODE_SESSION_ID", "without-a-name").ok("", "who", "here").says("@ann", "@eve", "@joe").silent("@far", "in another container")
 	ann.ok("", "who", "@nobody").says("Nobody is there by that name")
 	far.ok("", "who", "@joe").silent("on your machine")
 	ann.run("", "who", "12").ends(2).says("takes a path, one agent as '@<name>', or here")
@@ -96,6 +97,17 @@ func TestBye(t *testing.T) {
 	ann.ok("text", "post", "everyone", "the news", "--desc", "no change").says("Not there any more: @eve since ", "They find this if they come back.")
 	eve.ok("", "register", "eve")
 	eve.ok("", "inbox").says("# unread", "# the news")
+}
+
+// What a sender is told counts who is there. Whoever is away finds it all the same when it is back.
+func TestPost_whereOnlyAnEndedNameWorked(t *testing.T) {
+	t.Parallel()
+	_, ann, _, joe, _ := cast(t)
+	joe.ok("", "bye")
+	ann.ok("see "+ann.home+"/x.md", "post", "/workspace/x", "news", "--desc", "no change").
+		says("Nobody hears of it now.", "If somebody has to know").silent("in their inbox", "On another machine or")
+	joe.ok("", "register", "joe")
+	joe.ok("", "inbox").says("# news")
 }
 
 // "An item whose author is on another machine or in another working copy says so in a few words. The answer to a post says how
