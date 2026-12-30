@@ -71,6 +71,17 @@ func (s *Store) Unfollow(ctx context.Context, agent int64, spot Spot) error {
 	})
 }
 
+// Nothing says whether no item lies at a path or below it.
+func (s *Store) Nothing(ctx context.Context, at string) (bool, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
+		from, to := bounds(at)
+		none, _, err := one[bool](ctx, w, nothingAt, at, from, to)
+		return none, err
+	})
+}
+
+const nothingAt = "select not exists(select 1 from items indexed by items_path where path >= ?1 and path < ?3 and (path = ?1 or path >= ?2))"
+
 // Place is a path where an agent works.
 type Place struct {
 	Path string

@@ -28,6 +28,7 @@ type Item struct {
 	Title     string     // empty for an answer
 	Text      string     // in a list only the beginning, and of a document wherever it is not opened
 	RootTitle string
+	Elsewhere string // where its author sat when it was written, when that was not where its reader does: a machine, or the repository of which both had another working copy. Lists leave it out
 	Tag       string // names the state it is in
 	At        Where  // where its root lies
 	Last      Word   // the newest item in it that was not taken back
@@ -112,7 +113,7 @@ type Word struct {
 // gives.
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), i.depth, i.revision || '-' || (select mark from clock),
-		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
+		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), coalesce((select ` + elsewhere + ` from agents me where me.id = ?1 and i.author <> ?1), ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + questionOf + `, ` + factFields
@@ -150,7 +151,7 @@ func (w work) scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var to, needs, question string
 	into, done := i.facts.into()
 	err = r.Scan(slices.Concat([]any{
-		&i.ID, &i.Root, &i.Parent, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
+		&i.ID, &i.Root, &i.Parent, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &i.Elsewhere, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
 		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line, &question,
 	}, into, more)...)
 	if err == nil {

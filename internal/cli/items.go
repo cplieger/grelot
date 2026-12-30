@@ -103,7 +103,7 @@ func fitting(lines []string, room int) int {
 // whole shows an item with its text, up to so many characters. A longer one ends with the
 // command for the rest.
 func (r *run) whole(i *wire.Item, why string, from, room int) {
-	head := fmt.Sprintf("%d from @%s %s, %s", i.ID, i.Author, lies(i), stamp(i.CreatedAt))
+	head := fmt.Sprintf("%d from @%s %s, %s", i.ID, i.Author+sat(i), lies(i), stamp(i.CreatedAt))
 	if i.Answers != 0 {
 		head += fmt.Sprintf(", answers %d", i.Answers)
 	}
@@ -136,6 +136,17 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	case left > 0:
 		r.out.say("  %s more: %s", count(left, "line"), r.more(i.ID, moreLine, from+n))
 	}
+}
+
+// sat says where the author sat, when that was not here.
+func sat(i *wire.Item) string {
+	switch {
+	case i.Elsewhere == "":
+		return ""
+	case strings.HasPrefix(i.Elsewhere, "/"):
+		return " (in another copy of " + shownPath(i.Elsewhere) + " than yours)"
+	}
+	return " (on another machine, " + i.Elsewhere + ")"
 }
 
 // whose says of a document who has it, and of work how it stands.
@@ -194,7 +205,7 @@ func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
 		known += fmt.Sprintf(", last @%s, %s", w.Who, stamp(w.At))
 		last = short(w.Line, 100)
 	}
-	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author, stamp(i.CreatedAt), known), short(first, most), i.Result, last, short(i.RootTitle, 80)), all
+	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author+sat(i), stamp(i.CreatedAt), known), short(first, most), i.Result, last, short(i.RootTitle, 80)), all
 }
 
 func (r *run) oneLine(i *wire.Item, path string) {

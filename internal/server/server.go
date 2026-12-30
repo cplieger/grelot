@@ -49,6 +49,7 @@ type Server struct {
 	now      func() time.Time
 	log      *slog.Logger
 	sessions *sessions
+	posts    posts
 	numbers  *numbers
 	api      *httpwire.API
 	stopping chan struct{}

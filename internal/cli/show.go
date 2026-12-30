@@ -17,6 +17,7 @@ import (
 func (r *run) show(ctx context.Context, args []string) error {
 	opts := r.flags()
 	since, find := opts.String("since", "", ""), opts.String("find", "", "")
+	until, by, limit := opts.String("until", "", ""), opts.String("by", "", ""), opts.Int("limit", listed, "")
 	folder, more := opts.String("to", "", ""), opts.String("more", "", "")
 	opts.StringVar(&r.asked.then, "at", "", "")
 	rest, err := r.parse(opts, args, 1)
@@ -37,29 +38,32 @@ func (r *run) show(ctx context.Context, args []string) error {
 		if *folder != "" {
 			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
 		}
-		moment, err := r.moment(*since)
+		l := listing{find: *find, more: *more, by: strings.TrimPrefix(*by, "@"), limit: *limit}
+		if l.since, err = r.moment("since", *since); err == nil {
+			l.until, err = r.moment("until", *until)
+		}
 		if err != nil {
 			return err
 		}
-		return r.showList(ctx, at, listing{find: *find, since: moment, more: *more})
+		return r.showList(ctx, at, l)
 	}
 	switch {
-	case *find != "" || *since != "":
-		return usagef("--find and --since look through a list: a path, '@<name>', everyone or mine")
+	case *find != "" || *since != "" || *until != "" || *by != "" || *limit != listed:
+		return usagef("--find, --since, --until, --by and --limit look through a list: a path, '@<name>', everyone or mine")
 	case *folder != "":
 		return r.writeOut(ctx, at.item, *folder)
 	}
 	return r.showItem(ctx, at.item, *more)
 }
 
-// moment is when --since begins: so long ago, or the time that an answer has named.
-func (r *run) moment(since string) (string, error) {
+// moment is a time that an option names: so long ago, or one that an answer has named.
+func (r *run) moment(option, since string) (string, error) {
 	if _, err := time.Parse(time.RFC3339, since); since == "" || err == nil {
 		return since, nil
 	}
 	var ago span
 	if err := ago.Set(since); err != nil {
-		return "", usagef("--since: %s", err)
+		return "", usagef("--%s: %s", option, err)
 	}
 	return r.Now().Add(-time.Duration(ago)).UTC().Format(time.RFC3339), nil
 }
@@ -67,7 +71,10 @@ func (r *run) moment(since string) (string, error) {
 // showList shows what lies at a place, what was sent to everyone, or what an agent wrote and
 // was sent.
 func (r *run) showList(ctx context.Context, at spot, l listing) error {
+	r.asked.by = l.by
 	switch {
+	case at.word == wordMine && l.by != "":
+		return usagef("--by goes with a path, '@<name>' or everyone")
 	case at.word == wordMine:
 		return r.list(ctx, l.of(wordMine, "true", "yours"))
 	case at.word == wordEveryone:
@@ -79,6 +86,9 @@ func (r *run) showList(ctx context.Context, at spot, l listing) error {
 	}
 	who := at.to[0]
 	r.asked.name = who
+	if l.by != "" {
+		return r.list(ctx, l.of("with", who, "sent to @"+who))
+	}
 	return r.list(ctx, l.of("by", who, "written by @"+who), l.of("with", who, "sent to @"+who))
 }
 
@@ -86,6 +96,8 @@ type listing struct {
 	which, what       string // the list, by the name and the value of its parameter
 	is                string // in words
 	find, since, more string
+	until, by         string
+	limit             int
 }
 
 func (l listing) of(which, what, is string) listing {
@@ -104,7 +116,7 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 			continue
 		}
 		var got page[wire.Item]
-		body, err := r.ask(ctx, get("/api/items", l.which, l.what, "find", l.find, "since", l.since, "cursor", cursor, "limit", strconv.Itoa(listed)), &got)
+		body, err := r.ask(ctx, get("/api/items", l.which, l.what, "find", l.find, "since", l.since, "until", l.until, "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit)), &got)
 		if err != nil {
 			return err
 		}
@@ -130,6 +142,9 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	if l.find != "" {
 		is += fmt.Sprintf(", with %q", l.find)
 	}
+	if l.by != "" && l.which != "by" {
+		is += ", by @" + l.by
+	}
 	if p.Left > 0 {
 		defer r.out.say("Not in this list is what is left of the last year, finished work and questions to @user, %s: add --find='<word>'.", count(p.Left, "line"))
 	}
@@ -142,7 +157,7 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	switch {
 	case l.which == wordMine:
 		order = "what waits for your answer, your work, your documents and then what you have posted, " + order
-	case l.which == "at" && slices.ContainsFunc(p.Items, func(i wire.Item) bool { return i.State != "" && !i.State.Finished() }):
+	case l.which == "at" && l.find+l.by == "" && slices.ContainsFunc(p.Items, func(i wire.Item) bool { return i.State != "" && !i.State.Finished() }):
 		order = "what is unfinished work, and then all else, " + order
 	}
 	r.out.say("%d %s, %s:", p.Total, is, order)
@@ -153,9 +168,16 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 		return
 	}
 	place := map[string]string{"at": l.what, "by": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone, wordMine: wordMine}[l.which]
-	since, more := opt("since", l.since), opt("more", l.which+"."+p.NextCursor)
-	otherwise := strings.Join(strings.Fields("this command once more, with "+since+" "+more), " ")
-	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, more))
+	by, limit := "", ""
+	if l.by != "" {
+		by = opt("by", "@"+l.by)
+	}
+	if l.limit != listed {
+		limit = opt("limit", strconv.Itoa(l.limit))
+	}
+	since, until, more := opt("since", l.since), opt("until", l.until), opt("more", l.which+"."+p.NextCursor)
+	otherwise := strings.Join(strings.Fields(strings.Join([]string{"this command once more, with", since, until, more}, " ")), " ")
+	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, until, by, limit, more))
 }
 
 // showItem shows an item, what lies in it and who has read it. more is where to go on: at a
@@ -337,14 +359,18 @@ func (r *run) inside(got *wire.Shown, room int) {
 }
 
 func (r *run) readers(all []wire.Reader) {
-	var read, not []string
+	var read, not, gone []string
 	for _, a := range all {
-		if a.ReadAt != nil {
+		switch {
+		case a.ReadAt != nil:
 			read = append(read, "@"+a.Name+" ("+stamp(*a.ReadAt)+")")
-		} else {
+		case a.Gone:
+			gone = append(gone, "@"+a.Name)
+		default:
 			not = append(not, "@"+a.Name)
 		}
 	}
 	r.sayAll("Read by %s.", read)
 	r.sayAll("Not yet read by %s.", not)
+	r.sayAll("Gone for good without reading it: %s.", gone)
 }

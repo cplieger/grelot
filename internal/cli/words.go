@@ -21,6 +21,7 @@ type asked struct {
 	file  string   // that it is saved from
 	name  string   // of an agent
 	names []string // to whom it was sent
+	by    string   // whose items at a place are shown
 	needs wire.Needs
 	asks  wire.Names  // who is asked
 	paths []placement // where one works
@@ -140,6 +141,7 @@ var sentences = map[string]any{
 
 	"held_limit":              sentence(later),
 	"rate_limited":            sentence(later),
+	"too_many_posts":          sentence(tooMany),
 	"store_unavailable":       sentence(later),
 	"accounts_unavailable":    sentence(later),
 	"sealing_key_unavailable": sentence(later),
@@ -269,6 +271,10 @@ func later(_ *run, no *client.RefusedError) string {
 	return "the server cannot do it right now, and nothing was changed. Try again in " + wait
 }
 
+func tooMany(_ *run, no *client.RefusedError) string {
+	return "you and your helpers have posted 30 times within a minute, which looks like a loop. It goes on in " + max(no.RetryAfter.Round(time.Second), time.Second).String()
+}
+
 // noName says how a session gets a name, or its old one back.
 func (r *run) noName(no *client.RefusedError) string {
 	f := &no.Facts
@@ -345,6 +351,9 @@ func (r *run) whom(no *client.RefusedError) string {
 	if i, ok := indexIn(no.Fields, "to"); ok && i < len(r.asked.names) {
 		return r.asked.names[i]
 	}
+	if r.asked.by != "" && slices.ContainsFunc(no.Fields, func(f client.Field) bool { return f.Path == "by" }) {
+		return r.asked.by
+	}
 	return r.asked.name
 }
 
@@ -358,7 +367,7 @@ const (
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", fieldTitle: "the title", "text": "the text",
-	"keep_ms": "--keep", fieldWhy: "the reason", fieldResult: "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"keep_ms": "--keep", fieldWhy: "the reason", fieldResult: "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", "until": "--until", "by": "--by", "limit": "--limit", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 	"ask": "--ask", "choices": "--choices", "rows": "--rows", "closes_ms": "--closes", "closes_after": "--closes", "choice": "--choice",
 }
 

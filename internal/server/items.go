@@ -39,12 +39,12 @@ func itemRows() []row {
 		creates(row{
 			helpers: true,
 			Name:    "items.create", Method: http.MethodPost, Path: pathItems, MaxBody: bodyMost, Summary: "Post something new, or answer",
-			Description: explained("Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.",
+			Description: explained("Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. `@all` in something new at a path names all who follow the place or work there. An agent and its helpers post at most 30 times a minute. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.",
 				"`path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.",
 				"`answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.",
 				"`title`: one line of at most 200 characters.",
 				"`text`: Markdown, at most 64 KiB, or 2 MiB for a document. Who is named with @ outside of code and quoted lines is woken.",
-				"`keep_ms`: how long a message stays after the last word in it, three days when it is left out.",
+				"`keep_ms`: how long a message stays after the last word in it, three days when it is left out, and seven for one to everyone.",
 				"`document`: true for a document. Whoever posts it has it, for a helper its agent.",
 				"`task`, `idea`: true for work that somebody can take, or for work that nobody should take yet.",
 				"`first`: true for work that is given out before other work, with all that lies in it.",
@@ -55,7 +55,7 @@ func itemRows() []row {
 				"`needs`: what has to come before the work can start, each just one of these: other work or a question by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.",
 				"`inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle, store.NobodyThere, store.NoVote, store.NotAsked, store.NoChoice, store.WasClosed, store.Over},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle, store.NobodyThere, store.NoVote, store.NotAsked, store.NoChoice, store.WasClosed, store.Over, codeTooMany},
 		}, (*Server).post),
 		answers(row{
 			helpers: true,
@@ -63,8 +63,10 @@ func itemRows() []row {
 			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.",
 				"`at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.",
 				"`find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.",
+				"`by` beside another list: only what this one wrote there, also what lies in other items.",
 				"`state`: only work that stands in one of these ways, also what lies in other items.",
 				"`since`: only what was said since then, or had something said to it.",
+				"`until`: only what was written before that.",
 				"`left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.",
 				"`offers`: true for what the agent can do with each of them now.",
 			),
@@ -79,7 +81,7 @@ func itemRows() []row {
 				"`user_title_at`, `user_text_at`: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.",
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.",
-				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.",
+				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread. `gone` is true for one whose name has ended and that can no longer come back.",
 				"`unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.",
 				"`needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
 			),
@@ -180,6 +182,15 @@ func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.N
 	for _, name := range b.To {
 		n.Where.To = append(n.Where.To, string(name))
 	}
+	wait, back := s.posts.take(me.as.ID, s.now())
+	if wait > 0 {
+		return out, &httpwire.Error{Code: codeTooMany, RetryAfter: wait}
+	}
+	defer func() {
+		if err != nil {
+			back()
+		}
+	}()
 	switch {
 	case b.Answers != 0:
 		if err = onlyAnswers(&b); err == nil {
@@ -380,7 +391,7 @@ func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery,
 	for i, is := range q.State {
 		states[i] = rule.State(is)
 	}
-	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Mine: q.Mine, Left: q.Left, Find: string(q.Find), Since: q.Since, State: states}, p)
+	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Mine: q.Mine, Left: q.Left, Find: string(q.Find), Since: q.Since, Until: q.Until, State: states}, p)
 	if err != nil {
 		return itemsPage{}, err
 	}
@@ -421,7 +432,7 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 		out.Next = out.Inside[len(out.Inside)-1].ID
 	}
 	for _, r := range got.Readers {
-		out.Readers = append(out.Readers, wire.Reader{Name: r.Name, ReadAt: moment(r.Read), Why: wire.Why(r.Why), Woken: r.Wakes})
+		out.Readers = append(out.Readers, wire.Reader{Name: r.Name, ReadAt: moment(r.Read), Why: wire.Why(r.Why), Woken: r.Wakes, Gone: r.Gone})
 	}
 	return out, nil
 }
@@ -478,7 +489,7 @@ func itemsOf(all []store.Item) []wire.Item {
 
 func itemOf(i *store.Item) wire.Item {
 	out := wire.Item{
-		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Owner: i.Owner, OwnedSince: moment(i.Since), Title: i.Title, State: wire.State(i.State), Result: i.Result, FinishedBy: i.Finisher, FinishedAt: moment(i.Finished), Text: i.Text,
+		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Owner: i.Owner, OwnedSince: moment(i.Since), Title: i.Title, State: wire.State(i.State), Result: i.Result, FinishedBy: i.Finisher, FinishedAt: moment(i.Finished), Text: i.Text, Elsewhere: i.Elsewhere,
 		Path: i.At.Path, To: i.At.To, Everyone: i.At.Everyone,
 		ID: wire.Number(i.ID), Answers: wire.Number(i.Answers), TextBytes: wire.Count(i.Size), Count: wire.Count(i.Count), Open: wire.Count(i.Open), HeldBy: wire.Number(i.HeldBy), First: i.First, Document: i.Document, TakenBack: i.TakenBack, Left: i.Left,
 	}
@@ -507,7 +518,7 @@ func itemOf(i *store.Item) wire.Item {
 
 // postedOf says what became of an item, without the words of it: who wrote them has them, and a kept answer holds none. secret is what they were warned of.
 func postedOf(p store.Posted, warned secret) wire.Posted {
-	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, Versions: wire.Count(p.Versions), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
+	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, SameText: p.Same, Elsewhere: wire.Count(p.Away), Versions: wire.Count(p.Versions), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text, out.Item.Result = "", "", ""
 	if out.Item.LastWord != nil {
 		out.Item.LastWord.Line = ""

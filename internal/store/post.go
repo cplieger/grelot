@@ -60,6 +60,8 @@ type Posted struct {
 	Item    Item     // as it is now
 	Part    *Item    // the part that [New.Shows] names
 	Again   bool     // this change was saved before, and nothing happened now
+	Away    int      // how many of those who hear of it sit elsewhere: on another machine, or in another working copy
+	Same    string   // another agent that just this text went to before, alone, when it goes to one alone
 	Unheard bool     // it is the first at a path that its author neither follows nor works at: they hear of nothing new there
 
 	Versions int              // how many older versions there are still, after some were deleted
@@ -126,7 +128,11 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 			fresh.event.Owns = append(fresh.event.Owns, rule.Who{Agent: owners[p.Owner]})
 		}
 	}
-	return w.grown(ctx, fresh, &n, owners, calls)
+	p, err := w.grown(ctx, fresh, &n, owners, calls)
+	if err == nil && len(n.Where.To) > 0 && len(fresh.event.Sent) == 1 {
+		p.Same, _, err = one[string](ctx, w, sentAlone, me.ID, fresh.id, w.now-millis(rule.OneByOne), n.Title, n.Text, fresh.event.Sent[0])
+	}
+	return p, err
 }
 
 // names are those that it calls, in all that comes with it.
@@ -173,6 +179,12 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 	}
 	if err == nil {
 		err = w.reckon(ctx, fresh.root)
+	}
+	if err == nil {
+		err = w.run(ctx, satThere, fresh.root, fresh.id)
+	}
+	if err == nil {
+		p.Away, _, err = one[int](ctx, w, awayFrom, fresh.id)
 	}
 	if err == nil {
 		p.Item, err = w.as(ctx, fresh.id)

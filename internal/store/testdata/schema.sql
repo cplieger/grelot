@@ -43,6 +43,7 @@ CREATE TABLE items(
   depth integer not null default 0 check(depth between 0 and 8),
   path text, everyone integer not null default 0 check(everyone in (0, 1)), -- neither, for a root: certain agents
   author integer not null references agents(id) on delete no action, helper text not null default '',
+  sat_on integer references machines(id) on delete no action, sat_in text, -- where its author was when it was written: the machine, and its working copy of each repository
   owner integer references agents(id) on delete no action,
   document integer not null default 0 check(document in (0, 1)),
   state text check(state in ('idea', 'open', 'done', 'dropped')),

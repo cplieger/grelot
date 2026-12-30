@@ -156,3 +156,13 @@ func TestSince(t *testing.T) {
 		}
 	}
 }
+
+// "Who can never read it any more does not stand under 'not yet read by', but as gone."
+func TestReaders(t *testing.T) {
+	r, out := newRun(t, "show"), &strings.Builder{}
+	r.out = &printer{w: out}
+	r.readers([]wire.Reader{{Name: "ann", ReadAt: new(time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)), Gone: true}, {Name: "eve"}, {Name: "joe", Gone: true}})
+	if want := "Read by @ann (2026-12-30 09:00 UTC).\nNot yet read by @eve.\nGone for good without reading it: @joe.\n"; out.String() != want {
+		t.Errorf("it says\n%swant\n%s", out, want)
+	}
+}

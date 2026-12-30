@@ -477,11 +477,17 @@ func (r *run) hearers(p *wire.Posted) {
 	}
 	r.sayAll("Cannot be woken: %s. They find this when they look.", idle)
 	r.sayAll("Not there any more: %s. They find this if they come back.", gone)
+	if p.Elsewhere > 0 {
+		r.out.say("On another machine or in another working copy: %d of them. They see only what is pushed.", p.Elsewhere)
+	}
 	if len(p.CannotRead) > 0 {
 		r.out.say("Cannot read it, and does not hear of it: %s. It was sent to others.", names(p.CannotRead))
 	}
 	if len(p.NotThere) > 0 {
 		r.out.say("Nobody is called %s: `grelot who` lists all who are there. In a text, @ in front of a name calls somebody.", names(p.NotThere))
+	}
+	if p.SameText != "" {
+		r.out.say("@%s got the same text from you: '%s' sends it to both at once.", p.SameText, strings.ReplaceAll(names(append([]string{p.SameText}, r.asked.names...)), " ", ""))
 	}
 	for _, a := range p.Renamed {
 		r.out.say("@%s is called @%s now.", a.Was, a.Name)

@@ -58,6 +58,85 @@ func TestWho(t *testing.T) {
 	}
 }
 
+// "`who` works without a name, and says which names have ended in the last three days."
+func TestWho_nobody(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.work(c.post("ann", atX, "for all").Item.ID, "eve")
+	c.work(c.post("ann", toEve, "private").Item.ID, "eve")
+	all, err := c.Who(t.Context(), 0, store.Filter{Path: "/workspace/x"})
+	if err != nil || !slices.Equal(names(all), []string{"follows", "follows-above", "works", "works-above", "works-below"}) {
+		t.Errorf("Who() = %q, %v", names(all), err)
+	}
+	if all, err = c.Who(t.Context(), 0, store.Filter{Name: "eve"}); err != nil || len(all) != 1 || len(all[0].Work) != 1 || all[0].Here || all[0].SameEnvironment {
+		t.Errorf("eve is %+v, %v, want what everybody can read", all, err)
+	}
+	c.end()
+	for _, b := range []struct {
+		after time.Duration
+		want  int
+	}{{0, 9}, {3*day - time.Second, 9}, {time.Second, 0}} {
+		c.forward(b.after)
+		if got, err := c.Waiting(t.Context()); err != nil || len(got) != b.want || b.want > 0 && got[0] != "ann" {
+			t.Errorf("Waiting() = %q, %v, want %d", got, err, b.want)
+		}
+	}
+}
+
+func TestNothing(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.post("ann", atX, "")
+	for path, want := range map[string]bool{"/": false, "/workspace": false, "/workspace/x": false, "/workspace/x/cmd": true, "/workspace/x0": true} {
+		if got, err := c.Nothing(t.Context(), path); err != nil || got != want {
+			t.Errorf("nothing at %s: %t, %v, want %t", path, got, err, want)
+		}
+	}
+}
+
+// "An item whose author is on another machine or in another working copy says so, as it was when it was written", and the
+// answer to a post how many of those it goes to sit elsewhere.
+func TestItem_elsewhere(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	id := map[string]int64{}
+	register := func(machine, name, copied string) {
+		t.Helper()
+		d := store.Details{Name: name, Description: "works", Paths: []store.Place{{Path: "/workspace/x/cmd", Copy: copied}}}
+		if copied == "" {
+			d.Paths = nil
+		}
+		a, err := h.Register(t.Context(), h.on(machine, name), d)
+		ok(t, err)
+		id[name] = a.ID
+	}
+	register("one", "ann", "c1")
+	register("one", "beside", "c1")
+	register("one", "copy", "c2")
+	register("one", "none", "")
+	register("two", "far", "c3")
+	p, err := h.Post(t.Context(), store.New{By: rule.Who{Agent: id["ann"]}, Where: store.Where{Everyone: true}, Title: "t", Inside: []store.Piece{{Word: "a", Title: "a part"}}})
+	ok(t, err)
+	if p.Away != 2 {
+		t.Errorf("%d of those it goes to sit elsewhere, want copy and far", p.Away)
+	}
+	_, err = h.Set(t.Context(), id["ann"], store.Details{Paths: []store.Place{{Path: "/workspace/x", Copy: "c2"}}})
+	ok(t, err)
+	for name, want := range map[string]string{"ann": "", "beside": "", "none": "", "copy": "/workspace/x", "far": "one"} {
+		in, err := h.Inbox(t.Context(), id[name], plenty)
+		ok(t, err)
+		s, err := h.Look(t.Context(), rule.Who{Agent: id[name]}, p.Item.ID, store.Part{})
+		ok(t, err)
+		if s.Item.Elsewhere != want || s.Inside[0].Elsewhere != want || name != "ann" && in.Entries[0].Item.Elsewhere != want {
+			t.Errorf("for %s it was written at %q, and in its inbox so: %+v. Want %q", name, s.Item.Elsewhere, in.Entries, want)
+		}
+	}
+	p, err = h.Post(t.Context(), store.New{By: rule.Who{Agent: rule.User}, Where: store.Where{Everyone: true}, Title: "t"})
+	if s, lookErr := h.Look(t.Context(), rule.Who{Agent: id["far"]}, p.Item.ID, store.Part{}); err != nil || lookErr != nil || p.Away != 0 || s.Item.Elsewhere != "" {
+		t.Errorf("the user sits nowhere: %d, %q, %v, %v", p.Away, s.Item.Elsewhere, err, lookErr)
+	}
+}
+
 func TestFollow_path(t *testing.T) {
 	t.Parallel()
 	h := newHome(t)

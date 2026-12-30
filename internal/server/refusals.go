@@ -23,6 +23,7 @@ const (
 	codeNoHelper errcode.Code = "not_for_helpers"
 	codeReplaced errcode.Code = "replaced"
 	codeEnded    errcode.Code = "ended"
+	codeTooMany  errcode.Code = "too_many_posts"
 )
 
 var facts = reflect.TypeFor[wire.Facts]()
@@ -76,6 +77,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 
 	codeReplaced: {Status: http.StatusGone, Remediation: "A newer watcher of this session has taken over. Stop this one."},
 	codeEnded:    {Status: http.StatusGone, Remediation: "The session has ended. Stop the watcher."},
+	codeTooMany:  {Status: http.StatusTooManyRequests, RetryAfter: time.Minute, Remediation: "The agent and its helpers have posted 30 times within a minute. Look whether something runs in a loop, and go on after the time in Retry-After."},
 
 	httpwire.CodeStaleVersion: {Status: http.StatusPreconditionFailed, Detail: facts, Remediation: "The agent that the detail names has saved it since. Read it again, make the change anew and send its tag."},
 }

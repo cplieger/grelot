@@ -38,7 +38,7 @@ func (h *home) plan(query string) string {
 			var skip any
 			err = r.Scan(&skip, &skip, &skip, &line)
 			return line, err
-		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%", nil, 0)
+		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%", nil, 0, 1<<40, nil)
 		return err
 	})
 	ok(h.t, err)

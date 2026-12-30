@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
+	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/where"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -243,11 +244,30 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
-	if *stop {
-		r.out.say("You do not follow %s any more.", r.asked.spot)
-	} else {
-		r.out.say("What is new in %s wakes you from now on.", r.asked.spot)
-	}
+	r.followed(at.path, *stop, &got)
 	r.sayAll("You follow: %s", slices.Sorted(slices.Values(each(got.Follows, followed))))
 	return nil
+}
+
+// followed says what a follow of a path or an item has changed, and what brings an agent what is new there anyway.
+func (r *run) followed(path string, stop bool, got *wire.Following) {
+	var wider []string
+	for _, f := range got.Follows {
+		if p := string(f.Path); p != "" && p != path && protopath.Under(path, p) {
+			wider = append(wider, shownPath(p))
+		}
+	}
+	if stop {
+		r.out.say("You do not follow %s any more.", r.asked.spot)
+		r.sayAll("What is new there wakes you all the same, since you follow %s.", wider)
+	} else {
+		r.out.say("What is new in %s wakes you from now on.", r.asked.spot)
+		r.sayAll("It did so before, since you follow %s.", wider)
+	}
+	switch {
+	case stop && len(wider) == 0 && slices.ContainsFunc(got.Paths, func(p string) bool { return protopath.Under(path, p) }):
+		r.out.say("What is new there still comes without waking you, since you work there.")
+	case !stop && got.Nothing:
+		r.out.say("Nothing lies there or below it yet: is the path right?")
+	}
 }

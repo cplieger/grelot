@@ -21,9 +21,10 @@ import (
 // to an agent or to everyone, or all that an agent wrote. Just one of these is given.
 type Which struct {
 	Since    time.Time // only what was said, or had something said to it, since then
+	Until    time.Time // only what was written before
 	At       string
 	With     string // an agent or the user, by name
-	By       string // the same
+	By       string // the same. At another place only what this one wrote there, also inside the roots
 	Find     string // only what has this in its title or text, also inside the roots
 	Everyone bool
 	Mine     bool         // the questions that wait for the reader, the unfinished work and the documents that it has, and then what it wrote
@@ -69,7 +70,7 @@ const (
 // ?1 is the reader, ?2 whether it goes back, ?3 from where and ?4 how far, ?5 the path
 // or the agent, ?6 and ?7 the bounds of what lies below the path, ?8 since when and ?9
 // what to find, ?10 how work has to stand, ?11 whether it has what is left of ended roots: 0 for not, 1 for that too and 2
-// for nothing else.
+// for nothing else, ?12 the last one before the time until which it was written, and ?13 who wrote it.
 const (
 	without = 0
 	too     = 1
@@ -82,7 +83,7 @@ const (
 		select (select count(*) from hit), (select count(*) from hit where id > coalesce((select max(id) from page), ?3 - 1)), (select json_group_array(id) from page)`
 
 	atPath = "path >= ?5 and path < ?7 and (path = ?5 or path >= ?6)"
-	found  = " and (?11 = 1 or ?11 = 0 and i.left_over = 0 or ?11 = 2 and " + isLine + ") and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\') and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
+	found  = " and i.id <= ?12 and (?13 is null or i.author = ?13) and (?11 = 1 or ?11 = 0 and i.left_over = 0 or ?11 = 2 and " + isLine + ") and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\') and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
 	// stands says of an item what [rule.Item.Stands] does.
 	stands = `case when i.state is not 'open' then i.state when i.begun_at is not null then 'taken' when i.ready_at is null then 'waiting' when i.owner is null then 'free' else 'given' end`
 	// what a list is ordered by is the number and this, where something comes first
@@ -96,14 +97,14 @@ const (
 	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
 	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
 
-	listAt       = "with" + hits + "select id + iif(state in ('idea', 'open'), 1 << 52, 0) from items indexed by items_path where " + atPath + " and said_at >= ?8 and left_over = 0" + tail
+	listAt       = "with" + hits + "select id + iif(state in ('idea', 'open'), 1 << 52, 0) from items indexed by items_path where " + atPath + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
 	findAt       = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
-	listWith     = "with" + hits + receives + " and r.said_at >= ?8 and r.left_over = 0" + tail
+	listWith     = "with" + hits + receives + " and r.said_at >= ?8 and r.left_over = 0 and r.id <= ?12" + tail
 	findWith     = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
-	listEveryone = "with" + hits + "select id from " + forAll + " and said_at >= ?8 and left_over = 0" + tail
+	listEveryone = "with" + hits + "select id from " + forAll + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
 	findEveryone = "with" + hits + "select i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
-	listBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and i.left_over = 0 and " + readable + tail
-	listMine     = "with" + hits + mine + "where i.said_at >= ?8 and i.left_over = 0" + tail
+	listBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12 and " + readable + tail
+	listMine     = "with" + hits + mine + "where i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12" + tail
 	findMine     = "with" + hits + mine + "where true" + found + tail
 	findBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 
@@ -185,7 +186,14 @@ func (w work) inOrder(ctx context.Context, keys []int64) ([]Item, error) {
 func (i *Item) Key() int64 { return i.key }
 
 // looks says whether it looks into the roots, and at more than their numbers.
-func (which *Which) looks() bool { return which.Find != "" || len(which.State) > 0 || which.Left }
+func (which *Which) looks() bool {
+	return which.Find != "" || len(which.State) > 0 || which.Left || which.within()
+}
+
+// within says whether it asks what one wrote at a place.
+func (which *Which) within() bool {
+	return which.By != "" && (which.At != "" || which.With != "" || which.Everyone)
+}
 
 // left says whether it has what is left of ended roots.
 func (which *Which) left() int {
@@ -203,7 +211,7 @@ func (which Which) check() error {
 	for _, p := range []struct {
 		name  string
 		given bool
-	}{{"at", which.At != ""}, {listOf, which.With != ""}, {"by", which.By != ""}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
+	}{{"at", which.At != ""}, {listOf, which.With != ""}, {"by", which.By != "" && !which.within()}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
 		switch {
 		case !p.given:
 		case place != "":
@@ -231,7 +239,17 @@ func (w work) listing(ctx context.Context, which Which) (q queries, args []any, 
 	if !which.Since.IsZero() {
 		since = which.Since.UnixMilli()
 	}
-	args = []any{nil, nil, nil, since, find, state, which.left()}
+	args = []any{nil, nil, nil, since, find, state, which.left(), int64(math.MaxInt64), nil}
+	if !which.Until.IsZero() { // whoever read the time of each item would read more than an index
+		if args[7], _, err = one[int64](ctx, w, lastBefore, which.Until.UnixMilli()); err != nil {
+			return q, nil, err
+		}
+	}
+	if which.within() {
+		if args[8], err = w.oneNamed(ctx, which.By, "by"); err != nil {
+			return q, nil, err
+		}
+	}
 	switch {
 	case which.Everyone:
 		q = queries{listEveryone, findEveryone, leftEveryone}
@@ -243,18 +261,13 @@ func (w work) listing(ctx context.Context, which Which) (q queries, args []any, 
 		args[1], args[2] = bounds(which.At)
 	default:
 		q = queries{listBy, findBy, leftBy}
-		field := "by"
+		name, field := which.By, "by"
 		if which.With != "" {
-			q, field = queries{listWith, findWith, leftWith}, listOf
+			q, name, field = queries{listWith, findWith, leftWith}, which.With, listOf
 		}
-		c, err := w.called(ctx, []string{which.With + which.By})
-		if err == nil && len(c.who) == 0 {
-			err = refuse(NoAgent, Facts{Field: field})
-		}
-		if err != nil {
+		if args[0], err = w.oneNamed(ctx, name, field); err != nil {
 			return q, nil, err
 		}
-		args[0] = c.who[0].Agent
 	}
 	if which.looks() {
 		q.list = q.find
@@ -262,8 +275,22 @@ func (w work) listing(ctx context.Context, which Which) (q queries, args []any, 
 	return q, args, nil
 }
 
+func (w work) oneNamed(ctx context.Context, name, field string) (any, error) {
+	c, err := w.called(ctx, []string{name})
+	if err == nil && len(c.who) == 0 {
+		err = refuse(NoAgent, Facts{Field: field})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.who[0].Agent, nil
+}
+
 // queries are those for one place: its list, a search there, and how many lines the list does not have.
 type queries struct{ list, find, left string }
+
+// lastBefore is the last item that was written before a time.
+const lastBefore = "select coalesce((select id from items where created_at < ? order by id desc limit 1), 0)"
 
 // listOf is the list of what was sent to one.
 const listOf = "with"
@@ -312,6 +339,7 @@ type Reader struct {
 	Name  string
 	Why   rule.Why
 	Wakes bool
+	Gone  bool // its name has ended, and nobody can come back to it
 }
 
 // Show opens an item, which moves the end of finished work.
@@ -402,10 +430,10 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 	}
 	s.Readers, err = sqlitestore.All(ctx, w, func(r *sql.Rows) (h Reader, err error) {
 		var read maybe
-		err = r.Scan(&h.Name, &h.Why, &h.Wakes, &read)
+		err = r.Scan(&h.Name, &h.Why, &h.Wakes, &read, &h.Gone)
 		h.Read = read.Time
 		return h, err
-	}, readersOf, n.id)
+	}, readersOf, n.id, w.now)
 	return s, err
 }
 
@@ -414,6 +442,6 @@ const (
 		and not exists(select 1 from places where agent = ?2 and item in (select value from json_each(?3)))
 		and not exists(select 1 from items q indexed by items_asks cross join asked a on a.item = q.id where q.root = ?1 and q.asks = 1 and a.who = ?2)
 		and not exists(select 1 from news where item = ?4 and agent = ?2)`
-	readersOf = `select a.name, n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
+	readersOf = `select a.name, n.why, n.wakes, n.printed_at, a.ended_at is not null and a.ends_at <= ?2 from news n join agents a on a.id = n.agent where n.item = ?1 order by a.id`
 	neededBy  = "select i.id from needs n cross join items i on i.id = n.item cross join items r on r.id = i.root where n.needed = ?2 and i.state in ('idea', 'open') and " + readable + " order by i.id limit 1000"
 )

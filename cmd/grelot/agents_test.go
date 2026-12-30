@@ -143,8 +143,8 @@ func TestPaths(t *testing.T) {
 
 func TestFollow(t *testing.T) {
 	t.Parallel()
-	_, ann, eve, _, _ := cast(t)
-	eve.ok("", "follow", "/workspace/lib").says("What is new in /workspace/lib wakes you from now on", "You follow: /workspace/lib")
+	_, ann, eve, joe, _ := cast(t)
+	eve.ok("", "follow", "/workspace/lib").says("What is new in /workspace/lib wakes you from now on", "Nothing lies there or below it yet: is the path right?", "You follow: /workspace/lib").silent("It did so before")
 	id := ann.post("/workspace/lib/sub", "new version", "it is out")
 	eve.ok("", "inbox").says("@ann", "you follow this, woke you", "# new version")
 	eve.ok("", "follow", id).says("You follow: ", id)
@@ -154,6 +154,14 @@ func TestFollow(t *testing.T) {
 	eve.run("", "follow", "/workspace/lib", "--stop").ends(1).says("you do not follow /workspace/lib")
 	ann.post("/workspace/lib", "one more", "text")
 	eve.ok("", "inbox").says("Nothing is new")
+	t.Run("what brings it as well", func(t *testing.T) {
+		joe.ok("", "follow", "/workspace").silent("Nothing lies there")
+		joe.ok("", "follow", "/workspace/x").says("It did so before, since you follow /workspace.")
+		joe.ok("", "follow", "/workspace/x", "--stop").says("What is new there wakes you all the same, since you follow /workspace.").silent("without waking you")
+		joe.ok("", "follow", "/workspace/x")
+		joe.ok("", "follow", "/workspace", "--stop").silent("all the same", "without waking you")
+		joe.ok("", "follow", "/workspace/x", "--stop").says("What is new there still comes without waking you, since you work there.")
+	})
 	eve.run("", "follow", "999").ends(1).says("there is no item 999, or none that you can read")
 	eve.run("", "follow", "@ann").ends(2).says("follow a path or an item, not an agent")
 	eve.run("", "follow").ends(2)

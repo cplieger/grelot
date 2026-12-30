@@ -3,6 +3,7 @@
 package server
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -242,6 +243,37 @@ func (s *sessions) armed(on store.Session, since time.Time) {
 		}
 		return true
 	})
+}
+
+// posts are when each agent has posted within the last minute.
+type posts struct {
+	at map[int64][]time.Time
+	mu sync.Mutex
+}
+
+// postsMost is how often an agent and its helpers can post within a minute: more is a loop.
+const postsMost = 30
+
+// take counts a post of an agent, or says how long none goes. What was not saved is given back.
+func (p *posts) take(agent int64, now time.Time) (wait time.Duration, back func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	mine := slices.DeleteFunc(p.at[agent], func(t time.Time) bool { return now.Sub(t) >= time.Minute })
+	if p.at == nil {
+		p.at = map[int64][]time.Time{}
+	}
+	p.at[agent] = mine
+	if len(mine) >= postsMost && agent != rule.User {
+		return mine[0].Add(time.Minute).Sub(now), nil
+	}
+	p.at[agent] = append(mine, now)
+	return 0, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if i := slices.Index(p.at[agent], now); i >= 0 {
+			p.at[agent] = slices.Delete(p.at[agent], i, i+1)
+		}
+	}
 }
 
 // awake reports whether something is there that can wake the agent.

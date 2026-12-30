@@ -37,7 +37,7 @@ func TestPost(t *testing.T) {
 	t.Run("to certain agents", func(t *testing.T) {
 		id := ann.ok("only you two, not @joe, nor @nobody", "post", "@eve,@far", "in private", "--desc", "no change").
 			says("Posted ", "to @eve, @far", "Cannot read it, and does not hear of it: @joe", "Nobody is called @nobody: `grelot who`").id(`Posted (\d+)`)
-		far.ok("", "inbox").says("from @ann to @eve, @far", "sent to you")
+		far.ok("", "inbox").says("from @ann ", "to @eve, @far", "sent to you")
 		joe.ok("", "inbox").says("Nothing is new")
 		joe.run("", "show", id).ends(1).says("there is no item " + id + ", or none that you can read")
 		joe.run("a text", "reply", id).ends(1).says("there is no item " + id)
@@ -48,6 +48,25 @@ func TestPost(t *testing.T) {
 		ann.ok("text", "post", "everyone", "to all", "--desc", "no change").says("to everyone", "Cannot be woken: @eve since ", "@far since ", "@joe since ")
 		far.ok("", "inbox").says("to everyone", "# to all")
 		far.ok("", "show", "everyone").says("1 sent to everyone", "to all")
+	})
+	t.Run("all at a place", func(t *testing.T) {
+		ann.ok("for @all", "post", "/workspace/x", "it breaks", "--desc", "no change").says("Cannot be woken: @eve since ", "@joe since ").silent("Nobody is called @all", "without being woken")
+		joe.ok("", "inbox").says("names you, woke you", "# it breaks")
+	})
+	t.Run("one by one", func(t *testing.T) {
+		ann.ok("the same", "post", "@eve", "a call", "--desc", "no change").silent("got the same text")
+		ann.ok("the same", "post", "@joe", "a call", "--desc", "no change").says("@eve got the same text from you: '@eve,@joe' sends it to both at once.")
+		ann.ok("the same", "post", "@far", "a call", "--desc", "no change").silent("got the same text")
+	})
+	t.Run("a loop", func(t *testing.T) {
+		var r result
+		for i := 0; i < 40 && r.code == 0; i++ {
+			r = far.run("text", "post", "/workspace/loop", "again", "--desc", "no change")
+		}
+		r.ends(1).says("you and your helpers have posted 30 times within a minute, which looks like a loop. It goes on in ", "s")
+		if n := ann.ok("", "show", "/workspace/loop").id(`(\d+) at /workspace/loop`); n != "30" {
+			t.Errorf("%s were posted, want 30", n)
+		}
 	})
 	t.Run("into an item, which has levels", func(t *testing.T) {
 		id := ann.post("/workspace/y", "the root", "text")
@@ -272,7 +291,7 @@ func TestText_isData(t *testing.T) {
 
 func TestShow(t *testing.T) {
 	t.Parallel()
-	_, ann, eve, joe, _ := cast(t)
+	s, ann, eve, joe, _ := cast(t)
 	one := ann.post("/workspace/x", "about the backup", "it runs at night")
 	two := ann.post("/workspace/x/deep", "something else", "text")
 	ann.post("/workspace/other", "not here", "text")
@@ -294,6 +313,23 @@ func TestShow(t *testing.T) {
 		eve.ok("", "show", "/workspace/x", "--find", "backup").says(`with "backup"`, one+" @ann").silent("something else")
 		eve.ok("", "show", "/workspace/x", "--find", "by day").says(answer+" @eve", "in "+one)
 		eve.ok("", "show", "/workspace/x", "--since", "2d").says("2 at /workspace/x")
+		eve.ok("", "show", "/workspace/x", "--until", "2d").says("Nothing is at /workspace/x")
+		eve.ok("", "show", "/workspace/x", "--until", "2100-01-01T00:00:00Z").says("2 at /workspace/x")
+	})
+	t.Run("what one wrote at a place", func(t *testing.T) {
+		joe.ok("", "show", "/workspace/x", "--by", "@eve").says("1 at /workspace/x, by @eve, the newest first:", answer+" @eve").silent("something else")
+		eve.ok("", "show", "@eve", "--by=ann").says("1 sent to @eve, by @ann", "for eve").silent("written by @")
+		eve.ok("", "show", "everyone", "--by", "@ann").says("Nothing is sent to everyone, by @ann")
+		eve.run("", "show", "/workspace/x", "--by", "@nobody").ends(1).says("nobody is called @nobody")
+		eve.run("", "show", "@ann", "--by", "@nobody").ends(1).says("nobody is called @nobody")
+		eve.run("", "show", "@nobody", "--by", "@ann").ends(1).says("nobody is called @nobody")
+		eve.run("", "show", "mine", "--by", "@ann").ends(2).says("--by goes with a path")
+	})
+	t.Run("so many of them", func(t *testing.T) {
+		r := eve.ok("", "show", "/workspace", "--by", "@ann", "--limit=1", "--until=2100-01-01T00:00:00Z").says("3 at /workspace, by @ann", "not here").silent("something else")
+		eve.shell(r.id("Older ones: `([^`]+)`")).ends(0).says("something else", "--by='@ann' --limit=1").silent("not here", "about the backup")
+		eve.run("", "show", "/workspace", "--limit=201").ends(1).says("--limit")
+		eve.run("", "show", one, "--limit=5").ends(2)
 	})
 	t.Run("an agent, and oneself", func(t *testing.T) {
 		eve.ok("", "show", "@ann").says("4 written by @ann", "for eve", "not here", "Nothing is sent to @ann")
@@ -301,8 +337,8 @@ func TestShow(t *testing.T) {
 		eve.ok("", "show", "mine").says("1 yours", answer).silent(private + " @")
 	})
 	t.Run("a longer list goes on", func(t *testing.T) {
-		for i := range 60 {
-			ann.post("/workspace/many", fmt.Sprintf("number %d.", i), "text")
+		for i, by := range s.many(60) {
+			by.post("/workspace/many", fmt.Sprintf("number %d.", i), "text")
 		}
 		r := eve.ok("", "show", "/workspace/many").says("60 at /workspace/many", "number 59.", "number 10.").silent("number 9.")
 		more := regexp.MustCompile("Older ones: `grelot show /workspace/many --more=(\\S+)`").FindStringSubmatch(r.out)
@@ -320,8 +356,8 @@ func TestShow(t *testing.T) {
 	})
 	t.Run("older ones, with all that was asked for", func(t *testing.T) {
 		const place = "/workspace/o'neil"
-		for i := range 52 {
-			ann.post(place, fmt.Sprintf("it's no %d", i), "text")
+		for i, by := range s.many(52) {
+			by.post(place, fmt.Sprintf("it's no %d", i), "text")
 		}
 		r := eve.ok("", "show", place, "--find", "it's", "--since=2d").says("52 at " + place)
 		if strings.Contains(r.out, "it's no 1\n") {

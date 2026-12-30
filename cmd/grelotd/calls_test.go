@@ -292,7 +292,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 		},
 		func(t *testing.T, c cast) {
 			field(t, c.ann.refused("bad_query", "GET", "/api/items", nil), "at", "required")
-			field(t, c.ann.refused("bad_query", "GET", "/api/items?at=/&by=ann", nil), "by", "duplicate")
+			field(t, c.ann.refused("bad_query", "GET", "/api/items?mine=true&by=ann", nil), "mine", "duplicate")
 			field(t, c.ann.refused("bad_query", "GET", "/api/items?everyone=true&with=ann", nil), "everyone", "duplicate")
 			field(t, c.ann.refused("no_agent", "GET", "/api/items?with=nobody", nil), "with", "no_agent")
 			c.ann.post(wire.NewItem{Path: "/x"})

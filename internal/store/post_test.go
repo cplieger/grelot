@@ -57,6 +57,38 @@ func TestPost_refused(t *testing.T) {
 	}
 }
 
+// "The same text to a second agent one by one: the answer says once that '@a,@b' reaches both."
+func TestPost_oneByOne(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	send := func(to ...string) string { t.Helper(); return c.post("ann", store.Where{To: to}, "the same").Same }
+	for i, b := range []struct {
+		to   []string
+		want string
+	}{{[]string{"eve"}, ""}, {[]string{"eve"}, ""}, {[]string{"joe"}, "eve"}, {[]string{"far"}, ""}} {
+		if got := send(b.to...); got != b.want {
+			t.Errorf("post %d, to %v: %q, want %q", i+1, b.to, got, b.want)
+		}
+	}
+	c.post("ann", store.Where{To: []string{"eve"}}, "for an hour")
+	c.forward(time.Hour)
+	if p := c.post("ann", store.Where{To: []string{"joe"}}, "for an hour"); p.Same != "" {
+		t.Errorf("an hour later: %q had it too", p.Same)
+	}
+	send("eve")
+	for name, p := range map[string]store.Posted{
+		"another text":           c.post("ann", store.Where{To: []string{"joe"}}, "another"),
+		"at a path":              c.post("ann", atX, "the same"),
+		"to two":                 c.post("ann", store.Where{To: []string{"joe", "far"}}, "the same"),
+		"by another":             c.post("works", store.Where{To: []string{"joe"}}, "the same"),
+		"in answer to something": c.reply("ann", c.post("joe", store.Where{To: []string{"ann"}}, "").Item.ID, "the same"),
+	} {
+		if p.Same != "" {
+			t.Errorf("%s: %q had it too", name, p.Same)
+		}
+	}
+}
+
 func TestPost_toSome(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)

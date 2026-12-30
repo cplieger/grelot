@@ -42,7 +42,6 @@ func newsRows() []row {
 			Name: "follows.add", Method: http.MethodPost, Path: "/follows/add", Summary: "Follow a path or an item",
 			Description: explained("What is new there wakes the agent from now on. Sent twice it changes nothing more.",
 				"`path`, `item`: a path with all below it, or the number of an item. Just one is given.",
-				"`follows`: all that the agent follows now.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem},
 		}, (*Server).follow),
@@ -105,8 +104,11 @@ func (s *Server) read(ctx context.Context, me *caller, c call[none, none, wire.R
 	return wire.Said{}, err
 }
 
-func (s *Server) follow(ctx context.Context, me *caller, c call[none, none, wire.Spot]) (wire.Following, error) {
-	return s.following(ctx, me, s.store.Follow(ctx, me.as.ID, spotOf(c.Body)))
+func (s *Server) follow(ctx context.Context, me *caller, c call[none, none, wire.Spot]) (out wire.Following, err error) {
+	if out, err = s.following(ctx, me, s.store.Follow(ctx, me.as.ID, spotOf(c.Body))); err == nil && c.Body.Path != "" {
+		out.Nothing, err = s.store.Nothing(ctx, string(c.Body.Path))
+	}
+	return out, err
 }
 
 func (s *Server) unfollow(ctx context.Context, me *caller, c call[none, wire.Spot, none]) (wire.Following, error) {
@@ -117,7 +119,7 @@ func (s *Server) following(ctx context.Context, me *caller, err error) (wire.Fol
 	if err == nil {
 		me.as, err = s.store.Caller(ctx, me.on)
 	}
-	return wire.Following{Follows: spotsOf(&me.as)}, err
+	return wire.Following{Follows: spotsOf(&me.as), Paths: me.as.Paths}, err
 }
 
 func spotOf(s wire.Spot) store.Spot { return store.Spot{Path: string(s.Path), Item: int64(s.Item)} }

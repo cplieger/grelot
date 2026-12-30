@@ -5,9 +5,11 @@ package main_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -347,6 +349,22 @@ func cast(t testing.TB) (s *server, ann, eve, joe, far agent) {
 	home := t.TempDir()
 	return s, s.on(home, "s-ann").register("ann"), s.on(home, "s-eve").register("eve"),
 		s.on(home, "s-joe").register("joe", "/workspace/x"), s.on("", "s-far").register("far")
+}
+
+// many are who posts so much: no agent has more than 25 of them, for one that posts more than 30 times in a minute is stopped.
+func (s *server) many(posts int) iter.Seq2[int, agent] {
+	return func(yield func(int, agent) bool) {
+		var by agent
+		for i := range posts {
+			if i%25 == 0 {
+				name := "many-" + strings.ToLower(rand.Text()[:8])
+				by = s.on("", name).register(name)
+			}
+			if !yield(i, by) {
+				return
+			}
+		}
+	}
 }
 
 // clone makes a folder a clone of a repository.

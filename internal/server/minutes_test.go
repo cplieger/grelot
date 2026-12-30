@@ -654,6 +654,7 @@ func TestSessions_give(t *testing.T) {
 func TestInbox_doesNotWake_Concurrent(t *testing.T) {
 	minutes(t, "a hundred times", func(l *lab) {
 		for i := range 100 {
+			time.Sleep(2 * time.Second) // thirty in a minute
 			l.send()
 			if got := l.wait(false); got.Wake == "" {
 				l.t.Fatal("no wake")

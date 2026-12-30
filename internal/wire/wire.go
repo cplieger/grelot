@@ -546,6 +546,8 @@ type ItemsQuery struct {
 	Find Words `json:"find,omitempty"`
 	// Since gives only what was said, or was said something to, since then.
 	Since time.Time `json:"since,omitzero"`
+	// Until gives only what was written before.
+	Until time.Time `json:"until,omitzero"`
 	// State gives only work that stands so, also what lies in others.
 	State States `json:"state,omitempty"`
 	// Left gives only what is left of work that has ended, and of questions to the user.
@@ -564,6 +566,9 @@ type Item struct {
 	To     []string   `json:"to,omitempty"`
 	// Author is an agent, a helper as agent/helper, or user.
 	Author string `json:"author"`
+	// Elsewhere is where the author sat when it wrote this, when that was not where its reader does: another machine, or the
+	// path of a repository of which both had another working copy. Lists leave it out.
+	Elsewhere string `json:"elsewhere,omitempty"`
 	// Owner is the agent that has work or a document, or user, and OwnedSince since when.
 	// Left out while nobody has it.
 	Owner      string     `json:"owner,omitempty"`
@@ -681,6 +686,10 @@ type Posted struct {
 	// Unheard says that it is the first thing the agent has put at a path that it neither follows nor has among its
 	// own, so that what others put there does not reach it.
 	Unheard bool `json:"unheard,omitempty"`
+	// Elsewhere counts those who hear of it and sit on another machine or in another working copy.
+	Elsewhere Count `json:"elsewhere,omitempty"`
+	// SameText is the only other agent that got just this text before, within an hour.
+	SameText string `json:"same_text,omitempty"`
 	// Secret says that something in it looks like a password or a key. It went out all the same.
 	Secret *Secret `json:"secret,omitempty"`
 }
@@ -785,6 +794,8 @@ type Reader struct {
 	Name   string     `json:"name"`
 	Why    Why        `json:"why"`
 	Woken  bool       `json:"woken,omitempty"`
+	// Gone says that nobody can come back to its name.
+	Gone bool `json:"gone,omitempty"`
 }
 
 // Why says what an item is to one who hears of it.

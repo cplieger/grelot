@@ -215,6 +215,70 @@ func TestList_since(t *testing.T) {
 	}
 }
 
+// "`show` takes `--until=<time>`, `--by='@name'` within a place": what was written before a time, and by one alone.
+func TestList_within(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	one := c.post("ann", atX, "").Item.ID
+	answer := c.reply("eve", one, "yes").Item.ID
+	letter := c.post("ann", toEve, "").Item.ID
+	all := c.post("ann", store.Where{Everyone: true}, "").Item.ID
+	until := c.forward(time.Hour)
+	late := c.post("eve", store.Where{Path: "/workspace/x/cmd"}, "").Item.ID
+	c.reply("ann", one, "and more")
+	c.post("eve", store.Where{Everyone: true}, "")
+	c.post("ann", toEve, "")
+	for name, b := range map[string]struct {
+		which store.Which
+		until time.Time
+		want  []int64
+	}{
+		"at a path until then":          {store.Which{At: "/workspace/x"}, until, []int64{one}},
+		"sent to one until then":        {store.Which{With: "eve"}, until, []int64{letter}},
+		"to everyone until then":        {store.Which{Everyone: true}, until, []int64{all}},
+		"written until then":            {store.Which{By: "ann"}, until, []int64{all, letter, one}},
+		"one's own until then":          {store.Which{Mine: true}, until, []int64{answer}},
+		"found until then":              {store.Which{At: "/", Find: "e"}, until, []int64{answer, one}},
+		"by one at a path":              {store.Which{At: "/workspace/x", By: "eve"}, time.Time{}, []int64{late, answer}},
+		"by one at a path until then":   {store.Which{At: "/workspace/x", By: "eve"}, until, []int64{answer}},
+		"by one to everyone":            {store.Which{Everyone: true, By: "ann"}, time.Time{}, []int64{all}},
+		"by one who sent it to another": {store.Which{With: "eve", By: "joe"}, time.Time{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b.which.Until = b.until
+			l, err := c.List(t.Context(), c.id["eve"], b.which, store.Page{})
+			ok(t, err)
+			if !slices.Equal(ids(l.Items), b.want) || l.Total != len(b.want) {
+				t.Errorf("%v, %d in all, want %v", ids(l.Items), l.Total, b.want)
+			}
+		})
+	}
+}
+
+func TestShow_whoIsGone(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	id := c.post("ann", store.Where{Everyone: true}, "").Item.ID
+	c.end()
+	_, err := c.Register(t.Context(), c.on("one", "eve"), store.Details{Name: "eve"})
+	ok(t, err)
+	gone := func() (all []string) {
+		for _, r := range c.show("eve", id).Readers {
+			if r.Gone {
+				all = append(all, r.Name)
+			}
+		}
+		return all
+	}
+	if got := gone(); len(got) != 0 {
+		t.Errorf("%q are gone while they can come back", got)
+	}
+	c.forward(3 * day)
+	if got := gone(); len(got) != 7 || slices.Contains(got, "eve") {
+		t.Errorf("gone are %q, want all but eve", got)
+	}
+}
+
 func TestList_refused(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
@@ -224,7 +288,9 @@ func TestList_refused(t *testing.T) {
 		facts store.Facts
 	}{
 		"nothing asked for": {store.Which{Find: "x"}, store.Invalid, store.Facts{Field: "at", Problem: errcode.FieldRequired}},
-		"two at once":       {store.Which{At: "/", By: "ann"}, store.Invalid, store.Facts{Field: "by", Problem: errcode.FieldDuplicate}},
+		"two at once":       {store.Which{At: "/", With: "ann"}, store.Invalid, store.Facts{Field: "with", Problem: errcode.FieldDuplicate}},
+		"one's own by one":  {store.Which{Mine: true, By: "ann"}, store.Invalid, store.Facts{Field: "mine", Problem: errcode.FieldDuplicate}},
+		"there by nobody":   {store.Which{At: "/", By: "nobody"}, store.NoAgent, store.Facts{Field: "by"}},
 		"no path":           {store.Which{At: "x"}, store.Invalid, store.Facts{Field: "at", Problem: errcode.FieldMalformed}},
 		"sent to nobody":    {store.Which{With: "nobody"}, store.NoAgent, store.Facts{Field: "with"}},
 		"written by nobody": {store.Which{By: "nobody"}, store.NoAgent, store.Facts{Field: "by"}},

@@ -132,12 +132,12 @@ func TestTake_serverStopped(t *testing.T) {
 	w := lead.task("/workspace/x", "all of it")
 	needs := map[string]string{}
 	last := ""
-	for i := range count {
+	for i, by := range s.many(count) {
 		var more []string
 		if i%4 == 3 {
 			more = []string{"--needs=" + last}
 		}
-		id := lead.task(w, fmt.Sprint(i), more...)
+		id := by.task(w, fmt.Sprint(i), more...)
 		if i%4 == 3 {
 			needs[id] = last
 		}
