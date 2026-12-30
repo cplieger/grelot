@@ -16,10 +16,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/pathinside"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/store"
 	"golang.org/x/net/http/httpguts"

@@ -83,7 +83,7 @@ func New(o *Options) *Server {
 		presence: newPresence(), posts: newPostLimit(), hub: hub, push: o.Push, metrics: m,
 		health:   health.NewStatus(health.WithLogger(o.Logger)),
 		needles:  append([]string{o.Config.Token.Reveal()}, doors.Secrets()...),
-		bearer:   httpserver.NewStaticTokenVerifier(o.Config.Token.Reveal()),
+		bearer:   httpserver.NewStaticTokenVerifier(o.Config.Token),
 		stopping: make(chan struct{}),
 		began:    now(),
 	}
