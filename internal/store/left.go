@@ -34,7 +34,7 @@ func (w work) leave(ctx context.Context, root int64) error {
 	err = w.runIf(ctx, err, "update items set "+emptyShell+" where id = ?1 and left_over = 0", root)
 	err = w.runIf(ctx, err, "delete from items where root = ? and left_over = 0", root)
 	err = w.runIf(ctx, err, "update items set over_at = ?1 where id = ?2", w.now, root)
-	err = w.runIf(ctx, err, endLeft+" and id = ?5", w.now, millis(w.keep.Left), w.shortened, millis(rule.Regret), root)
+	err = w.runIf(ctx, err, endLeft+" and id = ?4", millis(w.keep.Left), w.shortened, millis(rule.Regret), root)
 	for _, traces := range []string{
 		"delete from news where item in " + inRoots, "delete from places where item in " + inRoots, "delete from needs where item in " + inRoots,
 		"delete from asked where item in " + inRoots + " and who <> 1",
@@ -82,7 +82,7 @@ const (
 	emptyShell = "left_over = 1, " + noWords + ", answers = null, choices = null, rows = null, taken_back_at = null, " + plain
 	inRoots    = "(select id from items where root = ?1)"
 	ofWords    = "(select value ->> 'ID' from json_each(?2))"
-	// endLeft works out when what is left ends: ?2 after its root did, or never, and not before ?4 have gone by since ?3.
-	endLeft = "update items set ends_at = iif(?2 = 0, null, iif(over_at + ?2 <= ?3, ?3 + ?4, over_at + ?2)) where over_at is not null and ?1 > 0"
+	// endLeft works out when what is left ends: ?1 after its root did, or never. What is from before ?2 stays for ?3 from then.
+	endLeft = "update items set ends_at = iif(?1 = 0, null, iif(over_at <= ?2, max(over_at + ?1, ?2 + ?3), over_at + ?1)) where over_at is not null"
 	endRoot = "delete from items where root = ?"
 )

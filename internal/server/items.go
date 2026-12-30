@@ -69,7 +69,7 @@ func itemRows() []row {
 				"`state`: only work that stands in one of these ways, also what lies in other items.",
 				"`said_from`: only what was said from then on, or had something said to it.",
 				"`created_to`: only what was written until then.",
-				"`left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.",
+				"`left`: true for what is left of work that has ended, for as long as the settings say: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.",
 				"`offers`: true for what the agent can do with each of them now.",
 			),
 			Codes: []errcode.Code{httpwire.CodeBadQuery, store.NoAgent, store.SearchTooSlow},
@@ -92,7 +92,7 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.versions", Method: http.MethodGet, Path: pathItems + "/{id}/versions", List: true, Summary: "List the older versions of a document or work",
-			Description: explained("Each save of other words puts what a document or work said before aside, for 30 days: every version for a day, and then the last one of each day, in UTC. What the user saved stays as long as the item, and in a question to them for the year of that. The newest comes first. A message and a question have none.",
+			Description: explained("Each save of other words puts what a document or work said before aside, for as long as the settings say: every version for a day, and then the last one of each day, in UTC. What the user saved stays as long as the item, and in a question to them for the year of that. The newest comes first. A message and a question have none.",
 				"`saved_at`, `saved_by`: when somebody saved it, and who. items.get with that time as `at` gives it.",
 				"`title`, `text_bytes`: its title, and how long its text is. `current` stands only in the answer of items.get.",
 			),

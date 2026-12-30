@@ -5,6 +5,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func (h *home) keeps(k store.Keeping) {
 		if err != nil {
 			return err
 		}
-		return h.Shorten(ctx, tx)
+		return h.Resettle(ctx, tx)
 	}))
 }
 
@@ -52,7 +53,7 @@ func TestKeeping(t *testing.T) {
 		n, err = c.Ending(ctx, tx, k.Rule(nil))
 		return err
 	}))
-	if n != (store.Fewer{Message: 1, Everyone: 1, Work: 1}) {
+	if n != (store.Fewer{Message: 2, Everyone: 1, Work: 1}) {
 		t.Errorf("it would end %+v", n)
 	}
 	c.keeps(k)
@@ -75,7 +76,8 @@ func TestKeeping(t *testing.T) {
 	if !c.show("ann", work).Item.Left {
 		t.Fatal("the work did not end")
 	}
-	for days, want := range map[int64]time.Duration{30: 30 * day, 3650: 3650 * day, 0: 0} {
+	for _, days := range []int64{30, 3650, 0} {
+		want := time.Duration(days) * day
 		k.RecordDays = days
 		c.keeps(k)
 		if got := c.ends(work); want != 0 && !got.Equal(c.now().Add(want)) || want == 0 && !got.IsZero() {
@@ -94,7 +96,7 @@ func TestKeeping_names(t *testing.T) {
 	for _, x := range []struct {
 		hours int64
 		want  time.Duration
-	}{{20, 10 * time.Hour}, {2, day}, {720, day + 718*time.Hour}} {
+	}{{20, day}, {2, day}, {720, 720 * time.Hour}} {
 		k.NameHours = x.hours
 		c.keeps(k)
 		if got := c.who("eve").Ends.Sub(c.now()); got != x.want {
@@ -110,29 +112,99 @@ func TestKeeping_names(t *testing.T) {
 	}
 }
 
-// "A stored value that a new version no longer takes deletes nothing until a person has saved it again."
+// "Nothing from before a save that makes a number smaller ends earlier than a day after it", and only such a save gives that day.
+func TestKeeping_grace(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	k := store.NewSettings().Keeping.Default()
+	k.MessageDays, k.RecordDays = 365, 3650
+	c.keeps(k)
+	work := c.task("ann", atX)
+	c.done("ann", work)
+	c.passes(14*day + time.Minute)
+	if !c.show("ann", work).Item.Left {
+		t.Fatal("the work did not end")
+	}
+	c.passes(29*day + 20*time.Hour)
+	young := c.post("ann", atX, "").Item.ID
+	c.passes(23*time.Hour + 55*time.Minute)
+	saved := c.now()
+	k.MessageDays, k.RecordDays, k.NameHours = 1, 30, 2
+	c.keeps(k)
+	if got := c.ends(young); !got.Equal(saved.Add(day)) {
+		t.Errorf("a slip of the finger, and the message ends %v after the save", got.Sub(saved))
+	}
+	if got := c.ends(work); !got.Equal(saved.Add(day)) {
+		t.Errorf("the line of the work ends %v after the save", got.Sub(saved))
+	}
+	c.forward(20 * time.Hour)
+	k.WorkDays, k.NameHours = 99, 3
+	c.keeps(k)
+	if got := c.ends(young); !got.Equal(saved.Add(day)) {
+		t.Errorf("a save that makes nothing smaller, and the message ends %v after the first", got.Sub(saved))
+	}
+	fresh := c.post("ann", atX, "").Item.ID
+	kept, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 5 * time.Minute})
+	ok(t, err)
+	if a, b := c.ends(fresh), c.ends(kept.Item.ID); !a.Equal(c.now().Add(day)) || !b.Equal(c.now().Add(5*time.Minute)) {
+		t.Errorf("what came after it ends at %v and %v", a, b)
+	}
+}
+
+// "A stored value that a new version no longer takes deletes nothing until a person has saved it again": one of each kind, with
+// the end that it had before.
 func TestKeeping_noLongerTaken(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	c.keeps(store.NewSettings().Keeping.Default())
-	id := c.post("ann", atX, "").Item.ID
+	work := c.task("ann", atX)
+	c.done("ann", work)
+	c.passes(15 * day)
+	id, all := c.post("ann", atX, "").Item.ID, c.post("ann", store.Where{Everyone: true}, "").Item.ID
+	young := c.task("ann", atX)
+	c.done("ann", young)
 	d := c.document("ann", atX, "one").ID
 	c.forward(time.Minute)
 	c.save("ann", d, "two")
-	c.put(`update settings_sections set body = '{"message_days":9999,"everyone_days":7,"work_days":0,"record_days":3,"version_days":-1,"name_hours":1}' where name = 'keeping'`)
-	c.reply("eve", id, "a word in it") // whatever works its end out
-	c.passes(40 * day)
-	_, err := c.Night(t.Context())
-	ok(t, err)
-	if !c.ends(id).IsZero() || len(c.versions("ann", d)) != 1 {
-		t.Errorf("the message ends at %v, and %d versions are left", c.ends(id), len(c.versions("ann", d)))
+	c.put("update agents set ends_at = ? where ended_at is null", c.now().Add(day).UnixMilli())
+	c.put(`update settings_sections set body = '{"message_days":9999,"everyone_days":0,"work_days":0,"record_days":3,"version_days":-1,"name_hours":1}' where name = 'keeping'`)
+	c.stop()
+	c.open()
+	c.forward(5000 * day)
+	ok(t, c.Due(t.Context()))
+	if gone := c.sweep(); len(gone) != 0 {
+		t.Errorf("%v ended", gone)
 	}
 	if gone, err := c.EndNames(t.Context()); err != nil || len(gone) != 0 {
 		t.Errorf("%v ended, %v", gone, err)
 	}
+	_, err := c.Night(t.Context())
+	ok(t, err)
+	if n := len(c.versions("ann", d)); n != 1 {
+		t.Errorf("%d versions are left", n)
+	}
 	c.keeps(store.NewSettings().Keeping.Default())
-	if got := c.ends(id); !got.Equal(c.now().Add(day)) {
-		t.Errorf("saved again, it ends at %v", got)
+	for _, id := range []int64{id, all, young, work} {
+		if got := c.ends(id); !got.Equal(c.now().Add(day)) {
+			t.Errorf("saved again, %d ends at %v, want a day from %v", id, got, c.now())
+		}
+	}
+	if got := c.who("eve").Ends.Sub(c.now()); got != day {
+		t.Errorf("saved again, the name ends in %v", got)
+	}
+}
+
+// No name lasts longer than from now on, whatever was set in between.
+func TestKeeping_namesNeverLonger(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	k := store.NewSettings().Keeping.Default()
+	for _, hours := range []int64{720, 2, 720} {
+		k.NameHours = hours
+		c.keeps(k)
+	}
+	if got := c.who("eve").Ends.Sub(c.now()); got > 720*time.Hour {
+		t.Errorf("the name ends in %v", got)
 	}
 }
 
@@ -197,5 +269,68 @@ func TestNight_zone(t *testing.T) {
 	c.forward(time.Minute)
 	if did, err := c.Night(t.Context()); err != nil || !did {
 		t.Errorf("at three in Tokyo: %t, %v", did, err)
+	}
+}
+
+// Whatever somebody sets and whoever speaks: no name ends before its time, nor within a day of a save that made one shorter, and
+// none lasts longer than from the later of its last sign and the last save.
+func TestKeeping_randomNames(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(20) {
+		c, random := newCast(t), rand.New(rand.NewPCG(seed, 7))
+		names := []string{"ann", "eve", "joe"}
+		lasts := 24 * time.Hour
+		began := c.now()
+		sign, never, latest := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
+		speaks := func(name string) {
+			_, err := c.Caller(t.Context(), c.session(name))
+			ok(t, err)
+			sign[name], never[name], latest[name] = c.now(), time.Time{}, c.now().Add(lasts)
+		}
+		c.forward(time.Hour)
+		for _, name := range names {
+			speaks(name)
+		}
+		for range 150 {
+			switch random.IntN(6) {
+			case 0:
+				k := store.NewSettings().Keeping.Default()
+				k.NameHours = []int64{2, 3, 24, 48, 720, 2 + random.Int64N(100)}[random.IntN(6)]
+				now := time.Duration(k.NameHours) * time.Hour
+				c.keeps(k)
+				for name := range sign {
+					if now < lasts {
+						never[name] = c.now().Add(24 * time.Hour)
+					}
+					latest[name] = c.now().Add(now)
+					if never[name].After(latest[name]) {
+						latest[name] = never[name]
+					}
+				}
+				lasts = now
+			case 1:
+				if name := names[random.IntN(3)]; !sign[name].IsZero() {
+					speaks(name)
+				}
+			default:
+				c.forward(time.Duration(random.Int64N(int64(9 * time.Hour))))
+			}
+			gone, err := c.EndNames(t.Context())
+			ok(t, err)
+			for _, g := range gone {
+				if s, there := sign[g.Name]; there && (c.now().Before(s.Add(lasts)) || c.now().Before(never[g.Name])) {
+					t.Fatalf("seed %d: @%s ended %v after its last sign, with %v, and must not before %v", seed, g.Name, c.now().Sub(s), lasts, never[g.Name].Sub(began))
+				}
+				delete(sign, g.Name)
+			}
+			for name, s := range sign {
+				if c.now().After(latest[name].Add(time.Second)) {
+					t.Fatalf("seed %d: @%s is there %v after its last sign, with %v", seed, name, c.now().Sub(s), lasts)
+				}
+			}
+		}
+		if len(sign) == len(names) && seed == 0 {
+			t.Error("no name has ended, so nothing was asked")
+		}
 	}
 }

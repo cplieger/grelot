@@ -129,8 +129,8 @@ const inDays = int64(day / time.Millisecond)
 // happened, and knows nothing of how the store decides.
 type ledger struct {
 	book
-	k       rule.Keeping // how long things stay
-	short   int64        // when somebody last set that
+	k       rule.Keeping    // how long things stay
+	grace   map[int64]grace // of each root that was there when somebody last made one of the times shorter
 	was, is rows
 	at      int64            // when it was
 	opened  map[int64]int64  // when somebody last opened a root
@@ -199,7 +199,7 @@ func (l *ledger) mayEnd(root row, all []row, says func(row, string, ...any)) {
 			says(i, "nobody has dropped it, and it is gone")
 		}
 	}
-	if l.at < l.end(last, lasts) {
+	if l.at < l.end(root.id, last, lasts) {
 		says(root, "it ended %v after the last that anybody did in it, and it had %v", time.Duration(l.at-last)*time.Millisecond, time.Duration(lasts)*time.Millisecond)
 	}
 	if !slices.ContainsFunc(all, func(i row) bool { return i.work() }) && l.unheard[root.id] {
@@ -227,13 +227,16 @@ func (l *ledger) lasts(root row, all []row) (last, lasts int64) {
 	return last, lasts
 }
 
-// end is when something is over after so long, 0 for never. What was over when somebody set the time has a day more.
-func (l *ledger) end(last, lasts int64) int64 {
-	switch {
-	case lasts == 0:
+// grace is what a root was promised by a save: it stays until then, unless somebody does something in it that begins its time anew.
+type grace struct{ until, last int64 }
+
+// end is when a root is over after so long, 0 for never.
+func (l *ledger) end(root, last, lasts int64) int64 {
+	if lasts == 0 {
 		return math.MaxInt64
-	case last+lasts <= l.short:
-		return l.short + inDays
+	}
+	if g, promised := l.grace[root]; promised && g.last == last {
+		return max(last+lasts, g.until)
 	}
 	return last + lasts
 }
@@ -245,7 +248,7 @@ func (l *ledger) mustEnd(root row, all []row) bool {
 		}
 	}
 	last, lasts := l.lasts(root, all)
-	return l.at >= l.end(last, lasts) && !l.unheard[root.id]
+	return l.at >= l.end(root.id, last, lasts) && !l.unheard[root.id]
 }
 
 // leaves asks of all that was in a root that has ended whether each finished piece of work and each question to the user is
@@ -296,7 +299,7 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 
 // aYear: "for a year, counted from the day its root ended, all of it together".
 func (l *ledger) aYear(root row, all []row, says func(row, string, ...any)) {
-	over := l.at >= l.end(l.over[root.id], l.k.Left.Milliseconds())
+	over := l.at >= l.end(root.id, l.over[root.id], l.k.Left.Milliseconds())
 	for _, i := range all {
 		if is, there := l.is[i.id]; there == over {
 			says(i, "the year of what is left is over: %t, and it is there: %t", over, there)
@@ -788,7 +791,26 @@ func (p *everybody) sets() string {
 		k.RecordDays = 0
 	}
 	p.keeps(k)
-	p.k, p.short = k.Rule(nil), p.model(p.now().UnixMilli())
+	before := p.k
+	p.k = k.Rule(nil)
+	for _, t := range [][2]time.Duration{{p.k.Message, before.Message}, {p.k.Everyone, before.Everyone}, {p.k.Work, before.Work}, {p.k.Left, before.Left}, {p.k.Version, before.Version}, {p.k.Name, before.Name}} {
+		if t[0] == 0 || t[1] != 0 && t[0] >= t[1] {
+			continue
+		}
+		p.grace = map[int64]grace{}
+		in := map[int64][]row{}
+		for _, i := range p.is {
+			in[i.root] = append(in[i.root], i)
+		}
+		for id, all := range in {
+			last, _ := p.ledger.lasts(p.is[id], all)
+			if p.is[id].left {
+				last = p.over[id]
+			}
+			p.grace[id] = grace{p.model(p.now().UnixMilli()) + inDays, last}
+		}
+		break
+	}
 	p.put("update agents set ends_at = ? where ended_at is null", p.now().Add(1000*day).UnixMilli())
 	return fmt.Sprintf("the user sets %+v", k)
 }

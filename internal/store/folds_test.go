@@ -3,7 +3,6 @@
 package store_test
 
 import (
-	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -129,16 +128,25 @@ func TestList_large(t *testing.T) {
 	c := newCast(t)
 	c.put(`with recursive n(i) as (select 1000 union all select i + 1 from n where i < 100999) insert into items(id, root, parent, depth, author, path, title, text, text_fold, said_at, created_at)
 		select i, i, null, 0, ?1, '/workspace/x' || (i % 50), 'title ' || i, t, iif(i % 3 = 0, t, null), ?2 + i, ?2 + i from (select i, 'number ' || i || replace(hex(zeroblob(165)), '00', 'a word') as t from n)`, c.id["ann"], c.now().UnixMilli())
-	for name, which := range map[string]store.Which{
-		"a list":     {At: "/"},
-		"last word":  {At: "/", Said: true},
-		"one word":   {At: "/", Find: []string{"50999"}},
-		"two words":  {At: "/", Find: []string{"number", "50999"}},
-		"five words": {At: "/", Find: []string{"word", "number", "title", "a", "50999"}},
-		"nothing":    {At: "/", Find: []string{"zebra"}},
+	for name, b := range map[string]struct {
+		which store.Which
+		first int64
+		total int
+	}{
+		"a list":     {store.Which{At: "/"}, 100_999, 100_000},
+		"last word":  {store.Which{At: "/", Said: true}, 100_999, 100_000},
+		"one word":   {store.Which{At: "/", Find: []string{"50999"}}, 50_999, 1},
+		"two words":  {store.Which{At: "/", Find: []string{"number", "50999"}}, 50_999, 1},
+		"five words": {store.Which{At: "/", Find: []string{"word", "number", "title", "a", "50999"}}, 50_999, 1},
+		"below one":  {store.Which{At: "/workspace/x7", Find: []string{"word"}}, 100_957, 2000},
+		"nothing":    {store.Which{At: "/", Find: []string{"zebra"}}, 0, 0},
 	} {
 		began := time.Now()
-		l, err := c.List(t.Context(), c.id["eve"], which, store.Page{})
-		fmt.Printf("%-10s %4d ms, %d of %d %v\n", name, time.Since(began).Milliseconds(), len(l.Items), l.Total, err)
+		l, err := c.List(t.Context(), c.id["eve"], b.which, store.Page{})
+		ok(t, err)
+		t.Logf("%-10s %4d ms", name, time.Since(began).Milliseconds())
+		if l.Total != b.total || b.total > 0 && l.Items[0].ID != b.first {
+			t.Errorf("%s: %d in all, and the first is %+v, want %d and %d", name, l.Total, l.Items[:min(1, len(l.Items))], b.total, b.first)
+		}
 	}
 }

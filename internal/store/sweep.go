@@ -5,6 +5,8 @@ package store
 import (
 	"context"
 	"slices"
+
+	"github.com/cplieger/grelot/internal/rule"
 )
 
 // Sweep ends the roots whose time is over, each with all that lies in it and in a
@@ -28,9 +30,16 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 
 // end ends a root, or takes away what was left of one, when its time is still over.
 func (w work) end(ctx context.Context, id int64) (bool, error) {
-	left, err := scanned(ctx, w, []any{new(int)}, "select 1 from items where id = ? and left_over = 1 and ends_at <= ?", id, w.now)
-	if err != nil || left {
-		return left, w.runIf(ctx, err, endRoot, id)
+	err := w.run(ctx, endLeft+" and id = ?4", millis(w.keep.Left), w.shortened, millis(rule.Regret), id) // that may have changed
+	var left, over bool
+	if err == nil {
+		left, err = scanned(ctx, w, []any{&over}, "select coalesce(ends_at <= ?2, 0) from items where id = ?1 and left_over = 1", id, w.now)
+	}
+	if err != nil || left && !over {
+		return false, err
+	}
+	if left {
+		return true, w.run(ctx, endRoot, id)
 	}
 	r, found, err := w.ending(ctx, id)
 	if err != nil || !found {

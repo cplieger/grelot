@@ -62,8 +62,12 @@ func (s *Store) Unanswered(ctx context.Context, on Session) (wake Wake, since ti
 		since = at.Time
 		return wake, err
 	})
-	if off := time.UnixMilli(s.started).Sub(s.ran); err == nil && !since.After(s.ran) {
-		since = since.Add(off)
+	if started := at(s.started); err == nil && since.Before(started) { // it was off since the later of the two
+		off := s.ran
+		if since.After(off) {
+			off = since
+		}
+		since = since.Add(started.Sub(off))
 	}
 	return wake, since, err
 }

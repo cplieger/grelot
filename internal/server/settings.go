@@ -4,7 +4,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -81,7 +80,7 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 					if len(st.Changed) == 0 {
 						return nil
 					}
-					return s.store.Shorten(ctx, tx)
+					return s.store.Resettle(ctx, tx)
 				},
 			},
 			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store"},
@@ -95,39 +94,25 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 // settingRules look at what a section cannot see by itself.
 type settingRules struct{ s *Server }
 
-// shorter is a number that a person alone makes smaller. 0 is for ever where never says so, and none otherwise.
-type shorter struct {
-	field    string
-	was, now int64
-	never    bool
-}
-
-func (x shorter) judge(ctx context.Context, f *settingsapi.Findings) {
-	less := x.now < x.was
-	if x.never {
-		less = x.now != 0 && (x.was == 0 || less)
-	}
-	if less && !isPerson(ctx) {
-		f.Refuse(x.field, codePersonOnly, x.field)
+// less refuses a smaller number to all but a person.
+func less(ctx context.Context, f *settingsapi.Findings, field string, is bool) {
+	if is && !isPerson(ctx) {
+		f.Refuse(field, codePersonOnly, field)
 	}
 }
 
 func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, before *store.Keeping, now store.Keeping) error {
-	was := r.s.store.Settings().Keeping.Default()
+	was, is := rule.Default, r.s.store.Settings().Rule(now)
 	if before != nil {
-		was = *before
+		was = r.s.store.Settings().Rule(*before)
 	}
-	for _, x := range []shorter{
-		{"message_days", was.MessageDays, now.MessageDays, false},
-		{"everyone_days", was.EveryoneDays, now.EveryoneDays, false},
-		{"work_days", was.WorkDays, now.WorkDays, false},
-		{"record_days", was.RecordDays, now.RecordDays, true},
-		{"version_days", was.VersionDays, now.VersionDays, false},
-		{"name_hours", was.NameHours, now.NameHours, false},
-	} {
-		x.judge(ctx, f)
-	}
-	n, err := r.s.store.Ending(ctx, q, now.Rule(nil))
+	less(ctx, f, "message_days", rule.Less(is.Message, was.Message))
+	less(ctx, f, "everyone_days", rule.Less(is.Everyone, was.Everyone))
+	less(ctx, f, "work_days", rule.Less(is.Work, was.Work))
+	less(ctx, f, "record_days", rule.Less(is.Left, was.Left))
+	less(ctx, f, "version_days", rule.Less(is.Version, was.Version))
+	less(ctx, f, "name_hours", rule.Less(is.Name, was.Name))
+	n, err := r.s.store.Ending(ctx, q, r.s.store.Settings().Rule(now))
 	if err != nil {
 		return err
 	}
@@ -145,9 +130,9 @@ func (r *settingRules) backups(ctx context.Context, _ sqlitestore.Queryer, f *se
 	if before != nil {
 		was = *before
 	}
-	for _, x := range []shorter{{"nightly", int64(was.Nightly), int64(now.Nightly), false}, {"by_hand", int64(was.ByHand), int64(now.ByHand), false}, {"by_key", int64(was.ByKey), int64(now.ByKey), false}} {
-		x.judge(ctx, f)
-	}
+	less(ctx, f, "nightly", now.Nightly < was.Nightly)
+	less(ctx, f, "by_hand", now.ByHand < was.ByHand)
+	less(ctx, f, "by_key", now.ByKey < was.ByKey)
 	return nil
 }
 
@@ -170,7 +155,7 @@ func (r *settingRules) paths(ctx context.Context, q sqlitestore.Queryer, f *sett
 // settingsSay is what the calls of the settings mean, beside what the library says of them.
 var settingsSay = map[string]string{
 	"settings.general.save": explained(" It is one:", "`time_zone`: the name of the time zone that a day is counted in, such as `Europe/Paris`, `UTC` at first. The backup of the night and the older versions of a day go by it. The log stays in UTC."),
-	"settings.keeping.save": explained(" A shorter time deletes what is older, one day after the save at the earliest, and only a person makes one shorter. The check says how much of each that is. A number that a new version does not take any more ends nothing until it is saved again. They are:",
+	"settings.keeping.save": explained(" A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are:",
 		"`message_days`: a message goes so long after the last word in it. 1 to 365, 3 at first.",
 		"`everyone_days`: the same for one that was sent to everybody. 1 to 365, 7 at first.",
 		"`work_days`: finished work goes so long after the last word in it, or after somebody last opened it, and keeps one line. 1 to 365, 14 at first.",
@@ -178,7 +163,7 @@ var settingsSay = map[string]string{
 		"`version_days`: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.",
 		"`name_hours`: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.",
 	),
-	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent it takes nothing new, while reading, deleting and finishing go on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first."),
+	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first."),
 	"settings.backups.save": explained(" Only a person keeps fewer. They are:",
 		"`hour`: the hour of the backup of the night, 2 at first.",
 		"`nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",
@@ -187,17 +172,17 @@ var settingsSay = map[string]string{
 	"settings.log.save":   explained(" It is one:", "`level`: `debug`, `info`, `warn` or `error`, `info` at first."),
 }
 
-// level has the log say as much as this.
-func (s *Server) level(name string) error {
+// level has the log say as much as this, or as at first when this version does not know the name any more.
+func (s *Server) level(ctx context.Context, name string) {
 	if s.logLevel == nil {
-		return nil
+		return
 	}
 	var l slog.Level
-	err := l.UnmarshalText([]byte(name))
-	if err == nil {
-		s.logLevel.Set(l)
+	if err := l.UnmarshalText([]byte(name)); err != nil {
+		l = slog.LevelInfo
+		s.log.WarnContext(ctx, "settings.level.unknown", "level", name)
 	}
-	return err
+	s.logLevel.Set(l)
 }
 
 // takes refuses what would add to a store that is nearly full. The user can always say something.
@@ -222,5 +207,7 @@ func (s *Server) takeOver(ctx context.Context) error {
 	if s.backups != nil {
 		err = s.backups.SetKeep(store.Keep(set.Backups))
 	}
-	return errors.Join(err, s.store.Limit(ctx, set.MaxMB), s.level(set.Level))
+	s.store.Limit(set.MaxMB)
+	s.level(ctx, set.Level)
+	return err
 }

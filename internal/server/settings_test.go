@@ -3,10 +3,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -176,7 +178,7 @@ func TestSettings_shorter(t *testing.T) {
 		k := section[store.Keeping](l, "keeping").Value
 		k.MessageDays = 1
 		check := say[httpwire.Checked](l, "user", "POST", "/api/settings/keeping/check", sent[store.Keeping]{k})
-		if b, _ := json.Marshal(check); !strings.Contains(string(b), `"code":"ends_messages","count":2`) {
+		if b, _ := json.Marshal(check); !strings.Contains(string(b), `"code":"ends_messages","count":3`) {
 			t.Errorf("the check says %s", b)
 		}
 		if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
@@ -311,9 +313,7 @@ func TestStore_nearlyFull(t *testing.T) {
 	}
 	message, work, doc := post(wire.NewItem{}).Item.ID, post(wire.NewItem{Task: true}).Item.ID, post(wire.NewItem{Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 60000))})
 	l.set.Store(&store.Set{MaxMB: 1, Zone: time.UTC, Root: "/workspace"})
-	if err := errors.Join(l.store.Limit(t.Context(), 2), l.store.DB().Limit(t.Context(), sqlitestore.NoLimit)); err != nil { // a tenth of a real one is room enough
-		t.Fatal(err)
-	}
+	l.store.Limit(1) // less than there is already
 	refused := func(who, method, at string, body any, tag string) string {
 		r := l.request(who, method, at, body)
 		if tag != "" {
@@ -326,12 +326,6 @@ func TestStore_nearlyFull(t *testing.T) {
 		}
 		e, _ := httpwire.DecodeEnvelope(w.Body.Bytes())
 		return string(e.Code)
-	}
-	full := func() bool { is, err := l.store.Full(t.Context()); return err == nil && is }
-	for !full() {
-		if got := refused("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "t", Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 9000))}, ""); got != "" {
-			t.Fatalf("before it is full: %s", got)
-		}
 	}
 	const no = condFull
 	for _, c := range []struct {
@@ -368,29 +362,57 @@ func TestStore_nearlyFull(t *testing.T) {
 			t.Errorf("%s of %s: %q, want %q", c.method, c.at, got, c.want)
 		}
 	}
-	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.began"), "condition.began "+condFull) {
+	for range 20 { // more than any hole in the file
+		if got := refused("user", "POST", "/api/items", wire.NewItem{Answers: doc.Item.ID, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 3000))}, ""); got != "" {
+			t.Errorf("the user cannot answer any more: %s", got)
+			break
+		}
+	}
+	if err := errors.Join(l.store.Beat(t.Context()), l.store.Due(t.Context())); err != nil {
+		t.Errorf("the minutes do not go on: %v", err)
+	}
+	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.began"), "condition.began "+condFull) || !slices.Contains(l.told("condition.began"), "condition.began store_limit_reached") {
 		t.Errorf("nobody hears that it takes nothing new: %v, %v", l.told("condition.began"), err)
 	}
 }
 
-// A disk with little room is said, also without a number.
-func TestConditions_diskLow(t *testing.T) {
-	for name, c := range map[string]struct {
-		free, all int64
-		low       bool
-	}{
-		"much":               {100 << 30, 1000 << 30, false},
-		"less than 2 GB":     {2<<30 - 1, 20 << 30, true},
-		"less than 5 in 100": {40 << 30, 1000 << 30, true},
-	} {
-		s, err := store.Open(t.Context(), store.Config{Dir: t.TempDir(), Version: "test", Disk: func(string) (int64, int64, error) { return c.free, c.all, nil }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		codes, err := s.Wrong(t.Context())
-		if err != nil || slices.Contains(codes, "store_disk_low") != c.low {
-			t.Errorf("%s: %v, %v", name, codes, err)
-		}
-		_ = s.Close(t.Context())
+// What this version no longer takes counts as for ever, so whoever gives it a number again makes it shorter.
+func TestSettings_keyAndANumberNoLongerTaken(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	l.register("ann")
+	k := section[store.Keeping](l, "keeping").Value
+	k.MessageDays = 9
+	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update settings_sections set body = replace(replace(body, '"record_days":365', '"record_days":3'), '"message_days":9', '"message_days":0') where name = 'keeping'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	k.MessageDays, k.VersionDays = 365, 31
+	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.message_days person_shortens", "value.record_days person_shortens"}) {
+		t.Errorf("a key begins the deleting again: %v", got)
+	}
+}
+
+// A level that this version does not know any more is no reason not to start.
+func TestSettings_levelNoLongerKnown(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	l.logLevel = new(slog.LevelVar)
+	if w := saves(l, "user", "log", store.Log{Level: "error"}); w.Code != http.StatusOK || l.logLevel.Level() != slog.LevelError {
+		t.Fatalf("%d, and it logs %v", w.Code, l.logLevel.Level())
+	}
+	if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update settings_sections set body = '{"level":"loud"}' where name = 'log'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.takeOver(t.Context()); err != nil || l.logLevel.Level() != slog.LevelInfo || !strings.Contains(l.log.String(), "settings.level.unknown") {
+		t.Errorf("%v, and it logs %v", err, l.logLevel.Level())
 	}
 }

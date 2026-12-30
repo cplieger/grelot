@@ -18,7 +18,7 @@ curl -s -X PUT -H "$token" -H "Grelot-Machine: admin" -H "Grelot-Session: curl:1
 
 ## How long things stay
 
-These are in the section `keeping`. A shorter time deletes what is older. What would end at once stays one more day, so you can put a mistake right.
+These are in the section `keeping`. A shorter time deletes what is older. After such a save nothing that is there ends for one day, so you can put a mistake right.
 
 | Field | What it means | At first | From, to |
 | --- | --- | --- | --- |

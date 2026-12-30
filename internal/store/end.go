@@ -46,11 +46,11 @@ func (w work) unreadIn(ctx context.Context, root int64) ([]rule.Unread, error) {
 	}, stillToRead, root)
 }
 
-// endOf is when a root ends. One whose time was over when somebody shortened that has [rule.Regret] more.
+// endOf is when a root ends. One whose time ran already when somebody made a time shorter stays for [rule.Regret] from then.
 func (w work) endOf(r *rule.Root) (time.Time, bool) {
 	end, ends := r.Ends(&w.keep)
-	if ends && !end.After(at(w.shortened)) {
-		end = at(w.shortened).Add(rule.Regret)
+	if grace := at(w.shortened).Add(rule.Regret); ends && !r.From().After(at(w.shortened)) && end.Before(grace) {
+		end = grace
 	}
 	return end, ends
 }

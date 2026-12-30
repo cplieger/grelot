@@ -124,7 +124,7 @@ func (s *server) later(d time.Duration) {
 		s.t.Fatal(err)
 	}
 	err = st.DB().Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, `update items set created_at = created_at - ?1, said_at = said_at - ?1, opened_at = opened_at - ?1, ends_at = ends_at - ?1, finished_at = finished_at - ?1,
+		_, err := tx.ExecContext(ctx, `update items set created_at = created_at - ?1, said_at = said_at - ?1, opened_at = opened_at - ?1, ends_at = ends_at - ?1, over_at = over_at - ?1, finished_at = finished_at - ?1,
 			rests_at = rests_at - ?1, closes_at = closes_at - ?1, closed_at = closed_at - ?1, saved_at = saved_at - ?1`, d.Milliseconds())
 		if err == nil {
 			_, err = tx.ExecContext(ctx, "update versions set saved_at = saved_at - ?1, aside_at = aside_at - ?1", d.Milliseconds())

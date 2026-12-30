@@ -47,20 +47,21 @@ var part = sqlitestore.Part{
 	Name:  "app",
 	Steps: []sqlitestore.Step{{SQL: tables}},
 	// The key of a machine opens the server.
-	Secret:   []string{"machines.key"},
-	Restored: anew, WentBack: anew,
+	Secret: []string{"machines.key"},
 }
 
 // anew has a store that was put back take no page and no wake of before for one of its own, and wake again whoever has something
-// to read in it. Where no file of today says which numbers were given out since, those of the items go on far behind the last one:
-// a link of today must not lead to something else.
-func anew(ctx context.Context, today, tx *sqlitestore.Tx) error {
+// to read in it. Where no file of today says which numbers were given out since, those of the items go on far behind the last one,
+// 10,000 for each day of the backup and one more: a link of today must not lead to something else.
+func anew(ctx context.Context, today, tx *sqlitestore.Tx, now time.Time) error {
 	_, err := tx.ExecContext(ctx, "update clock set restored = 1, mark = "+newMark)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, "update agents set signalled_at = null where signalled_at is not null")
 	}
 	if err == nil && today == nil {
-		_, err = tx.ExecContext(ctx, "update sqlite_sequence set seq = seq + 10000 where name = 'items'")
+		if _, err = tx.ExecContext(ctx, "insert into sqlite_sequence(name, seq) select 'items', 0 where not exists(select 1 from sqlite_sequence where name = 'items')"); err == nil {
+			_, err = tx.ExecContext(ctx, "update sqlite_sequence set seq = seq + 10000 * (1 + max(0, ?1 - (select ran_at from clock)) / 86400000) where name = 'items'", now.UnixMilli())
+		}
 	}
 	return err
 }
@@ -75,8 +76,6 @@ type Config struct {
 	// Dir is the folder of the app's data. The live files lie in sqlite-live
 	// below it, the backups in backups.
 	Dir string
-	// Disk says how much of the disk of a folder is free and how large it is. Nil asks the system.
-	Disk func(dir string) (free, all int64, err error)
 	// Version is the app's.
 	Version string
 	// Old takes only a store that is there: a first start is not for a command to make.
@@ -91,9 +90,15 @@ func (c Config) library() sqlitestore.Config {
 }
 
 func (c Config) with(s *Settings) sqlitestore.Config {
+	now, ours := c.Now, part
+	if now == nil {
+		now = time.Now
+	}
+	ours.Restored = func(ctx context.Context, today, tx *sqlitestore.Tx) error { return anew(ctx, today, tx, now()) }
+	ours.WentBack = ours.Restored
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
-		Files: []sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), part}}},
+		Files: []sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), ours}}},
 	}
 }
 
@@ -105,8 +110,6 @@ type Store struct {
 	log *slog.Logger
 
 	sections *Settings
-	disk     func(dir string) (free, all int64, err error)
-	dir      string
 	most     atomic.Int64 // how many bytes the store may have, 0 for no limit
 
 	started int64
@@ -127,10 +130,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, sections: sections, disk: c.Disk, dir: c.Dir, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
-	if s.disk == nil {
-		s.disk = diskOf
-	}
+	s := &Store{set: set, sections: sections, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
 	if s.now == nil {
 		s.now = time.Now
 	}

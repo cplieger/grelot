@@ -109,6 +109,14 @@ func (s *Server) backupNights(ctx context.Context) {
 	}
 }
 
+// untilNight is how long it is from now to the night after a time. It is over at once when the clock was set back since.
+func untilNight(began, now time.Time, zone *time.Location) time.Duration {
+	if now.Before(began) {
+		return 0
+	}
+	return rule.Night(began.In(zone)).Sub(now)
+}
+
 // rests waits, and is false when the server stops meanwhile.
 func rests(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
@@ -135,11 +143,11 @@ func (s *Server) nights(ctx context.Context) {
 			s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
 		}
 		for {
-			next := rule.Night(began.In(s.set.Load().Zone))
-			if !s.now().Before(next) {
+			wait := untilNight(began, s.now(), s.set.Load().Zone)
+			if wait <= 0 {
 				break
 			}
-			if !rests(ctx, min(next.Sub(s.now()), time.Hour)) { // the clock can be set, and the zone
+			if !rests(ctx, min(wait, time.Hour)) { // the clock can be set, and the zone
 				return
 			}
 		}

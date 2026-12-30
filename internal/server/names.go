@@ -46,7 +46,7 @@ func nameRows() []row {
 		once(row{
 			nameless: true,
 			Name:     "me.leave", Method: http.MethodPost, Path: "/me/leave", Summary: "End one's name",
-			Description: explained("Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.",
+			Description: explained("Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.",
 				"`name`, `until`: the name, left out without one, and until when its agent can come back to it.",
 				"`free`: the open work and the documents that nobody has now.",
 			),

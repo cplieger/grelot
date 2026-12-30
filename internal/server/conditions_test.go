@@ -200,3 +200,20 @@ func TestWait_reactionOverAStart(t *testing.T) {
 		}
 	})
 }
+
+// A clock that was set back by a month makes nobody wait a month for the next night.
+func TestNights_clockSetBack(t *testing.T) {
+	began := time.Date(2026, 12, 30, 3, 0, 1, 0, time.UTC)
+	for name, c := range map[string]struct {
+		now  time.Time
+		want time.Duration
+	}{
+		"an hour later":    {began.Add(time.Hour), 23*time.Hour - time.Second},
+		"the next night":   {began.Add(24 * time.Hour), 0},
+		"a month set back": {began.Add(-30 * 24 * time.Hour), 0},
+	} {
+		if got := untilNight(began, c.now, time.UTC); max(got, 0) != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}

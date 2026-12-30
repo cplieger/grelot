@@ -60,7 +60,7 @@ func TestLeft(t *testing.T) {
 	s.later(2 * 24 * time.Hour)
 	until(t, "the end of the work", s.log, func() bool { return strings.Contains(s.log.String(), "items.sweep.done") })
 
-	ann.ok("", "show", "/workspace/x").says("Nothing is at /workspace/x.", "Not in this list is what is left of the last year, finished work and questions to @user, 4 lines: add --find='<word>'.")
+	ann.ok("", "show", "/workspace/x").says("Nothing is at /workspace/x.", "Not in this list is what is left of what has ended, finished work and questions to @user, 4 lines: add --find='<word>'.")
 	eve.ok("", "show", "/workspace", "--find=tables").says("1 at /workspace, with \"tables\"", tables+" @ann", "in "+w+" at /workspace/x", "done by @eve, 20", "all that is left of it", "| Write the tables | nine tables | Move to SQLite")
 	eve.ok("", "show", "@ann", "--find=hole").says(private+" @ann", "| closed")
 	ann.ok("", "show", queries).says("all that is left of it, goes 20", "dropped by @ann", "| nobody reads the old ones").silent("Done when")

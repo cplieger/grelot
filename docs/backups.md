@@ -75,10 +75,10 @@ The server writes one line when something begins to be wrong (`condition.began`)
 | `store_damaged` | the nightly check has found damage in the store |
 | `store_saves_failing` | the disk has refused every save for two minutes |
 | `store_end_unknown` | the disk failed in the middle of a save, and the server has to start again |
-| `store_disk_low` | the disk of the store has less than 2 GB or 5 percent left, or too little room for a backup or an update |
+| `store_disk_low` | the disk has too little room for a backup or an update |
 | `store_limit_near` | the store has more than four fifths of its largest size |
 | `store_takes_nothing_new` | the store has nine tenths of its largest size, and takes nothing new |
-| `store_limit_reached` | the store has reached its largest size |
+| `store_limit_reached` | the store is larger than its largest size |
 | `store_log_long` | the log of the store does not get shorter, as on a slow disk |
 | `store_words_stay` | the text of messages that were taken back is still in the file of the store |
 | `clock_failing` | some names or messages do not end in time |

@@ -155,7 +155,7 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 		is += ", by @" + l.by
 	}
 	if p.Left > 0 {
-		defer r.out.say("Not in this list is what is left of the last year, finished work and questions to @user, %s: add --find='<word>'.", count(p.Left, "line"))
+		defer r.out.say("Not in this list is what is left of what has ended, finished work and questions to @user, %s: add --find='<word>'.", count(p.Left, "line"))
 	}
 	if len(p.Items) == 0 {
 		r.out.say("Nothing is %s.", is)

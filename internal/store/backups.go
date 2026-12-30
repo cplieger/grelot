@@ -7,7 +7,6 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
-	"syscall"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -52,30 +51,23 @@ func (s *Store) Ran() time.Time { return s.ran }
 // Wrong are the codes of the library for what is wrong with the file now. With an error they are those that could be asked.
 func (s *Store) Wrong(ctx context.Context) ([]string, error) {
 	st, err := s.db.State(ctx)
-	codes := slices.DeleteFunc(st.Conditions(), func(c string) bool { return c == sqlitestore.CondDiskLow })
-	free, all, unknown := s.disk(s.dir)
-	if unknown == nil && (free < lowDisk || free < all/20 || free < st.Bytes) {
-		codes = append(codes, sqlitestore.CondDiskLow)
+	codes := st.Conditions()
+	if err != nil && st.DiskBytes == 0 { // it was not measured
+		codes = slices.DeleteFunc(codes, func(c string) bool { return c == sqlitestore.CondDiskLow })
+	}
+	switch most, used := s.most.Load(), st.Bytes-st.FreeBytes; {
+	case err != nil || most == 0:
+	case used >= most:
+		codes = append(codes, sqlitestore.CondFull)
+	case used >= most/10*8:
+		codes = append(codes, sqlitestore.CondNearFull)
 	}
 	return codes, err
 }
 
-// lowDisk is how much has to be free on the disk of the store, and a twentieth of it, before somebody is warned.
-const lowDisk = 2 << 30
-
-func diskOf(dir string) (free, all int64, err error) {
-	var fs syscall.Statfs_t
-	if err := syscall.Statfs(dir, &fs); err != nil {
-		return 0, 0, err
-	}
-	return int64(fs.Bavail) * fs.Bsize, int64(fs.Blocks) * fs.Bsize, nil //nolint:gosec // no disk has so many
-}
-
-// Limit has the store grow no further than this, 0 for no limit.
-func (s *Store) Limit(ctx context.Context, mb int64) error {
-	s.most.Store(mb << 20)
-	return s.db.Limit(ctx, mb<<20)
-}
+// Limit is how large the store may become, 0 for no limit. The library gets none: at its own not even the user could say
+// something, and no name would end.
+func (s *Store) Limit(mb int64) { s.most.Store(mb << 20) }
 
 // Full says that the store has nine tenths of the size that it may have.
 func (s *Store) Full(ctx context.Context) (bool, error) {
@@ -85,6 +77,34 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 	}
 	st, err := s.db.State(ctx)
 	return err == nil && st.Bytes-st.FreeBytes >= most/10*9, err
+}
+
+// Kept is how many backups stay by the settings of a store that is closed, for a command that makes one. It is nil when nobody can
+// read that, and then the command cannot make one either.
+func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
+	all, err := sqlitestore.Examine(ctx, c.library())
+	if err != nil || slices.ContainsFunc(all, func(x sqlitestore.Examined) bool { return x.Err != nil || x.Behind }) {
+		return nil
+	}
+	sections := NewSettings()
+	set, err := sqlitestore.Open(ctx, c.with(sections))
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = set.Close(context.WithoutCancel(ctx)) }()
+	db, err := set.DB(FileName)
+	if err != nil {
+		return nil
+	}
+	var kept map[string]backup.Keep
+	if db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		st, err := sections.Backups.Get(ctx, tx)
+		kept = Keep(st.Value)
+		return err
+	}) != nil {
+		return nil
+	}
+	return kept
 }
 
 // Keep is how many backups stay, for the library.

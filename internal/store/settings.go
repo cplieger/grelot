@@ -4,6 +4,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -153,6 +155,26 @@ func (w work) keeping(ctx context.Context) (rule.Keeping, error) {
 	return st.Value.Rule(st.Invalid), nil
 }
 
+// Rule is what a section says that was stored before.
+func (s *Settings) Rule(k Keeping) rule.Keeping {
+	var bad refused
+	s.Keeping.Check(&bad, k)
+	return k.Rule(errcode.FieldErrors(bad))
+}
+
+// refused are the fields that a check of a section refuses.
+type refused errcode.FieldErrors
+
+// Refuse is that of [settings.Findings].
+func (r *refused) Refuse(path string, code errcode.Code, _ ...string) {
+	*r = append(*r, errcode.Field{Path: path, Code: code})
+}
+
+// RefuseRange is that of [settings.Findings].
+func (r *refused) RefuseRange(path string, limits errcode.Range, _ ...string) {
+	*r = append(*r, errcode.Field{Path: path, Code: errcode.FieldRange, Range: &limits})
+}
+
 // Settings are the sections of this store.
 func (s *Store) Settings() *Settings { return s.sections }
 
@@ -196,19 +218,56 @@ func (w work) zone(ctx context.Context) (*time.Location, error) {
 	return time.UTC, nil
 }
 
-// Shorten works out anew when everything ends, in the save that has changed how long things stay. What would end at once has
-// [rule.Regret] more.
-func (s *Store) Shorten(ctx context.Context, tx *sqlitestore.Tx) error {
+// applied is how long things stay by what every end in the store was worked out with.
+func (w work) applied(ctx context.Context) (k rule.Keeping, err error) {
+	text, _, err := one[sql.Null[string]](ctx, w, "select keeping from clock")
+	if err != nil || !text.Valid {
+		return rule.Default, err
+	}
+	err = json.Unmarshal([]byte(text.V), &k)
+	return k, err
+}
+
+func (w work) apply(ctx context.Context, k *rule.Keeping) error {
+	text, err := json.Marshal(k)
+	return w.runIf(ctx, err, "update clock set keeping = ?1 where keeping is not ?1", string(text))
+}
+
+// stillTaken notes at a start which times this version no longer takes. They are for ever, and each number that somebody gives
+// them is shorter.
+func (w work) stillTaken(ctx context.Context) error {
+	k, err := w.applied(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range [][2]*time.Duration{{&k.Message, &w.keep.Message}, {&k.Everyone, &w.keep.Everyone}, {&k.Work, &w.keep.Work}, {&k.Left, &w.keep.Left}, {&k.Version, &w.keep.Version}, {&k.Name, &w.keep.Name}} {
+		if *t[1] == 0 {
+			*t[0] = 0
+		}
+	}
+	return w.apply(ctx, &k)
+}
+
+// Resettle works out anew when everything ends, in the save that has changed how long things stay. When that makes one of the
+// times shorter, nothing that is there ends within [rule.Regret] of it.
+func (s *Store) Resettle(ctx context.Context, tx *sqlitestore.Tx) error {
 	w := s.work(tx)
 	if _, err := w.begin(ctx, s.gap); err != nil {
 		return err
 	}
-	w.shortened = w.now
-	var before int64
-	_, err := scanned(ctx, w, []any{&before}, "select name_ms from clock")
-	err = w.runIf(ctx, err, "update clock set shortened_at = ?1, name_ms = ?2, thinned_at = ?3", w.now, millis(w.keep.ForNames()), w.now+millis(rule.Regret))
-	err = w.runIf(ctx, err, "update agents set ends_at = max(ends_at + ?1, iif(ends_at + ?1 <= ?2, ?2 + ?3, 0)) where ended_at is null and id > 1", millis(w.keep.ForNames())-before, w.now, millis(rule.Regret))
-	err = w.runIf(ctx, err, endLeft, w.now, millis(w.keep.Left), w.shortened, millis(rule.Regret))
+	was, err := w.applied(ctx)
+	if err == nil {
+		err = w.apply(ctx, &w.keep)
+	}
+	var grace int64
+	if w.keep.Shorter(&was) {
+		w.shortened, grace = w.now, w.now+millis(rule.Regret)
+		err = w.runIf(ctx, err, "update clock set shortened_at = ?, thinned_at = ?", w.now, grace)
+	}
+	names := millis(w.keep.ForNames())
+	most := max(w.now+names, w.shortened+millis(rule.Regret)) // no longer than from now on, but for a day that was promised
+	err = w.runIf(ctx, err, "update agents set ends_at = max(min(ends_at + ?1, ?2), ?3) where ended_at is null and id > 1", names-millis(was.ForNames()), most, grace)
+	err = w.runIf(ctx, err, endLeft, millis(w.keep.Left), w.shortened, millis(rule.Regret))
 	if err != nil {
 		return err
 	}
@@ -236,23 +295,27 @@ func (w work) roots(ctx context.Context, do func(*anEnding) error) error {
 	return err
 }
 
-// Fewer is what would end at the next look of the clock if these were the numbers, for each of them alone: how many messages,
-// messages to everybody, finished work, lines of what is left, older versions and names.
+// Fewer is what would end a day after a save of these numbers, since the number for it is smaller: messages, messages to
+// everybody, finished work, lines of what is left, older versions and names.
 type Fewer struct{ Message, Everyone, Work, Left, Version, Name int }
 
-// Ending counts what a save of other numbers would end. It changes nothing.
+// Ending counts what a save of other numbers would end once its day of grace is over. It changes nothing.
 func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keeping) (n Fewer, err error) {
 	tx, ok := q.(*sqlitestore.Tx)
 	if !ok {
 		return n, errors.New("the settings are looked at outside of the store")
 	}
 	w := s.work(tx)
-	now := w.time()
+	was, err := w.applied(ctx)
+	if err != nil {
+		return n, err
+	}
+	tomorrow := w.time().Add(rule.Regret)
 	err = w.roots(ctx, func(e *anEnding) error {
-		if end, ends := e.Ends(&k); !ends || end.After(now) || e.ends.Valid && e.ends.V <= w.now {
-			return nil
-		}
+		end, ends := e.Ends(&k)
+		before, ended := e.Ends(&was)
 		switch {
+		case !ends || end.After(tomorrow) || ended && !end.Before(before):
 		case !e.Finished.IsZero():
 			n.Work++
 		case e.Everyone:
@@ -265,13 +328,22 @@ func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keepin
 	if err != nil {
 		return n, err
 	}
-	_, err = scanned(ctx, w, []any{&n.Left, &n.Version, &n.Name}, wouldEnd, w.now, millis(k.Left), millis(k.Version), millis(k.ForNames()))
+	for _, c := range []struct {
+		n       *int
+		smaller bool
+		by      time.Duration
+		query   string
+	}{
+		{&n.Left, rule.Less(k.Left, was.Left), k.Left, "select count(*) from items r indexed by items_over join items i on i.root = r.id where r.over_at + ?2 <= ?1 and " + isLine},
+		{&n.Version, rule.Less(k.Version, was.Version), k.Version, "select count(*) from versions where aside_at + ?2 <= ?1 and 1 not in (title_by, text_by)"},
+		{&n.Name, rule.Less(k.Name, was.Name), k.ForNames() - was.ForNames(), "select count(*) from agents where ended_at is null and id > 1 and ends_at + ?2 <= ?1"},
+	} {
+		if err == nil && c.smaller {
+			*c.n, _, err = one[int](ctx, w, c.query, tomorrow.UnixMilli(), millis(c.by))
+		}
+	}
 	return n, err
 }
-
-const wouldEnd = `select iif(?2 = 0, 0, (select count(*) from items r indexed by items_over join items i on i.root = r.id where r.over_at + ?2 <= ?1 and ` + isLine + `)),
-	iif(?3 = 0, 0, (select count(*) from versions where aside_at <= ?1 - ?3 and 1 not in (title_by, text_by))),
-	(select count(*) from agents where ended_at is null and id > 1 and ends_at - (select name_ms from clock) + ?4 <= ?1)`
 
 // Stored are how many places have a path: of items, of agents and of repositories.
 func (s *Store) Stored(ctx context.Context, q sqlitestore.Queryer) (n int, err error) {

@@ -28,7 +28,11 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 	}
 	c := store.Config{Dir: dir, Version: version, Old: true}
 	if command == "store" {
-		return storecmd.Run(ctx, c.Backup(func() *store.Store { return nil }), args, stdout, stderr)
+		b := c.Backup(func() *store.Store { return nil })
+		if len(args) > 0 && args[0] == "backup" {
+			b.Keep = c.Kept(ctx)
+		}
+		return storecmd.Run(ctx, b, args, stdout, stderr)
 	}
 	if len(args) != 1 || args[0] != "messages" {
 		fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(append([]string{command}, args...), " "), usage)
@@ -49,7 +53,14 @@ func resetMessages(ctx context.Context, c store.Config, out io.Writer) (err erro
 		return nothing(err)
 	}
 	defer func() { err = errors.Join(err, s.Close(context.WithoutCancel(ctx))) }()
-	backups, err := backup.New(c.Backup(func() *store.Store { return s }))
+	set, err := s.Now(ctx)
+	if err != nil {
+		return nothing(err)
+	}
+	set.Backups.ByHand = max(1, set.Backups.ByHand) // this one has to be there
+	b := c.Backup(func() *store.Store { return s })
+	b.Keep = store.Keep(set.Backups)
+	backups, err := backup.New(b)
 	if err != nil {
 		return nothing(err)
 	}

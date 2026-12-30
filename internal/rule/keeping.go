@@ -15,6 +15,14 @@ type Keeping struct {
 // Default is what holds until somebody sets it.
 var Default = Keeping{Message: MessageLasts, Everyone: EveryoneLasts, Work: WorkLasts, Left: LeftFor, Version: VersionLasts, Name: NameLasts}
 
+// Less says that one time is shorter than another.
+func Less(a, b time.Duration) bool { return a != 0 && (b == 0 || a < b) }
+
+// Shorter says that one of these times is shorter than the same one of others.
+func (k *Keeping) Shorter(than *Keeping) bool {
+	return Less(k.Message, than.Message) || Less(k.Everyone, than.Everyone) || Less(k.Work, than.Work) || Less(k.Left, than.Left) || Less(k.Version, than.Version) || Less(k.Name, than.Name)
+}
+
 // ForNames is how long a name lasts, as a time that can be added.
 func (k *Keeping) ForNames() time.Duration {
 	if k.Name == 0 {

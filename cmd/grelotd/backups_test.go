@@ -3,6 +3,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -535,5 +536,30 @@ func TestStore_fullDisk(t *testing.T) {
 			t.Errorf("after %s %s", args, differs(got, want))
 		}
 		s.stop()
+	}
+}
+
+// How many backups stay is a setting, for the commands too.
+func TestStore_keepsAsManyAsSet(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	ann := r.register("ann")
+	v := ask[struct {
+		Value   json.RawMessage `json:"value"`
+		Tag     string          `json:"tag"`
+		Secrets json.RawMessage `json:"secrets"`
+	}](ann, "GET", "/api/settings/backups", nil)
+	got, err := ann.send(t.Context(), "PUT", "/api/settings/backups", json.RawMessage(`{"value":{"hour":2,"nightly":7,"by_hand":9,"by_key":3}}`), ifMatch(v.Tag))
+	if err != nil || got.status != http.StatusOK {
+		t.Fatalf("%d %s, %v", got.status, got.body, err)
+	}
+	r.stop()
+	for range 8 {
+		done(t, r.dir, "store", "backup")
+		time.Sleep(time.Second) // each has a second of its own in its name
+	}
+	done(t, r.dir, "reset", "messages")
+	if n := strings.Count(done(t, r.dir, "store", "backups"), "by_hand"); n != 9 {
+		t.Errorf("%d backups by hand are left of nine", n)
 	}
 }

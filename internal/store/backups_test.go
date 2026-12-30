@@ -361,3 +361,20 @@ func TestOpen_old(t *testing.T) {
 		t.Error("it has made one")
 	}
 }
+
+// Nobody knows how many numbers a lost store has given out since its backup: the older that is, the further on they go.
+func TestBackup_numbersAfterALoss(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	h.agent("ann", "/workspace/x")
+	name, file := h.backup(backup.ByHand)
+	h.stop()
+	h.clock.forward(3 * day)
+	ok(t, errors.Join(os.RemoveAll(h.dir), os.MkdirAll(filepath.Join(h.dir, "backups"), 0o700), os.WriteFile(filepath.Join(h.dir, "backups", name), file, 0o600)))
+	h.restore(name)
+	h.agent("eve")
+	p, err := h.Post(t.Context(), store.New{By: rule.Who{Agent: 2}, Where: atX, Title: "t"})
+	if err != nil || p.Item.ID <= 40_000 {
+		t.Errorf("three days after a backup without an item the first number is %d, %v, want one behind 40000", p.Item.ID, err)
+	}
+}

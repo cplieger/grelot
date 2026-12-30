@@ -183,6 +183,9 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 		if err != nil {
 			return nil, err
 		}
+		if keep.Name == 0 { // also those that have an end from before
+			return nil, nil
+		}
 		return each[int64](ctx, w, overNames, w.now, millis(keep.ForNames()))
 	})
 	if err != nil {

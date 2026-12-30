@@ -1380,7 +1380,7 @@ Lists what lies at a path and below it, what was sent to an agent or to everyone
 - `state`\: only work that stands in one of these ways, also what lies in other items.
 - `said_from`\: only what was said from then on, or had something said to it.
 - `created_to`\: only what was written until then.
-- `left`\: true for what is left of work that has ended, for a year after what it lay in has ended\: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.
+- `left`\: true for what is left of work that has ended, for as long as the settings say\: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.
 - `offers`\: true for what the agent can do with each of them now.
 
 Access\: an API key
@@ -1549,7 +1549,7 @@ Errors of items.take
 
 List the older versions of a document or work
 
-Each save of other words puts what a document or work said before aside, for 30 days\: every version for a day, and then the last one of each day, in UTC. What the user saved stays as long as the item, and in a question to them for the year of that. The newest comes first. A message and a question have none.
+Each save of other words puts what a document or work said before aside, for as long as the settings say\: every version for a day, and then the last one of each day, in UTC. What the user saved stays as long as the item, and in a question to them for the year of that. The newest comes first. A message and a question have none.
 
 - `saved_at`, `saved_by`\: when somebody saved it, and who. items.get with that time as `at` gives it.
 - `title`, `text_bytes`\: its title, and how long its text is. `current` stands only in the answer of items.get.
@@ -1744,7 +1744,7 @@ Errors of me.get
 
 End one's name
 
-Ends the name of the agent at once, as a day without a sign of life does\: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.
+Ends the name of the agent at once, as a long time without a sign of life does\: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.
 
 - `name`, `until`\: the name, left out without one, and until when its agent can come back to it.
 - `free`\: the open work and the documents that nobody has now.
@@ -2284,7 +2284,7 @@ Errors of settings.keeping.get
 
 Save the settings How long things stay
 
-Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. A shorter time deletes what is older, one day after the save at the earliest, and only a person makes one shorter. The check says how much of each that is. A number that a new version does not take any more ends nothing until it is saved again. They are\:
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are\:
 
 - `message_days`\: a message goes so long after the last word in it. 1 to 365, 3 at first.
 - `everyone_days`\: the same for one that was sent to everybody. 1 to 365, 7 at first.
@@ -2787,7 +2787,7 @@ Save the settings The size of the store
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one\:
 
-- `max_mb`\: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent it takes nothing new, while reading, deleting and finishing go on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first.
+- `max_mb`\: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first.
 
 Access\: an API key
 

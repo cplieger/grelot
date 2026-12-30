@@ -487,3 +487,22 @@ func TestSettled(t *testing.T) {
 	_, err = c.Settled(t.Context(), c.session("nobody"), second)
 	refused(t, err, store.NotRegistered)
 }
+
+// A wake from between the last beat and the stop has its time to react before it, however long the server is off.
+func TestUnanswered_afterTheLastBeat(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.post("ann", toEve, "")
+	ok(t, c.Beat(t.Context()))
+	c.clock.forward(40 * time.Second)
+	w := c.woken("eve")
+	ok(t, c.Took(t.Context(), c.session("eve"), w))
+	c.stop()
+	c.clock.forward(3 * time.Hour)
+	c.open()
+	got, since, err := c.Unanswered(t.Context(), c.session("eve"))
+	ok(t, err)
+	if got != w || c.now().Sub(since) > time.Minute {
+		t.Errorf("it is %+v, without an answer for %v", got, c.now().Sub(since))
+	}
+}

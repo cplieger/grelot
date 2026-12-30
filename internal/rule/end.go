@@ -24,13 +24,21 @@ type Unread struct {
 	Until time.Time // when the agent can no longer come back, zero while it is there
 }
 
+// From is when the time of a root began that runs until its end.
+func (r Root) From() time.Time {
+	if r.Finished.IsZero() {
+		return r.Said
+	}
+	return later(later(r.Finished, r.Opened), r.Said)
+}
+
 // Ends is when a root ends. It is false while nothing says so.
 func (r Root) Ends(k *Keeping) (end time.Time, ends bool) {
 	switch {
 	case r.Unfinished, r.Document:
 		return time.Time{}, false
 	case !r.Finished.IsZero():
-		return later(later(r.Finished, r.Opened), r.Said).Add(k.Work), k.Work != 0
+		return r.From().Add(k.Work), k.Work != 0
 	}
 	lasts := k.Message
 	if r.Everyone {

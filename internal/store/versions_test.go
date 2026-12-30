@@ -4,6 +4,7 @@ package store_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -305,6 +307,9 @@ func TestLeft_questionsInAQuestion(t *testing.T) {
 	for _, author := range []string{"", "ann", "eve", "joe", "user"} {
 		for _, until := range []time.Time{{}, c.show("eve", w).Item.Created, c.show("eve", theirs).Item.Created} {
 			which := store.Which{At: "/workspace/x", By: author, Until: until}
+			if author == "" && until.IsZero() {
+				which.Since = c.now() // nothing was said since
+			}
 			said, err := c.List(t.Context(), c.id["eve"], which, store.Page{})
 			ok(t, err)
 			which.Left = true
@@ -316,8 +321,11 @@ func TestLeft_questionsInAQuestion(t *testing.T) {
 			all, fewer = max(all, has.Total), fewer+map[bool]int{true: 1}[has.Total < 2]
 		}
 	}
-	if all != 2 || fewer == 0 {
-		t.Errorf("no list has less than all %d", all)
+	if l, err := c.List(t.Context(), c.id["eve"], store.Which{At: "/workspace/x", Left: true}, store.Page{}); err != nil || l.Total != 2 {
+		t.Errorf("there are %d, %v", l.Total, err)
+	}
+	if fewer == 0 {
+		t.Errorf("no list has fewer, and the longest has %d", all)
 	}
 }
 
@@ -634,4 +642,31 @@ func TestVersions_measured(t *testing.T) {
 	took("the list", 30, func(int) { c.versions("eve", d) })
 	took("one of them", 30, func(int) { c.then("eve", d, c.now().Add(-time.Hour)) })
 	took("the document of today", 30, func(int) { c.show("eve", d) })
+}
+
+// "A version that a thinning has kept is not looked at again": another time zone makes no two days one.
+func TestVersions_anotherZone(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	d := c.document("ann", atX, "one").ID // at nine in the morning
+	c.forward(14 * time.Hour)
+	c.save("ann", d, "two") // at eleven in the evening
+	c.forward(2 * time.Hour)
+	c.save("ann", d, "three") // at one in the night, which is the same day further west
+	c.forward(12 * time.Hour)
+	c.save("ann", d, "four")
+	c.forward(2 * day)
+	_, err := c.Night(t.Context())
+	ok(t, err)
+	before := fmt.Sprint(c.versions("ann", d))
+	ok(t, c.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := c.Settings().General.Change(ctx, tx, "user", func(v *store.General) error { v.TimeZone = "America/New_York"; return nil })
+		return err
+	}))
+	c.forward(2 * day)
+	_, err = c.Night(t.Context())
+	ok(t, err)
+	if after := fmt.Sprint(c.versions("ann", d)); after != before {
+		t.Errorf("in another zone there are\n%s\nand before\n%s", after, before)
+	}
 }
