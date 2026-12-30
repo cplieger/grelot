@@ -13,8 +13,11 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// written is a text that somebody sends: the field it stands in, and the word of the part of a tree it belongs to.
-type written struct{ field, text, part string }
+// written is a text that somebody sends: the field it stands in, and of a part of a tree also its word and what it is.
+type written struct {
+	field, text, part string
+	of                wire.Kind
+}
 
 // secret is the first of these texts that looks like it holds a password or a key, with an empty kind for none. What the user
 // writes is not looked at.
@@ -27,27 +30,40 @@ func (c *caller) secret(all ...written) (s secret) {
 			continue
 		}
 		if kind, line, found := looksSecret(w.text); found {
-			return secret{kind: kind, line: line, field: w.field, part: w.part}
+			return secret{written: w, kind: kind, line: line}
 		}
 	}
 	return s
 }
 
 type secret struct {
-	kind, field, part string
-	line              int
+	written
+	kind string
+	line int
 }
 
-// of says it of what became of the call.
-func (s secret) of(p *store.Posted) *wire.Secret {
+// warning says it of what became of the call.
+func (s secret) warning(p *store.Posted) *wire.Secret {
 	if s.kind == "" {
 		return nil
 	}
-	item := p.Item.ID
+	item, of := p.Item.ID, kindOf(p.Item.Document, p.Item.Question != nil, p.Item.State != "")
 	if s.part != "" {
-		item = p.Numbers[s.part]
+		item, of = p.Numbers[s.part], s.of
 	}
-	return &wire.Secret{Kind: s.kind, Field: s.field, Line: wire.Count(s.line), Item: wire.Number(item)}
+	return &wire.Secret{Kind: s.kind, Field: s.field, Line: wire.Count(s.line), Item: wire.Number(item), Of: of}
+}
+
+func kindOf(document, question, work bool) wire.Kind {
+	switch {
+	case document:
+		return wire.KindDocument
+	case question:
+		return wire.KindQuestion
+	case work:
+		return wire.KindWork
+	}
+	return wire.KindMessage
 }
 
 func deref[T ~string](text *T) string {

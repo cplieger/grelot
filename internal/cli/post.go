@@ -413,33 +413,40 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 }
 
 // secret says where something that went out looks like a password or a key, and how to take it back: a message goes altogether,
-// all else gets other words.
+// all else gets other words, and of a document the versions before go too.
 func (r *run) secret(p *wire.Posted) {
 	s := p.Secret
 	if s == nil {
 		return
 	}
-	id, field, back := digits(int64(s.Item)), s.Field[strings.LastIndex(s.Field, ".")+1:], "tell the user"
+	id, field := digits(int64(s.Item)), s.Field[strings.LastIndex(s.Field, ".")+1:]
 	where := options[field]
 	if field == "text" {
 		where = fmt.Sprintf("line %d of the text", s.Line)
 	}
-	switch {
-	case field == fieldWhy && p.Item.State != "":
-		back = r.toRun("", cmdTake, id) + " brings it back, to be dropped with other words"
-	case field == fieldWhy:
-	case field == fieldResult:
-		back = r.toRun("", cmdDone, id, quoted("<what came of it>")) + " puts other words in its place"
-	case int64(s.Item) == int64(p.Item.ID) && p.Item.State == "" && !p.Item.Document && p.Item.Question == nil:
-		back = r.toRun("", "drop", id) + " takes it back, for one hour"
-	case field == fieldTitle:
-		back = r.toRun("", cmdChange, id, "--title='<title>'") + " gives it another one"
-	case p.Item.Document:
-		back = "take it out of the file that " + r.toRun("", "show", id, "--to='<folder>'") + " writes, save that, and delete the versions before it: " + r.toRun("", cmdChange, id, "--forget-older")
-	default:
-		back = r.toRun("", cmdChange, id, "--file='<file>'") + " puts another text in its place"
+	r.out.say("It looks as if a password or a key stands in %s (%s). If so, %s. A backup made before still has it.", where, s.Kind, r.takeBack(s, id, field))
+}
+
+func (r *run) takeBack(s *wire.Secret, id, field string) string {
+	document, older := s.Of == wire.KindDocument, ""
+	if document {
+		older = ", and " + r.toRun("", cmdChange, id, "--forget-older") + " deletes the versions before that"
 	}
-	r.out.say("It looks as if a password or a key stands in %s (%s). If so, %s.", where, s.Kind, back)
+	switch {
+	case field == fieldWhy && s.Of == wire.KindQuestion:
+		return "tell the user: it was taken back, and nobody can change that any more"
+	case field == fieldWhy:
+		return r.toRun("", cmdTake, id) + " brings it back, to be dropped with other words"
+	case field == fieldResult:
+		return r.toRun("", cmdDone, id, quoted("<what came of it>")) + " puts other words in its place"
+	case s.Of == wire.KindMessage:
+		return r.toRun("", "drop", id) + " takes it back, for one hour"
+	case field == fieldTitle:
+		return r.toRun("", cmdChange, id, "--title='<title>'") + " gives it another one" + older
+	case document:
+		return "take it out of the file that " + r.toRun("", "show", id, "--to='<folder>'") + " writes, save that" + older
+	}
+	return r.toRun("", cmdChange, id, "--file='<file>'") + " puts another text in its place"
 }
 
 func (r *run) hearers(p *wire.Posted) {

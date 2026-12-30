@@ -159,7 +159,10 @@ func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.N
 	all[0], all[1] = written{field: fieldTitle, text: string(b.Title)}, written{field: fieldText, text: string(b.Text)}
 	for i := range b.Inside {
 		p, in := &b.Inside[i], fmt.Sprintf("inside[%d].", i)
-		all = append(all, written{in + fieldTitle, string(p.Title), string(p.Word)}, written{in + fieldText, string(p.Text), string(p.Word)}, written{in + fieldResult, string(p.Result), string(p.Word)})
+		for _, w := range []written{{field: fieldTitle, text: string(p.Title)}, {field: fieldText, text: string(p.Text)}, {field: fieldResult, text: string(p.Result)}} {
+			w.field, w.part, w.of = in+w.field, string(p.Word), kindOf(p.Document, false, p.State != "")
+			all = append(all, w)
+		}
 	}
 	warned := me.secret(all...)
 	last := func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
@@ -497,11 +500,13 @@ func itemOf(i *store.Item) wire.Item {
 	return out
 }
 
-// postedOf says what became of an item, without the words of it: who wrote them has
-// them. secret is what they were warned of.
+// postedOf says what became of an item, without the words of it: who wrote them has them, and a kept answer holds none. secret is what they were warned of.
 func postedOf(p store.Posted, warned secret) wire.Posted {
 	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, Versions: wire.Count(p.Versions), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
-	out.Item.Title, out.Item.Text = "", ""
+	out.Item.Title, out.Item.Text, out.Item.Result = "", "", ""
+	if out.Item.LastWord != nil {
+		out.Item.LastWord.Line = ""
+	}
 	out.Finished, out.Starts, out.AtWork = numbersOf(p.Finished), numbersOf(p.Starts), workersOf(p.AtWork)
 	out.StuckCount = wire.Count(p.StuckAll)
 	for _, s := range p.Stuck {
@@ -511,7 +516,7 @@ func postedOf(p store.Posted, warned secret) wire.Posted {
 		out.Parts = append(out.Parts, wire.Planted{Word: word, ID: wire.Number(id)})
 	}
 	slices.SortFunc(out.Parts, func(a, b wire.Planted) int { return cmp.Compare(a.ID, b.ID) })
-	out.Secret = warned.of(&p)
+	out.Secret = warned.warning(&p)
 	for _, t := range p.Woken {
 		switch {
 		case !t.Ended.IsZero():

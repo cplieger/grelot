@@ -455,8 +455,11 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 		func(t *testing.T, c cast) {
 			w := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "the work", Task: true, Inside: wire.Parts{{Word: "a", Title: "a part", State: wire.PartOpen}}})
 			p := ask[wire.Posted](c.eve, "POST", itemPath(w.Parts[0].ID, "/done"), wire.DoneItem{Result: "it works"})
-			if p.Item.State != wire.StateDone || p.Item.FinishedBy != "eve" || p.Item.Result != "it works" || len(p.Finished) != 1 || p.Finished[0] != w.Item.ID {
+			if p.Item.State != wire.StateDone || p.Item.FinishedBy != "eve" || p.Item.Result != "" || len(p.Finished) != 1 || p.Finished[0] != w.Item.ID {
 				t.Errorf("done: %+v", p)
+			}
+			if i := ask[wire.Shown](c.eve, "GET", itemPath(w.Parts[0].ID, ""), nil).Item; i.Result != "it works" {
+				t.Errorf("what came of it is %q", i.Result)
 			}
 			if in := c.ann.inbox(); len(in.News) != 1 || in.News[0].Why != "finishes" || in.News[0].Item.ID != w.Item.ID {
 				t.Errorf("who wrote the work finds %+v", in.News)

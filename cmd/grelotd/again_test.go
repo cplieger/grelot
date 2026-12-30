@@ -35,6 +35,36 @@ func TestPost_keyOfASession(t *testing.T) {
 	}
 }
 
+// "What a call answers holds none of the words that were sent", so that the answer that is kept for a repeat holds no key.
+func TestAnswers_holdNoWords(t *testing.T) {
+	r := start(t, "")
+	ann := r.register("ann")
+	key := "ghp_" + "sentinel0123456789abcdefghijABCDEFGH"
+	twice := func(path string, body any, field, of string) wire.Posted {
+		t.Helper()
+		var got answer
+		for range 2 {
+			var err error
+			if got, err = ann.send(t.Context(), "POST", path, body, under("a"+field[:4])); err != nil || got.status >= 300 {
+				t.Fatalf("%s: %d %v\n%s", path, got.status, err, got.body)
+			}
+			if strings.Contains(string(got.body), "sentinel") {
+				t.Errorf("%s answers with what was sent: %s", path, got.body)
+			}
+		}
+		p := read[wire.Posted](t, got.body)
+		if p.Secret == nil || p.Secret.Field != field || string(p.Secret.Of) != of {
+			t.Errorf("%s warns of %+v, want %s of a %s", path, p.Secret, field, of)
+		}
+		return p
+	}
+	p := twice("/api/items", wire.NewItem{Path: "/x", Title: "a plan", Task: true, Inside: wire.Parts{{Word: "a", Title: "one", Text: "text"}, {Word: "b", Title: wire.Line("with " + key), State: "open"}}}, "inside[1].title", "work")
+	if p.Secret.Item != p.Parts[1].ID {
+		t.Errorf("it stands in %d, and the warning is about %d", p.Parts[1].ID, p.Secret.Item)
+	}
+	twice(itemPath(p.Parts[1].ID, "/done"), wire.DoneItem{Result: wire.Line("in with " + key)}, "result", "work")
+}
+
 func TestPost_key(t *testing.T) {
 	r := start(t, "")
 	ann := r.register("ann")

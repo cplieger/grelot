@@ -515,7 +515,7 @@ type TakeFree struct {
 	Below Path `json:"below,omitempty"`
 }
 
-// Taken is the task that the one who asked has now, without its title and text.
+// Taken is the task that the one who asked has now, without its words, as in Posted.
 type Taken struct {
 	Answer
 	// Item is left out when nothing was free.
@@ -643,8 +643,8 @@ type Word struct {
 	Line string `json:"line"`
 }
 
-// Posted is an item that is new or changed, without its title and text, and who hears
-// of it.
+// Posted is an item that is new or changed, without title, text, result and the line of its last word, and who
+// hears of it.
 type Posted struct {
 	Answer
 	Item Item `json:"item"`
@@ -692,9 +692,29 @@ type Secret struct {
 	// Field is the text it stands in, and Line which line of that, from 1.
 	Field string `json:"field"`
 	Line  Count  `json:"line"`
-	// Item is what has that text now.
+	// Item is what has that text now, and Of what that is: how to take the words back hangs on it.
 	Item Number `json:"item"`
+	Of   Kind   `json:"of"`
 }
+
+// Kind is what an item is.
+type Kind string
+
+// The kinds.
+const (
+	KindMessage  Kind = "message"
+	KindDocument Kind = "document"
+	KindQuestion Kind = "question"
+	KindWork     Kind = "work"
+)
+
+// Values lists them.
+func (Kind) Values() []string {
+	return []string{string(KindMessage), string(KindDocument), string(KindQuestion), string(KindWork)}
+}
+
+// Bytes is the length of one.
+func (Kind) Bytes() (lo, hi int) { return 1, 32 }
 
 // Idle is an agent that no message can wake.
 type Idle struct {

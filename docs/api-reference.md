@@ -113,6 +113,7 @@ Version\: `1.0`
   - [Shape `Idle`](#shape-idle)
   - [Shape `Inbox`](#shape-inbox)
   - [Shape `Item`](#shape-item)
+  - [Shape `Kind`](#shape-kind)
   - [Shape `Left`](#shape-left)
   - [Shape `Me`](#shape-me)
   - [Shape `Need`](#shape-need)
@@ -925,7 +926,7 @@ Messages, answers, documents and all else that is written. An item lies at a pat
 
 The `tag` beside an item names the state it is in, for If-Match.
 
-A call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without title and text\:
+A call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without its words\: title, text, result, and the line of the last word in it.
 
 - `woken`\: whom it wakes.
 - `cannot_be_woken`\: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.
@@ -941,7 +942,7 @@ A call that posts, changes, takes, gives, finishes or takes back says who hears 
 - `parts`\: what came with a new item, the number (`id`) of each `word`.
 - `at_work`\: who else has begun something at the place of what was taken, each with its `name` and the `item`.
 - `unheard`\: true when this is the first item that the agent has put at a path which it neither follows nor has among its own\: what others put there does not reach it.
-- `secret`\: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, and `item` what has that text now. Take it back, or change it.
+- `secret`\: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, `item` what has that text now, and `of` what that is\: message, document, question or work. Take it back, or put other words in its place\: what was there before is gone from the file of the store the next night.
 
 ### `POST /api/items` items.create
 
@@ -2814,6 +2815,10 @@ Members of Item
 | `title` | string | no | |
 | `to` | array of string | no | |
 
+### Shape `Kind`
+
+Type\: one of `"message"`, `"document"`, `"question"`, `"work"`
+
 ### Shape `Left`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3107,6 +3112,7 @@ Members of Secret
 | `item` | integer | yes | `1` to `9007199254740991` |
 | `kind` | string | yes | |
 | `line` | integer | yes | `0` to `9007199254740991` |
+| `of` | [`Kind`](#shape-kind) | yes | |
 
 ### Shape `Spot`
 

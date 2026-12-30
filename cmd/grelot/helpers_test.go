@@ -128,7 +128,7 @@ func (s *server) later(d time.Duration) {
 			_, err = tx.ExecContext(ctx, "update versions set saved_at = saved_at - ?1, aside_at = aside_at - ?1", d.Milliseconds())
 		}
 		if err == nil {
-			_, err = tx.ExecContext(ctx, "update clock set thinned_at = thinned_at - ?1", d.Milliseconds())
+			_, err = tx.ExecContext(ctx, "update clock set thinned_at = thinned_at - ?1, wiped_at = wiped_at - ?1, wiped_last_at = wiped_last_at - ?1", d.Milliseconds())
 		}
 		return err
 	})
