@@ -32,16 +32,16 @@ func waitRows() []row {
 		}, (*Server).wait),
 		answers(row{
 			Name: "events.hold", Method: http.MethodPost, Path: "/events/hold", Summary: "Ask whether a turn can end",
-			Description: explained("The call of the hook at the end of a turn. The turn goes on while something is new that wakes, unless last says that it ends in any case. Then a wake can go out.",
+			Description: explained("The call of the hook at the end of a turn. The turn goes on, once for each thing that is new and wakes, unless last says that it ends in any case. Then a wake can go out.",
 				"`last`: true when the turn ends in any case, so that the answer cannot hold it.",
-				"`hold`: true when something is unread that wakes: the agent reads its inbox before it stops.",
+				"`hold`: true when something is unread that wakes and that no turn was held for yet: the agent reads its inbox before it stops.",
 				"`watcher_gone`: true, once each time, when nothing waits to wake the agent once the turn has ended: its watcher has stopped, or it never started one.",
 			),
 		}, (*Server).hold),
 		answers(row{
 			session: true,
 			Name:    "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Say what has happened to a session",
-			Description: explained("The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.",
+			Description: explained("The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. That holds once the session has reported the end of a turn. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.",
 				"`event`: `session_started`, when no turn runs in it yet, `session_ended`, `turn_started` or `turn_ended`.",
 				"`wake`: with `turn_started`, the word of the wake that began the turn.",
 				"`settled`: true when that wake has nothing left to do, since all that wakes is read or another wake came after it. The turn can end at once.",
@@ -147,8 +147,8 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 
 func (s *Server) hold(ctx context.Context, me *caller, c call[none, none, wire.EndOfTurn]) (wire.Held, error) {
 	me.unasked = true
-	n, err := s.store.Unread(ctx, me.as.ID)
-	goesOn := err == nil && !c.Body.Last && n.Waking > 0
+	newest, err := s.store.Newest(ctx, me.as.ID)
+	goesOn := err == nil && !c.Body.Last && s.sessions.holdsFor(me.on, newest)
 	s.noted(ctx, s.turn(ctx, me.on, goesOn))
 	if err != nil || c.Body.Last {
 		return wire.Held{}, err

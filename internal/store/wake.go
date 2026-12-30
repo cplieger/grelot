@@ -34,6 +34,14 @@ func (s *Store) Wake(ctx context.Context, on Session, again bool) (Wake, error) 
 	})
 }
 
+// Newest is a number that grows with each news that wakes an agent, of those it has not read. It is 0 without any.
+func (s *Store) Newest(ctx context.Context, agent int64) (int64, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (int64, error) {
+		n, _, err := one[int64](ctx, w, newestWake, agent)
+		return n, err
+	})
+}
+
 // NoReaction notes that an agent did nothing after a wake. No message can wake it
 // then, and its watcher does not keep its name. The caller decides how long to wait.
 // It changes nothing when the agent did react, or there was another wake since.
@@ -97,6 +105,8 @@ func (w work) armed(ctx context.Context, agent int64, leave bool) error {
 const (
 	takeWake = `update agents set wake = wake + (signalled_at is null), signalled_at = ?2
 		where id = ?1 and (signalled_at is null or ?3) and ` + newsWakes + ` returning wake, (select mark from clock)`
-	newsWakes = `exists(select 1 from news n join items i on i.id = n.item join items r on r.id = i.root
-		where n.agent = ?1 and n.printed_at is null and n.wakes = 1 and ` + readable + `)`
+	newsWakes   = "exists(select 1" + unreadWakes + ")"
+	newestWake  = "select coalesce(max(n.id), 0)" + unreadWakes
+	unreadWakes = ` from news n join items i on i.id = n.item join items r on r.id = i.root
+		where n.agent = ?1 and n.printed_at is null and n.wakes = 1 and ` + readable
 )

@@ -249,8 +249,7 @@ type StopRole struct {
 }
 
 // StopStdin adds Active, the path of what the host says when it has gone on with this turn
-// for a hook before. A turn is held only where that or OncePerTurn is known: it would never
-// end otherwise.
+// for a hook before. Nothing hangs on it: the server knows what a turn was held for.
 type StopStdin struct {
 	AgentID string `json:"agent_id"`
 	Active  string `json:"active"`

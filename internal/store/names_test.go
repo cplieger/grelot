@@ -29,6 +29,7 @@ func TestMachine(t *testing.T) {
 func TestRegister(t *testing.T) {
 	t.Parallel()
 	h := newHome(t)
+	h.forward(time.Hour) // who is there from the start counts as watched for a while
 	a, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "bob", Description: "builds", Paths: at("/workspace/x", "/workspace/y")})
 	ok(t, err)
 	if a.Name != "bob" || a.Description != "builds" || a.Machine != "one" || a.Tool != "claude" || !slices.Equal(a.Paths, []string{"/workspace/x", "/workspace/y"}) {

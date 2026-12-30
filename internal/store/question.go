@@ -99,7 +99,7 @@ func (a *Ask) turns(n *node, by rule.Who, now time.Time) error {
 	case len(a.Who) == 0:
 		return invalid("ask", errcode.FieldRequired)
 	}
-	err := n.refuse(cmp.Or(n.Become(by), n.Change(by, now)), by, now)
+	err := n.refuse(cmp.Or(n.Become(by), n.Change(by, now)), by)
 	n.Asks = true
 	return err
 }

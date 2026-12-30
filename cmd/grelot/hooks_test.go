@@ -4,6 +4,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -132,6 +133,7 @@ func TestHooks(t *testing.T) {
 		}
 	})
 	w := eve.awake("--door", "background")
+	eve.claude("stop", "stop-first").nothing() // from now on a turn holds a wake back
 	t.Run("a turn is held once for what is unread", func(t *testing.T) {
 		eve.claude("prompt", "prompt-typed")
 		ann.post("@eve", "for you", "text")
@@ -214,6 +216,41 @@ func TestHooks_codex(t *testing.T) {
 		other := cox.with("CODEX_THREAD_ID", "root-2").register("cox-two")
 		other.ok("", "who").says("grelot's hooks did not run in this session. Ask the user to re-trust grelot's hooks in /hooks")
 	})
+}
+
+// Antigravity runs its hook again when a turn that was held comes to its end, and says nothing of that: "it can never hold for
+// ever, also in Antigravity, which holds again".
+func TestHooks_antigravity(t *testing.T) {
+	t.Parallel()
+	s, ann, _, _, _ := cast(t)
+	gus := s.on("", "")
+	var file map[string]any
+	b, err := os.ReadFile("../../providers/antigravity.json")
+	if err == nil {
+		err = json.Unmarshal(b, &file)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	file["session"].(map[string]any)["env"] = "ANTIGRAVITY_SESSION" // as docs/hosts/antigravity.md says: nobody knows the name yet
+	file["detect"] = map[string]any{"env": []string{"ANTIGRAVITY_SESSION"}}
+	b, err = json.Marshal(file)
+	folder := filepath.Join(gus.home, ".config", "grelot", "providers")
+	if err = errors.Join(err, os.MkdirAll(folder, 0o700), os.WriteFile(filepath.Join(folder, "antigravity.json"), b, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	gus.env = map[string]string{"ANTIGRAVITY_SESSION": "c-1"}
+	gus.register("gus")
+	stop := func() result {
+		t.Helper()
+		return gus.run(`{"conversationId": "c-1"}`, "hook", "antigravity", "stop").ends(0)
+	}
+	stop().nothing()
+	for range 2 {
+		ann.post("@gus", "for you", "text")
+		stop().says(`{"decision":"continue"`, "run `grelot inbox` before you stop")
+		stop().nothing()
+	}
 }
 
 // Kiro runs its hooks at the end of a turn once, polls its watcher, and goes on after a

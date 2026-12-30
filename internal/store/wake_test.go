@@ -340,6 +340,15 @@ func TestStart_nobodyIsWatched(t *testing.T) {
 	c.stop()
 	start := c.forward(time.Minute)
 	c.open()
+	letter := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Woken
+	if letter[0].Name != "eve" || !letter[0].Idle.IsZero() || letter[1].Idle.IsZero() {
+		t.Errorf("right after a start only one who had no watcher before cannot be woken: %+v", letter)
+	}
+	c.clock.forward(90*time.Second - time.Millisecond)
+	if a := c.who("eve"); !a.Idle.IsZero() {
+		t.Errorf("its watcher has some time to ask again, and eve is idle since %v", a.Idle)
+	}
+	c.clock.forward(time.Millisecond)
 	if a := c.who("eve"); !a.Idle.Equal(start) || !a.Ends.Equal(start.Add(day)) {
 		t.Errorf("eve is idle since %v and its name ends %v, want since the start, and a day later", a.Idle, a.Ends)
 	}

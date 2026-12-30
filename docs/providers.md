@@ -178,7 +178,7 @@ A tool's hook file wires each event to `grelot hook <provider> <role>`, and the 
 | --- | --- | --- |
 | `session_start` | A session starts | Prints, as `context`, how the agent stands and the manual. A session without a name gets the command that gives it one instead, and a one-shot run nothing |
 | `prompt` | A turn starts | Prints one line as `context`: what is new, whether a message can wake the agent, and what is asked of it. A turn that a wake has begun ends through `block` before the model runs, when that wake has nothing left to say |
-| `stop` | A turn ends | Holds the turn once with `block` while something is unread that wakes, and once when no watcher runs that could wake the agent, for both reasons in one when both are so. That is said again only after a watcher has run, or after the server was started anew. A session without a name is held once in its life, so that it takes one. A one-shot run is never held. Prints a line for the user as `notice` when the server does not answer |
+| `stop` | A turn ends | Holds the turn once with `block` for each thing that is unread and wakes, and once when no watcher runs that could wake the agent, for both reasons in one when both are so. That is said again only after a watcher has run, or after the server was started anew. A session without a name is held once in its life, so that it takes one. A one-shot run is never held. Prints a line for the user as `notice` when the server does not answer |
 | `turn_end` | A turn ends some other way than `stop`, such as an error or an interruption | Tells the server. Prints nothing |
 | `session_end` | A session closes | Tells the server, so that others see that the agent cannot be woken. Prints nothing |
 | `subagent_stop` | A subagent ends that has a session of its own | Tells the server that this session has ended. Prints nothing |
@@ -200,7 +200,7 @@ And these, by role:
 | `signal` | `prompt` | An RE2 pattern over the whole prompt, with a named group `(?P<line>...)`, for a tool that delivers a background line inside its own wrapper |
 | `context_limit` | `session_start` | The most bytes of context the tool hands its model whole, from the tool's documentation, or `0` for no limit, which is the default. When the status line and the manual together go over it, a line that asks the agent to run `grelot help` stands in the manual's place. The count is of the rendered output, so a JSON wrapper counts |
 | `source` | `session_start` | `path`, the stdin path of what started the session, and `goes_on`, the values that mean a session that goes on, such as a compaction. Its turn is still running then, so nothing is reported to the server |
-| `stdin.active` | `stop` | The stdin path of the field by which the tool says that it has already gone on with this turn for a hook. A turn is held only once, so grelot holds none when it knows neither this nor `once_per_turn` |
+| `stdin.active` | `stop` | The stdin path of the field by which the tool says that it has already gone on with this turn for a hook. The file can have it, and grelot does not need it: the server knows what it has held a turn for |
 | `once_per_turn` | `stop` | `true` for a tool that runs its stop hooks at most once per turn, so the hold ends the turn whether or not it blocks |
 | `stdin.session` | `subagent_stop` | The stdin path of the session the subagent's own shell carries, for a tool whose subagent hooks name the parent at `session.stdin`. `session.stdin` when left out |
 
@@ -279,5 +279,3 @@ Version 1 read the same files as YAML. A `<name>.yaml` in your `providers` folde
 | `once` | gone |
 | `.Seq` in a template | `.Wake` |
 | | `source.goes_on`, `stdin.active` on `stop`, and `output_limit` are new |
-
-A `stop` role without `stdin.active` and without `once_per_turn` holds no turn, so add the one that fits your tool.

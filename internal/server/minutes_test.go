@@ -31,7 +31,8 @@ func minutes(t *testing.T, name string, test func(*lab)) {
 	t.Run(name, func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			l := newLab(t)
-			defer l.end() // also when the test gives up, or the bubble waits for its goroutines
+			defer l.end()                // also when the test gives up, or the bubble waits for its goroutines
+			time.Sleep(time.Millisecond) // whoever registers was not there before the start
 			l.register("ann", "eve")
 			test(l)
 		})
@@ -39,6 +40,13 @@ func minutes(t *testing.T, name string, test func(*lab)) {
 }
 
 const holds = 55 * time.Second
+
+// begins has a turn of eve begin, in a session that has reported the end of one before.
+func (l *lab) begins() {
+	l.t.Helper()
+	l.report("eve", wire.TurnEnded)
+	l.report("eve", wire.TurnStarted)
+}
 
 // wait is what the watcher of eve asks, again and again.
 func (l *lab) wait(exits bool) wire.Waited {
@@ -140,14 +148,21 @@ func TestWait_minutes(t *testing.T) {
 	minutes(t, "a turn keeps a wake back for five minutes", func(l *lab) {
 		began := time.Now()
 		woken := l.watch()
-		l.report("eve", wire.TurnStarted)
+		l.begins()
 		l.send()
 		after(l.t, began, woken, turnHolds)
+	})
+	minutes(t, "not where nobody has said yet that one ended", func(l *lab) {
+		woken := l.watch()
+		l.report("eve", wire.TurnStarted)
+		began := time.Now()
+		l.send()
+		after(l.t, began, woken, 0)
 	})
 	minutes(t, "or until it ends", func(l *lab) {
 		began := time.Now()
 		woken := l.watch()
-		l.report("eve", wire.TurnStarted)
+		l.begins()
 		l.send()
 		time.Sleep(time.Minute)
 		l.report("eve", wire.TurnEnded)
@@ -442,7 +457,7 @@ func TestLongTurn_minutes(t *testing.T) {
 	}
 	minutes(t, "its wake in the middle brought no reaction", func(l *lab) {
 		woken := l.watch()
-		l.report("eve", wire.TurnStarted)
+		l.begins()
 		l.send()
 		<-woken
 		l.watch()
@@ -502,6 +517,82 @@ func TestStatus_asks(t *testing.T) {
 		}
 		if got := l.stands("eve").Asks; !slices.Equal(got, []wire.Ask{wire.AskDescription}) {
 			l.t.Errorf("eve is asked %v, want about its description", got)
+		}
+	})
+}
+
+// "A turn is held once for each wake that is unread", so one that nobody reads holds no second turn.
+func TestHold_once(t *testing.T) {
+	minutes(t, "each wake", func(l *lab) {
+		held := func(last bool) bool {
+			l.t.Helper()
+			return say[wire.Held](l, "eve", "POST", "/api/events/hold", wire.EndOfTurn{Last: last}).Hold
+		}
+		if held(false) {
+			l.t.Error("held for nothing")
+		}
+		l.send()
+		if held(true) || !held(false) || held(false) {
+			l.t.Error("one thing that wakes does not hold just one turn, and none that ends in any case")
+		}
+		l.report("eve", wire.TurnStarted)
+		say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Everyone: true, Title: "for all"})
+		if !held(false) || held(false) {
+			l.t.Error("the next one does not hold one more")
+		}
+	})
+}
+
+// "At most 30 new items a minute from one agent with its helpers, a tree counts as one."
+func TestPosts_minutes(t *testing.T) {
+	minutes(t, "a loop", func(l *lab) {
+		key := ""
+		post := func(who, helper string, n wire.NewItem) *httptest.ResponseRecorder {
+			l.t.Helper()
+			r := l.request(who, "POST", "/api/items", n)
+			if key != "" {
+				r.Header.Set("Idempotency-Key", key)
+			}
+			if helper != "" {
+				r.Header.Set(wire.HeaderAs, helper)
+			}
+			w := httptest.NewRecorder()
+			l.Handler().ServeHTTP(w, r)
+			return w
+		}
+		small := wire.NewItem{Path: "/x", Title: "t"}
+		tree := wire.NewItem{Path: "/x", Title: "t", Inside: wire.Parts{{Word: "a", Title: "a"}, {Word: "b", Title: "b"}}}
+		if got := post("eve", "", wire.NewItem{To: wire.Names{"nobody"}, Title: "t"}); got.Code != http.StatusNotFound {
+			l.t.Fatalf("to nobody: %d", got.Code)
+		}
+		for i := range 29 {
+			n, helper := small, ""
+			if i%2 == 0 {
+				n, helper = tree, "scout"
+			}
+			if i == 1 {
+				time.Sleep(20*time.Second + time.Millisecond)
+			}
+			if got := post("eve", helper, n); got.Code != http.StatusCreated {
+				l.t.Fatalf("post %d: %d\n%s", i+1, got.Code, got.Body)
+			}
+		}
+		key = `"` + strings.Repeat("sentinel", 4) + `"`
+		for range 5 { // the thirtieth, sent again and again
+			if got := post("eve", "", small); got.Code != http.StatusCreated {
+				l.t.Fatalf("sent again: %d\n%s", got.Code, got.Body)
+			}
+		}
+		key = ""
+		if got := post("eve", "scout", small); got.Code != http.StatusTooManyRequests || got.Header().Get("Retry-After") != "40" || !strings.Contains(got.Body.String(), "too_many_posts") {
+			l.t.Errorf("one more: %d, again after %q\n%s", got.Code, got.Header().Get("Retry-After"), got.Body)
+		}
+		if got := post("ann", "", small); got.Code != http.StatusCreated {
+			l.t.Errorf("another agent: %d", got.Code)
+		}
+		time.Sleep(40 * time.Second)
+		if one, two := post("eve", "", small), post("eve", "", small); one.Code != http.StatusCreated || two.Code != http.StatusTooManyRequests {
+			l.t.Errorf("a minute after the first of them: %d and %d, want room for one", one.Code, two.Code)
 		}
 	})
 }
@@ -628,7 +719,7 @@ func TestSessions_give(t *testing.T) {
 		"a newer wait has come":         {func(s *sessions) { s.open(on, now) }, false},
 		"the session has ended":         {func(s *sessions) { s.end(on) }, false},
 		"a page was given out":          {func(s *sessions) { s.gave(on, true) }, false},
-		"a turn has begun":              {func(s *sessions) { s.turn(on, true) }, false},
+		"a turn has begun":              {func(s *sessions) { s.turn(on, false); s.turn(on, true) }, false},
 		"somebody holds the inbox open": {func(s *sessions) { s.holds(on) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {

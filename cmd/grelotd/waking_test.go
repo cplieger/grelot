@@ -189,7 +189,9 @@ func TestTurn(t *testing.T) {
 	c := newCast(t)
 	end := c.eve.watch(t.Context(), long)
 	until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
-	ask[wire.Reported](c.eve, "POST", "/api/lifecycle/report", wire.Report{Event: wire.TurnStarted})
+	for _, e := range []wire.Event{wire.TurnEnded, wire.TurnStarted} {
+		ask[wire.Reported](c.eve, "POST", "/api/lifecycle/report", wire.Report{Event: e})
+	}
 	c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
 	if got := ask[wire.Held](c.eve, "POST", "/api/events/hold", wire.EndOfTurn{}); !got.Hold {
 		t.Errorf("something is new at the end of the turn: %+v", got)
@@ -246,8 +248,8 @@ func TestStop_andStart(t *testing.T) {
 
 	next := start(t, c.dir)
 	c.ann.r, c.eve.r = next, next
-	if c.ann.watched("eve") {
-		t.Error("after a start eve can be woken before its watcher has asked again")
+	if !c.ann.watched("eve") || c.ann.watched("ann") {
+		t.Error("right after a start the watcher of eve has some time to ask again, and ann never had one")
 	}
 	ask[wire.Said](c.eve, "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(page)}) // printed before the stop
 	if in := ask[wire.Inbox](c.eve, "GET", "/api/inbox?again=true", nil); !slices.Equal(newsOf(in), []wire.Number{id}) {

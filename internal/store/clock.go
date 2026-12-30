@@ -21,7 +21,7 @@ func (w work) start(ctx context.Context) error {
 	if err := w.run(ctx, "update agents set signalled_at = null where signalled_at is not null"); err != nil {
 		return err
 	}
-	return w.run(ctx, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.now, millis(rule.NameLasts))
+	return w.run(ctx, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.started, millis(rule.NameLasts))
 }
 
 // catchUp is the beginning of every save. When the clock went further than most since the last beat, or back by as much, every

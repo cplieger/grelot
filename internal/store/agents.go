@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/protopath"
+	"github.com/cplieger/grelot/internal/rule"
 )
 
 // Agent is an agent as others see it.
@@ -55,10 +56,17 @@ func (w work) agent(r *sql.Rows) (a Agent, err error) {
 	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.environment, &a.Tool, &registered, &heard, &described, &reminded, &asleep, &turnEnds, &ended, &ends)
 	a.Registered, a.Heard, a.Described, a.Reminded = registered.Time, heard.Time, described.Time, reminded.Time
 	a.asleep, a.turnEnds, a.Ended, a.Ends = asleep.Time, turnEnds.Time, ended.Time, ends.Time
-	if !w.time().Before(a.turnEnds) {
-		a.Idle = a.asleep
-	}
+	a.Idle = w.idle(a.asleep, a.turnEnds)
 	return a, err
+}
+
+// idle is since when no message can wake an agent. A turn that runs counts as one who can, and so does for a while the watcher
+// that was there before this start.
+func (w work) idle(asleep, turnEnds time.Time) time.Time {
+	if w.time().Before(turnEnds) || asleep.Equal(at(w.started)) && w.time().Before(asleep.Add(rule.ComesBack)) {
+		return time.Time{}
+	}
+	return asleep
 }
 
 // byName finds whom a name leads to: who has it, had it until a while ago, or can

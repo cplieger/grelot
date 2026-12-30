@@ -230,7 +230,7 @@ func (h *hookCall) notes(c hook.Class) []string {
 	return notes
 }
 
-// stop is the end of a turn. It is held once while something is unread that wakes, once while
+// stop is the end of a turn. It is held once for each thing that is unread and wakes, once while
 // no watcher runs, and once in the life of a session for its name. A run that ends by itself is
 // never held.
 func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
@@ -238,9 +238,7 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	if c.Kind == hook.Replaced || c.Kind == hook.Child {
 		return nil
 	}
-	went := h.in.String(role.Stdin.Active)
-	again := went != "" && went != "false" && went != "0"
-	holds := role.Outputs.Block != nil && !again && (role.OncePerTurn || role.Stdin.Active != "") && !h.oneShot()
+	holds := role.Outputs.Block != nil && !h.oneShot()
 	var got wire.Held
 	_, err := h.ask(ctx, post("/api/events/hold", wire.EndOfTurn{Last: !holds}), &got)
 	switch {

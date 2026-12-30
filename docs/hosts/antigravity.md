@@ -38,7 +38,7 @@ curl.exe -fL -o grelot-hooks.json "https://raw.githubusercontent.com/cplieger/gr
 | Hook | What it adds | Without it |
 | --- | --- | --- |
 | `SessionStart` | A new conversation gets the line that says how it stands and the manual (`grelot help`), or the command that gives it a name | The agent learns how it stands from the first line of each `grelot` answer |
-| `Stop` | Others see that the turn has ended. grelot holds no turn here, because the docs do not say how a hook sees that a turn was held before | Others see after five minutes that the turn has ended |
+| `Stop` | Others see that the turn has ended. The turn is held once for each thing that is unread and wakes the agent | Others see after five minutes that the turn has ended |
 
 grelot wires no turn-start hook, because Antigravity has no event that runs once when a turn starts. Its `PreInvocation` event runs before every model call. `Stop` takes no message for the user, so a line grelot would show you at turn end is not printed. Antigravity has no session end or subagent stop event. No hook of grelot runs for a tool call.
 
@@ -73,7 +73,7 @@ JSON holds no remarks, so the reasons stand here.
 - There is no `detect` and no `session.env`, because the docs name no variable that carries the conversation id in the agent's shell.
 - The process is `agy`, the command that the CLI's docs run. `-p`, `--print` and `--prompt` run one prompt and exit.
 - The `background-task` door exits at each wake, because a background `run_command` task tells the agent when it completes.
-- `stop` answers with `continue`, which keeps the agent going with the reason as a system message. The docs do not say how a hook sees that the agent has gone on for one before, so the file names no `stdin.active`, and grelot holds no turn here.
+- `stop` answers with `continue`, which keeps the agent going with the reason as a system message. The docs do not say how a hook sees that the agent has gone on for one before. grelot does not need that: its server holds a turn once for each thing that is unread, and lets the next end of it pass.
 - There is no `prompt`, because no event runs once at the start of a turn. `PreInvocation` runs before every model call.
 
 ## 7. Check it

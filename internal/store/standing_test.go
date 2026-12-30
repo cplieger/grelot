@@ -20,6 +20,7 @@ func TestStanding(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	registered := c.now()
+	c.forward(time.Hour)
 	c.post("ann", atX, "@works")
 	c.post("ann", atX, "")
 	stands := func() store.Standing {

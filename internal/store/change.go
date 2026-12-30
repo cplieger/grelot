@@ -62,7 +62,7 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.reached(ctx, e.By, e.Item)
 		if err == nil {
-			err = n.refuse(e.may(n.Item), e.By, w.time())
+			err = n.refuse(e.may(n.Item), e.By)
 		}
 		if err != nil {
 			return Posted{}, err
@@ -113,14 +113,14 @@ func (w work) allowed(n *node, e Edit) error {
 		return err
 	}
 	if e.To != (Spot{}) || e.Keep != 0 {
-		if err := n.refuse(n.Move(e.By), e.By, w.time()); err != nil {
+		if err := n.refuse(n.Move(e.By), e.By); err != nil {
 			return err
 		}
 	}
 	if err := e.goesWith(n); err != nil || !e.words() {
 		return err
 	}
-	if err := n.refuse(n.Change(e.By, w.time()), e.By, w.time()); err != nil {
+	if err := n.refuse(n.Change(e.By, w.time()), e.By); err != nil {
 		return err
 	}
 	return e.fits(n)
@@ -150,18 +150,18 @@ func (w work) turns(n *node, e Edit) error {
 	case e.Ask != nil:
 		return e.Ask.turns(n, e.By, w.time())
 	case e.Document && !n.Document:
-		if err := n.refuse(n.Become(e.By), e.By, w.time()); err != nil {
+		if err := n.refuse(n.Become(e.By), e.By); err != nil {
 			return err
 		}
 		n.Document, n.Owner, n.holds = true, e.By.Agent, true
 	case e.State == "" || e.State == n.State:
 	case n.State == "":
-		if err := n.refuse(n.Become(e.By), e.By, w.time()); err != nil {
+		if err := n.refuse(n.Become(e.By), e.By); err != nil {
 			return err
 		}
 		n.State, n.holds = e.State, true
 	case e.State == rule.StateIdea:
-		if err := n.refuse(n.Shelve(e.By), e.By, w.time()); err != nil {
+		if err := n.refuse(n.Shelve(e.By), e.By); err != nil {
 			return err
 		}
 		n.State = e.State
@@ -459,7 +459,7 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) 
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.reached(ctx, by, id)
 		if err == nil {
-			err = n.refuse(n.Drop(by, w.time()), by, w.time())
+			err = n.refuse(n.Drop(by, w.time()), by)
 		}
 		switch {
 		case err != nil:

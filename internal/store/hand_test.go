@@ -37,9 +37,11 @@ func (c *cast) hand(by string, id int64, to string) store.Posted {
 func TestTake(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
+	registered := c.now()
+	c.forward(time.Hour)
 	d := c.document("ann", atX, "v1")
 	_, err := c.Take(t.Context(), store.Hand{By: c.by("eve"), Item: d.ID})
-	says(t, err, store.HasOwner, store.Facts{Name: "ann", Since: c.now(), Idle: c.now()}) // she has no watcher
+	says(t, err, store.HasOwner, store.Facts{Name: "ann", Since: c.now(), Idle: registered}) // she has no watcher
 	if p := c.take("ann", d.ID); p.Item.Owner != "ann" || p.Item.Tag != d.Tag {
 		t.Errorf("one's own is %+v", p.Item)
 	}

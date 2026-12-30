@@ -28,12 +28,11 @@ type facts struct {
 	busy     []string  // the names of those who have begun it, or work in it
 	finished time.Time // when that was
 	since    time.Time // since when its owner has it
-	asleep   time.Time // since when nothing can wake the owner
-	turnEnds time.Time // but for a turn that counts until then
+	idle     time.Time // since when no message can wake the owner
 }
 
 // into are the places for [factFields]. done puts what was read there where it belongs.
-func (f *facts) into() (into []any, done func() error) {
+func (f *facts) into(w work) (into []any, done func() error) {
 	var created int64
 	var busy, open string
 	var finished, since, asleep, turnEnds maybe
@@ -42,7 +41,7 @@ func (f *facts) into() (into []any, done func() error) {
 		&created, &f.finisher, &finished, &since, &asleep, &turnEnds,
 	}
 	return into, func() error {
-		f.Created, f.finished, f.since, f.asleep, f.turnEnds = at(created), finished.Time, since.Time, asleep.Time, turnEnds.Time
+		f.Created, f.finished, f.since, f.idle = at(created), finished.Time, since.Time, w.idle(asleep.Time, turnEnds.Time)
 		var all []struct {
 			Name  string
 			Agent int64
@@ -58,7 +57,7 @@ func (f *facts) into() (into []any, done func() error) {
 }
 
 // refuse is the refusal of what by wants for a reason of the rules, nil when there is none.
-func (f *facts) refuse(no rule.No, by rule.Who, now time.Time) error {
+func (f *facts) refuse(no rule.No, by rule.Who) error {
 	says := Facts{}
 	switch no {
 	case "":
@@ -67,10 +66,7 @@ func (f *facts) refuse(no rule.No, by rule.Who, now time.Time) error {
 		says.Name = cmp.Or(f.owner, f.author)
 		says.Name, _, _ = strings.Cut(says.Name, "/")
 	case rule.HasOwner:
-		says.Name, says.Since = f.owner, f.since
-		if !now.Before(f.turnEnds) {
-			says.Idle = f.asleep
-		}
+		says.Name, says.Since, says.Idle = f.owner, f.since, f.idle
 	case rule.StillOpen:
 		return &Error{Code: StillOpen, Items: f.open}
 	case rule.Voted:
@@ -109,7 +105,7 @@ func (n *node) hears(by rule.Who, why rule.Why) []rule.News {
 func (w work) item(ctx context.Context, reader, id int64) (node, error) {
 	n, found, err := sqlitestore.One(ctx, w, func(r *sql.Rows) (n node, err error) {
 		var sent string
-		into, done := n.into()
+		into, done := n.into(w)
 		err = r.Scan(append([]any{&n.id, &n.root, &n.parent, &n.depth, &n.readers.Author, &n.readers.Everybody, &sent}, into...)...)
 		if err == nil {
 			err = json.Unmarshal([]byte(sent), &n.readers.Sent)

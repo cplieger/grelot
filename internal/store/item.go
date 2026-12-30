@@ -78,7 +78,7 @@ type Can struct {
 // Can says what by can do with the item now.
 func (i *Item) Can(by rule.Who, now time.Time) Can {
 	f := &i.facts
-	says := func(no rule.No) error { return f.refuse(no, by, now) }
+	says := func(no rule.No) error { return f.refuse(no, by) }
 	take := f.Take(by)
 	c := Can{
 		Words: says(f.Change(by, now)), Drop: says(f.Drop(by, now)), Move: says(f.Move(by)), Take: says(take), Give: says(f.Give(by)), Done: says(f.Done(by)),
@@ -149,7 +149,7 @@ func (w work) scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var said int64
 	var ends, last maybe
 	var to, needs, question string
-	into, done := i.facts.into()
+	into, done := i.facts.into(w)
 	err = r.Scan(slices.Concat([]any{
 		&i.ID, &i.Root, &i.Parent, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &i.Elsewhere, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
 		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line, &question,

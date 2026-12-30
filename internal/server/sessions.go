@@ -15,7 +15,7 @@ import (
 const (
 	// askAgain is how long after its last wait, or after a start of the server, nothing is
 	// there to wake an agent any more. The clockwork looks once a minute.
-	askAgain = 90 * time.Second
+	askAgain = rule.ComesBack
 	// confirmed is how long a page of the inbox waits for its confirmation before what
 	// is on it can wake again.
 	confirmed = 30 * time.Second
@@ -52,14 +52,16 @@ type session struct {
 	unarmed time.Time // when it asked for its inbox, and the store could only read
 	wake    store.Wake
 	agent   int64
-	gives   int  // how often the last wake went out
-	reading int  // calls that hold the inbox open
-	missed  bool // the last wake was for a wait that could not take it any more
-	exited  bool // its watcher ended with the last wake
-	away    bool // the store knows that nothing can wake its agent
-	told    bool // its agent has heard that no watcher runs
-	ended   bool // the session is over
-	turns   bool // its tool says when turns begin and end
+	held    int64 // the newest of the news that a turn was held for
+	gives   int   // how often the last wake went out
+	reading int   // calls that hold the inbox open
+	missed  bool  // the last wake was for a wait that could not take it any more
+	exited  bool  // its watcher ended with the last wake
+	away    bool  // the store knows that nothing can wake its agent
+	told    bool  // its agent has heard that no watcher runs
+	ended   bool  // the session is over
+	turns   bool  // its tool says when turns begin and end
+	ends    bool  // it has said when one ended
 }
 
 // wait is one call of a watcher that is held open.
@@ -282,20 +284,30 @@ func (o *session) awake() bool { return o.newest != nil || o.reading > 0 }
 // end notes that a session is over. Its waits end with it.
 func (s *sessions) end(on store.Session) {
 	s.of(on, func(o *session) bool {
-		*o = session{changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, unarmed: s.now(), ended: true}
+		*o = session{changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, unarmed: s.now(), ends: o.ends, ended: true}
 		return true
 	})
 }
 
-// turn notes that a turn has begun, or that none runs any more.
+// turn notes that a turn has begun, or that none runs any more. One whose end nobody would report holds no wake back.
 func (s *sessions) turn(on store.Session, runs bool) {
 	s.of(on, func(o *session) bool {
-		o.turns, o.turn = true, time.Time{}
-		if runs {
+		o.turns, o.ends, o.turn = true, o.ends || !runs, time.Time{}
+		if runs && o.ends {
 			o.turn = s.now()
 		}
 		return !runs
 	})
+}
+
+// holdsFor notes that a turn has come to its end, and says whether it goes on for the news that wake its agent, up to the
+// newest. Each of them does that once.
+func (s *sessions) holdsFor(on store.Session, newest int64) (holds bool) {
+	s.of(on, func(o *session) bool {
+		holds, o.held, o.ends = newest > o.held, max(newest, o.held), true
+		return false
+	})
+	return holds
 }
 
 // tellGone reports once each time that nothing waits to wake the agent of a session, so that

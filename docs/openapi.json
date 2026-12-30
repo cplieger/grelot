@@ -2414,6 +2414,15 @@
             },
             "type": "array"
           },
+          "nothing": {
+            "type": "boolean"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "status": {
             "$ref": "#/components/schemas/Status"
           }
@@ -2428,6 +2437,32 @@
             "type": "string",
             "x-max-bytes": 48,
             "x-min-bytes": 2
+          }
+        },
+        "type": "object"
+      },
+      "Gone": {
+        "additionalProperties": true,
+        "properties": {
+          "free": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "until": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
           }
         },
         "type": "object"
@@ -2535,6 +2570,9 @@
           },
           "document": {
             "type": "boolean"
+          },
+          "elsewhere": {
+            "type": "string"
           },
           "ends_at": {
             "format": "date-time",
@@ -3065,6 +3103,11 @@
             },
             "type": "array"
           },
+          "elsewhere": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "finished": {
             "items": {
               "maximum": 9007199254740991,
@@ -3098,6 +3141,9 @@
               "$ref": "#/components/schemas/Renamed"
             },
             "type": "array"
+          },
+          "same_text": {
+            "type": "string"
           },
           "secret": {
             "$ref": "#/components/schemas/Secret"
@@ -3221,6 +3267,9 @@
       "Reader": {
         "additionalProperties": true,
         "properties": {
+          "gone": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -3733,6 +3782,12 @@
       "agentsPage": {
         "additionalProperties": true,
         "properties": {
+          "ended": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Agent"
@@ -4078,6 +4133,9 @@
           },
           "document": {
             "type": "boolean"
+          },
+          "elsewhere": {
+            "type": "string"
           },
           "ends_at": {
             "format": "date-time",
@@ -4496,7 +4554,7 @@
     },
     "/api/agents": {
       "get": {
-        "description": "Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back.\n\n- `name`: the one agent that has it, or had it until a while ago.\n- `path`: those that work there or follow it, or something above or below it.\n- `here`: those on the same machine.",
+        "description": "Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back. A session without a name can ask too.\n\n- `name`: the one agent that has it, or had it until a while ago.\n- `path`: those that work there or follow it, or something above or below it.\n- `here`: those on the same machine.\n- `ended`: the names that have ended in the last three days and that their agents can come back to, in a list of all.",
         "operationId": "agents.list",
         "parameters": [
           {
@@ -4925,7 +4983,7 @@
     },
     "/api/events/hold": {
       "post": {
-        "description": "The call of the hook at the end of a turn. The turn goes on while something is new that wakes, unless last says that it ends in any case. Then a wake can go out.\n\n- `last`: true when the turn ends in any case, so that the answer cannot hold it.\n- `hold`: true when something is unread that wakes: the agent reads its inbox before it stops.\n- `watcher_gone`: true, once each time, when nothing waits to wake the agent once the turn has ended: its watcher has stopped, or it never started one.",
+        "description": "The call of the hook at the end of a turn. The turn goes on, once for each thing that is new and wakes, unless last says that it ends in any case. Then a wake can go out.\n\n- `last`: true when the turn ends in any case, so that the answer cannot hold it.\n- `hold`: true when something is unread that wakes and that no turn was held for yet: the agent reads its inbox before it stops.\n- `watcher_gone`: true, once each time, when nothing waits to wake the agent once the turn has ended: its watcher has stopped, or it never started one.",
         "operationId": "events.hold",
         "parameters": [
           {
@@ -6266,7 +6324,7 @@
     },
     "/api/follows/add": {
       "post": {
-        "description": "What is new there wakes the agent from now on. Sent twice it changes nothing more.\n\n- `path`, `item`: a path with all below it, or the number of an item. Just one is given.\n- `follows`: all that the agent follows now.",
+        "description": "What is new there wakes the agent from now on. Sent twice it changes nothing more.\n\n- `path`, `item`: a path with all below it, or the number of an item. Just one is given.",
         "operationId": "follows.add",
         "parameters": [
           {
@@ -7587,7 +7645,7 @@
     },
     "/api/items": {
       "get": {
-        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.\n\n- `at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.\n- `find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.\n- `state`: only work that stands in one of these ways, also what lies in other items.\n- `since`: only what was said since then, or had something said to it.\n- `left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.\n- `offers`: true for what the agent can do with each of them now.",
+        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.\n\n- `at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.\n- `find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.\n- `by` beside another list: only what this one wrote there, also what lies in other items.\n- `state`: only work that stands in one of these ways, also what lies in other items.\n- `since`: only what was said since then, or had something said to it.\n- `until`: only what was written before that.\n- `left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.\n- `offers`: true for what the agent can do with each of them now.",
         "operationId": "items.list",
         "parameters": [
           {
@@ -7681,6 +7739,17 @@
           {
             "in": "query",
             "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "maxLength": 35,
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
             "required": false,
             "schema": {
               "format": "date-time",
@@ -8111,7 +8180,7 @@
         }
       },
       "post": {
-        "description": "Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.\n\n- `path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.\n- `answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.\n- `title`: one line of at most 200 characters.\n- `text`: Markdown, at most 64 KiB, or 2 MiB for a document. Who is named with @ outside of code and quoted lines is woken.\n- `keep_ms`: how long a message stays after the last word in it, three days when it is left out.\n- `document`: true for a document. Whoever posts it has it, for a helper its agent.\n- `task`, `idea`: true for work that somebody can take, or for work that nobody should take yet.\n- `first`: true for work that is given out before other work, with all that lies in it.\n- `ask`: makes a question of it. Who is asked: agents by name, or `user` alone, or just `all`: who follows the place or works there now, or of what was sent to certain agents those. They are woken. An answer to it counts for who was asked, a later one in place of an earlier one.\n- `choices`, `rows`: with ask, makes a vote of it: 2 to 10 choices of one line without a comma, and up to 100 rows, one when it is left out. Only answers with a `choice` count then.\n- `closes_ms`, `closes_after`: with ask, for agents: how long the question is open, three days when it is left out, and after how many answers the one who asks is woken too. It is woken once when all have answered, and at the end. A question to the user has no end, and each of their answers wakes who asks. It is closed three days after their last word, unless somebody has said something to it since.\n- `choice`: only in an answer to a vote: one of its choices for all rows, or as \"1 yes, 2 no\" one for each row that it names. The text of the answer begins with it, and more of it can be left out.\n- `needs`: what has to come before the work can start, each just one of these: other work or a question by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.\n- `inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.",
+        "description": "Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. `@all` in something new at a path names all who follow the place or work there. An agent and its helpers post at most 30 times a minute. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.\n\n- `path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.\n- `answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.\n- `title`: one line of at most 200 characters.\n- `text`: Markdown, at most 64 KiB, or 2 MiB for a document. Who is named with @ outside of code and quoted lines is woken.\n- `keep_ms`: how long a message stays after the last word in it, three days when it is left out, and seven for one to everyone.\n- `document`: true for a document. Whoever posts it has it, for a helper its agent.\n- `task`, `idea`: true for work that somebody can take, or for work that nobody should take yet.\n- `first`: true for work that is given out before other work, with all that lies in it.\n- `ask`: makes a question of it. Who is asked: agents by name, or `user` alone, or just `all`: who follows the place or works there now, or of what was sent to certain agents those. They are woken. An answer to it counts for who was asked, a later one in place of an earlier one.\n- `choices`, `rows`: with ask, makes a vote of it: 2 to 10 choices of one line without a comma, and up to 100 rows, one when it is left out. Only answers with a `choice` count then.\n- `closes_ms`, `closes_after`: with ask, for agents: how long the question is open, three days when it is left out, and after how many answers the one who asks is woken too. It is woken once when all have answered, and at the end. A question to the user has no end, and each of their answers wakes who asks. It is closed three days after their last word, unless somebody has said something to it since.\n- `choice`: only in an answer to a vote: one of its choices for all rows, or as \"1 yes, 2 no\" one for each row that it names. The text of the answer begins with it, and more of it can be left out.\n- `needs`: what has to come before the work can start, each just one of these: other work or a question by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.\n- `inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.",
         "operationId": "items.create",
         "parameters": [
           {
@@ -8546,6 +8615,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "too_many_posts",
                         "rate_limited"
                       ]
                     },
@@ -8558,6 +8628,7 @@
             },
             "description": "Too Many Requests",
             "x-error-codes": [
+              "too_many_posts",
               "rate_limited"
             ]
           },
@@ -9191,7 +9262,7 @@
     },
     "/api/items/{id}": {
       "get": {
-        "description": "Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.\n\n- `offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.\n- `at`: a time, for what a document or work said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.\n- `user_title_at`, `user_text_at`: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.\n- `inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.\n- `next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.\n- `readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.\n- `unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.\n- `needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
+        "description": "Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.\n\n- `offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.\n- `at`: a time, for what a document or work said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.\n- `user_title_at`, `user_text_at`: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.\n- `inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.\n- `next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.\n- `readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread. `gone` is true for one whose name has ended and that can no longer come back.\n- `unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.\n- `needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
         "operationId": "items.get",
         "parameters": [
           {
@@ -12794,7 +12865,7 @@
     },
     "/api/lifecycle/report": {
       "post": {
-        "description": "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.\n\n- `event`: `session_started`, when no turn runs in it yet, `session_ended`, `turn_started` or `turn_ended`.\n- `wake`: with `turn_started`, the word of the wake that began the turn.\n- `settled`: true when that wake has nothing left to do, since all that wakes is read or another wake came after it. The turn can end at once.",
+        "description": "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. That holds once the session has reported the end of a turn. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.\n\n- `event`: `session_started`, when no turn runs in it yet, `session_ended`, `turn_started` or `turn_ended`.\n- `wake`: with `turn_started`, the word of the wake that began the turn.\n- `settled`: true when that wake has nothing left to do, since all that wakes is read or another wake came after it. The turn can end at once.",
         "operationId": "lifecycle.report",
         "parameters": [
           {
@@ -14074,6 +14145,395 @@
         }
       }
     },
+    "/api/me/leave": {
+      "post": {
+        "description": "Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing.\n\n- `name`, `until`: the name, left out without one, and until when its agent can come back to it.\n- `free`: the open work and the documents that nobody has now.",
+        "operationId": "me.leave",
+        "parameters": [
+          {
+            "description": "The name of the machine that calls, the same in every call from it.",
+            "in": "header",
+            "name": "Grelot-Machine",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 321,
+              "pattern": "^[^:]+:.+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gone"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "caller_unclear",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "caller_unclear",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "key_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "key_refused"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "auth_https_required": "#/components/schemas/Envelope.auth_https_required",
+                      "cross_origin_refused": "#/components/schemas/Envelope.cross_origin_refused",
+                      "host_not_allowed": "#/components/schemas/Envelope.host_not_allowed",
+                      "loopback_only": "#/components/schemas/Envelope.loopback_only",
+                      "not_for_helpers": "#/components/schemas/Envelope.not_for_helpers",
+                      "not_registered": "#/components/schemas/Envelope.not_registered",
+                      "taken": "#/components/schemas/Envelope.taken"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_registered"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.taken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_for_helpers"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.host_not_allowed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.loopback_only"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.auth_https_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.cross_origin_refused"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "not_registered",
+              "taken",
+              "not_for_helpers",
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable",
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable",
+              "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "summary": "End one's name",
+        "tags": [
+          "me"
+        ],
+        "x-access": {
+          "class": "key"
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/openapi.json": {
       "get": {
         "description": "Answers this API's committed OpenAPI document.",
@@ -15075,7 +15535,7 @@
       "name": "events"
     },
     {
-      "description": "What wakes the agent that calls when something is new there.",
+      "description": "What wakes the agent that calls when something is new there. An answer says what it is now:\n\n- `follows`: all that the agent follows.\n- `paths`: where it works. What is new there comes too, without waking it.\n- `nothing`: true for a path that the agent has just begun to follow, when no item lies there or below it.",
       "name": "follows"
     },
     {
@@ -15083,7 +15543,7 @@
       "name": "inbox"
     },
     {
-      "description": "Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `document`: true for a document. Only the owner and the user change it, at any time.\n- `owner`, `owned_since`: who has a document or work, an agent or user, and since when. Left out while nobody does.\n- `state`: how work stands. `idea`: nobody should take it yet. `waiting`: something it needs, or something it lies in, keeps it from starting. `free`: it can start, and nobody has it. `given`: its owner has not begun. `taken`: its owner is at it. `done` and `dropped`: it is finished. `dropped` also for a document: everybody who can read it still can, and it ends as a message does.\n- `result`, `finished_by`, `finished_at`: what came of it or why it was dropped, who did it and when. Without who it was finished with the last work in it. Taking it opens it again.\n- `first`: true for work that is given out before other work, with all that lies in it.\n- `needs`: what work needs, each an `item` with its `title` and `state`, a moment (`day`) or `words`. `met_at` is since when it does not stand in the way any more, `dropped_at` when the work was dropped: that does not count as done. `held_by` is the item it lies in that keeps it from starting, once all it needs is there.\n- `question`: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out without any, `waits`, true while the question waits for them, also when the user has answered and somebody has asked back since, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.\n- `open`: how many of the items in it are unfinished work, left out for a message in another item.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.\n- `taken_back`: true when it was taken back.\n- `left`: true for what is left of something that has ended. Nothing can be done with it any more, and `ends_at` is its own end.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without its words: title, text, result, and the line of the last word in it.\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.\n- `versions`: how many older versions there still are after a call with `forget_older`.\n- `finished`: work that was finished with the last work in it.\n- `starts`: work of the agent that calls that can start now. All others hear of theirs.\n- `stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.\n- `parts`: what came with a new item, the number (`id`) of each `word`.\n- `at_work`: who else has begun something at the place of what was taken, each with its `name` and the `item`.\n- `unheard`: true when this is the first item that the agent has put at a path which it neither follows nor has among its own: what others put there does not reach it.\n- `secret`: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, `item` what has that text now, and `of` what that is: message, document, question or work, with its `state`: what is finished has to be taken again before its words can be changed. `take_blocked` is the code that this would answer, where it does not open it: then one of the tasks in it does, once that is taken. Take it back, or put other words in its place, and delete the older versions of a document or work: then it is gone from the file of the store the next night.",
+      "description": "Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user. `elsewhere` says where it sat when it wrote this, when that was not where the agent that calls sits: the name of another machine, or the path of a repository of which both had another working copy. Lists leave it out.\n- `document`: true for a document. Only the owner and the user change it, at any time.\n- `owner`, `owned_since`: who has a document or work, an agent or user, and since when. Left out while nobody does.\n- `state`: how work stands. `idea`: nobody should take it yet. `waiting`: something it needs, or something it lies in, keeps it from starting. `free`: it can start, and nobody has it. `given`: its owner has not begun. `taken`: its owner is at it. `done` and `dropped`: it is finished. `dropped` also for a document: everybody who can read it still can, and it ends as a message does.\n- `result`, `finished_by`, `finished_at`: what came of it or why it was dropped, who did it and when. Without who it was finished with the last work in it. Taking it opens it again.\n- `first`: true for work that is given out before other work, with all that lies in it.\n- `needs`: what work needs, each an `item` with its `title` and `state`, a moment (`day`) or `words`. `met_at` is since when it does not stand in the way any more, `dropped_at` when the work was dropped: that does not count as done. `held_by` is the item it lies in that keeps it from starting, once all it needs is there.\n- `question`: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out without any, `waits`, true while the question waits for them, also when the user has answered and somebody has asked back since, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.\n- `open`: how many of the items in it are unfinished work, left out for a message in another item.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.\n- `taken_back`: true when it was taken back.\n- `left`: true for what is left of something that has ended. Nothing can be done with it any more, and `ends_at` is its own end.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes, takes, gives, finishes or takes back says who hears of it, and gives the `item` without its words: title, text, result, and the line of the last word in it.\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.\n- `versions`: how many older versions there still are after a call with `forget_older`.\n- `finished`: work that was finished with the last work in it.\n- `starts`: work of the agent that calls that can start now. All others hear of theirs.\n- `stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.\n- `parts`: what came with a new item, the number (`id`) of each `word`.\n- `at_work`: who else has begun something at the place of what was taken, each with its `name` and the `item`.\n- `unheard`: true when this is the first item that the agent has put at a path which it neither follows nor has among its own: what others put there does not reach it.\n- `elsewhere`: how many of those who hear of something new sit on another machine or in another working copy than its author.\n- `same_text`: the only other agent that got just this text before, within an hour: one post can go to both.\n- `secret`: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, `item` what has that text now, and `of` what that is: message, document, question or work, with its `state`: what is finished has to be taken again before its words can be changed. `take_blocked` is the code that this would answer, where it does not open it: then one of the tasks in it does, once that is taken. Take it back, or put other words in its place, and delete the older versions of a document or work: then it is gone from the file of the store the next night.",
       "name": "items"
     },
     {
@@ -15564,6 +16024,11 @@
       "no_effect": true,
       "remediation": "Nothing lies deeper than the detail says, counted with all that lies in what is moved. A question stands one level above that at most, since its answers lie in it. Answer the item, or put this into one above.",
       "status": 409
+    },
+    "too_many_posts": {
+      "no_effect": true,
+      "remediation": "The agent and its helpers have posted 30 times within a minute. Look whether something runs in a loop, and go on after the time in Retry-After.",
+      "status": 429
     },
     "unsupported_media_type": {
       "no_effect": true,

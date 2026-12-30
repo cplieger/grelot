@@ -27,7 +27,7 @@ type Hand struct {
 func (s *Store) Take(ctx context.Context, h Hand) (Posted, error) {
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (Posted, error) {
 		if no := n.Take(h.By); no != rule.Already {
-			if err := n.refuse(no, h.By, w.time()); err != nil {
+			if err := n.refuse(no, h.By); err != nil {
 				return Posted{}, err
 			}
 			return w.take(ctx, &n, h.By)
@@ -184,7 +184,7 @@ func (w work) workers(ctx context.Context, agent int64, path, from, to string, r
 // Give makes work or a document somebody else's who can read it, and wakes them, or leaves it to nobody.
 func (s *Store) Give(ctx context.Context, h Hand) (Posted, error) {
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (p Posted, err error) {
-		err = n.refuse(n.Give(h.By), h.By, w.time())
+		err = n.refuse(n.Give(h.By), h.By)
 		if err != nil {
 			return p, err
 		}
@@ -285,7 +285,7 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 		return Posted{}, err
 	}
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (Posted, error) {
-		if err := n.refuse(n.Done(h.By), h.By, w.time()); err != nil {
+		if err := n.refuse(n.Done(h.By), h.By); err != nil {
 			return Posted{}, err
 		}
 		if n.Asks {

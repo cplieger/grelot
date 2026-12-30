@@ -78,6 +78,7 @@ func Lists() map[string]Query {
 		"what is private":             {privateRoots, items},
 		"the counts":                  {countUnread, append(news, "receivers")},
 		"a wake":                      {takeWake, append(news, "receivers")},
+		"the newest that wakes":       {newestWake, append(news, "receivers")},
 		"an item for the rules":       {ruleItem, append(items, "receivers")},
 		"what it lies in":             {upFrom, items},
 		"who follows a path":          {placesAround, []string{"places"}},
