@@ -44,6 +44,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.NoItem:          {Status: http.StatusNotFound, Remediation: "There is no such item, or none that you can read."},
 	store.NotFollowed:     {Status: http.StatusNotFound, Remediation: "You do not follow this. Read what you follow at /api/me."},
 	store.NotYours:        {Status: http.StatusForbidden, Detail: facts, Remediation: "The agent that the detail names wrote it, or has it. Answer it instead."},
+	store.UsersWords:      {Status: http.StatusForbidden, Remediation: "The user wrote this, and only they change its title and text. Answer it, or put work of your own into it."},
 	store.NotTaken:        {Status: http.StatusConflict, Remediation: "Nobody has this document now. Take it first."},
 	store.HasOwner:        {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has it, since that time. No message can wake it since idle_since, if that is given. Ask for it in an answer: only the agent and the user give it on."},
 	store.CannotRead:      {Status: http.StatusConflict, Remediation: "The agent that the field names cannot read it: it was sent to others."},

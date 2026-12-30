@@ -533,6 +533,49 @@ func TestEndNames_work(t *testing.T) {
 	c.sound(t, "all of it")
 }
 
+// "What the user wrote is reworded only by the user, a document apart. An agent answers it, or puts work of its own inside;
+// needs, place and owner it can still change."
+func TestChange_whatTheUserWrote(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	theirs := c.ask("ann", atX, store.Ask{Who: []string{"user"}}).ID
+	task := func(where store.Where) int64 {
+		return c.asks(store.New{By: c.by("user"), Where: where, Title: "the old ones", Text: "begin with those", State: rule.StateOpen}).Item.ID
+	}
+	inIt, free, has := task(in(theirs)), task(atX), task(atX)
+	c.hand("user", has, "eve")
+	idea := c.asks(store.New{By: c.by("user"), Where: atX, Title: "the old ones", Text: "begin with those", State: rule.StateIdea}).Item.ID
+	for name, id := range map[string]int64{"in a question to them": inIt, "that nobody has": free, "that eve has": has, "an idea": idea} {
+		for what, e := range map[string]store.Edit{
+			"the text": {Text: new("in other words")}, "the title": {Title: new("other ones")}, "both, with what it needs": {Title: new("other ones"), Text: new("in other words"), Needs: whole()},
+		} {
+			e.By, e.Item = c.by("eve"), id
+			_, err := c.Change(t.Context(), e)
+			if e, is := errors.AsType[*store.Error](err); !is || e.Code != store.UsersWords {
+				t.Errorf("%s of what is %s: %v, want a refusal", what, name, err)
+			}
+			if i := c.show("eve", id).Item; i.Title != "the old ones" || i.Text != "begin with those" {
+				t.Errorf("%s of what is %s: it says %q, %q now", what, name, i.Title, i.Text)
+			}
+		}
+		c.edit("eve", store.Edit{Item: id, First: new(true)})
+		c.edit("eve", store.Edit{Item: id, Needs: []store.Need{{Words: "the others are done"}}})
+		c.edit("eve", store.Edit{Item: id, Needs: whole()})
+		c.edit("eve", store.Edit{Item: id, State: map[bool]rule.State{true: rule.StateOpen, false: rule.StateIdea}[id == idea]})
+		if id != inIt { // that stays, as an answer does
+			c.edit("eve", store.Edit{Item: id, To: store.Spot{Path: "/workspace/x/sub"}})
+		}
+		c.edit("user", store.Edit{Item: id, Text: new("in my words")})
+		if got := c.show("eve", id).Item.Text; got != "in my words" {
+			t.Errorf("what is %s: the user has changed it, and it says %q", name, got)
+		}
+	}
+	c.drop("eve", free)
+	d := c.document("user", atX, "a design").ID
+	c.hand("user", d, "eve")
+	c.save("eve", d, "a better design")
+}
+
 // "The clock, once a minute: a day that has come; work that has been free for five minutes; what nobody has
 // looked after for three days, and for six. Each is told once, also after a stop in between, and every
 // deadline moves with the gap."

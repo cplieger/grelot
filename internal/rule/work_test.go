@@ -31,6 +31,36 @@ func TestStands(t *testing.T) {
 	}
 }
 
+// "What the user wrote is reworded only by the user, a document apart": all else that can be done with it stays as it is.
+func TestItem_whatTheUserWrote(t *testing.T) {
+	byUser, byEve := rule.Who{Agent: rule.User}, rule.Who{Agent: eve}
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		item         rule.Item
+		by           rule.Who
+		change, drop rule.No
+	}{
+		"work that nobody has":          {rule.Item{State: rule.StateOpen}, byEve, rule.UsersWords, ""},
+		"work that the agent has":       {rule.Item{State: rule.StateOpen, Owner: eve, Begun: true, Busy: []int64{eve}}, byEve, rule.UsersWords, ""},
+		"an idea":                       {rule.Item{State: rule.StateIdea}, byEve, rule.UsersWords, ""},
+		"work, for the user":            {rule.Item{State: rule.StateOpen, Owner: eve}, byUser, "", ""},
+		"a document that the agent has": {rule.Item{Document: true, Owner: eve}, byEve, "", ""},
+		"a message":                     {rule.Item{}, byEve, rule.NotYours, rule.NotYours},
+		"work of somebody else":         {rule.Item{State: rule.StateOpen, Owner: ann}, byEve, rule.NotYours, rule.NotYours},
+	} {
+		c.item.Author, c.item.Created = byUser, now
+		if got := c.item.Change(c.by, now); got != c.change {
+			t.Errorf("%s: other words are %q, want %q", name, got, c.change)
+		}
+		if got := c.item.Drop(c.by, now); got != c.drop {
+			t.Errorf("%s: dropping is %q, want %q", name, got, c.drop)
+		}
+		if c.change == rule.UsersWords && (c.item.Move(c.by) != "" || c.item.Give(c.by) != "") {
+			t.Errorf("%s: it cannot be moved or given on", name)
+		}
+	}
+}
+
 // Who can do what with work: "it can be changed by its owner and its author, and by anybody while nobody
 // owns it"; "nobody takes work from somebody else, the user can give it on"; "`done` is for the owner";
 // "`drop` is refused while somebody else has begun it, or something in it"; "`change --idea` goes only

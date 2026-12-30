@@ -100,6 +100,7 @@ var sentences = map[string]any{
 	"other_readers":    sentence((*run).otherReaders),
 	"not_followed":     "you do not follow {what}: `grelot who '@<your name>'` shows what you follow",
 	"not_yours":        "{item} is not yours but @{name}'s. Say it in an answer: `grelot reply {item}`",
+	"users_words":      "the user wrote {item}, and only they change its title and text. Answer it with `grelot reply {item}`, or put work of your own into it: `grelot post {item} '<title>' --task --desc='no change'`",
 	"not_taken":        "nobody has the document {item} now. Take it first: `grelot take {item}`",
 	"someone_has_it":   sentence((*run).hasOwner),
 	"cannot_read":      sentence((*run).cannotRead),

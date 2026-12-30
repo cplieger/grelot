@@ -98,6 +98,7 @@ Version\: `1.0`
   - [Shape `Envelope.taken`](#shape-envelopetaken)
   - [Shape `Envelope.taken_back`](#shape-envelopetaken_back)
   - [Shape `Envelope.too_deep`](#shape-envelopetoo_deep)
+  - [Shape `Envelope.users_words`](#shape-envelopeusers_words)
   - [Shape `Envelope.voted`](#shape-envelopevoted)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
@@ -1335,7 +1336,7 @@ Change an item
 
 Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.
 
-- `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is. What is left out stays as it was.
+- `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.
 - `document`\: true makes a document of a message.
 - `ask`, `choices`, `rows`, `closes_ms`, `closes_after`\: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents\: how long it is open from now on, and after how many answers the one who asked is woken.
 - `task`, `idea`\: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.
@@ -1375,7 +1376,7 @@ Errors of items.save
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`caller_unclear`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`key_refused`](#errors) |
-| 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`not_yours`](#errors), [`users_words`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`no_agent`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`voted`](#errors), [`answer_stays`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`no_work`](#errors), [`circle`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`cannot_read`](#errors), [`nobody_there`](#errors), [`closed`](#errors), [`over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -1670,6 +1671,7 @@ Every error code
 | `taken_back` | 409 | yes | no | | [the error envelope](#the-error-envelope) | It was taken back. Post a new one. |
 | `too_deep` | 409 | yes | no | | [`Envelope.too_deep`](#shape-envelopetoo_deep) | Nothing lies deeper than the detail says, counted with all that lies in what is moved. A question stands one level above that at most, since its answers lie in it. Answer the item, or put this into one above. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
+| `users_words` | 403 | yes | no | | [the error envelope](#the-error-envelope) | The user wrote this, and only they change its title and text. Answer it, or put work of your own into it. |
 | `voted` | 409 | yes | no | | [`Envelope.voted`](#shape-envelopevoted) | This is an answer with a choice, and stays as it is. Answer the question that the detail lists again, with choice\: the newer one counts. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
 
@@ -2537,6 +2539,24 @@ Members of Envelope.too\_deep
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.users_words`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.users\_words
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"users_words"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.voted`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3229,7 +3249,7 @@ Members of itemOffers.items.save
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"voted"`, `"answer_stays"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"users_words"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"voted"`, `"answer_stays"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.save"` | yes | |
 | `detail` | any JSON value | no | |
 | `fields` | array of string or null | no | |

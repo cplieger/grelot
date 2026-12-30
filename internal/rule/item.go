@@ -28,6 +28,7 @@ type No string
 // The reasons.
 const (
 	NotYours     No = "not_yours"      // somebody else wrote it, or has it
+	UsersWords   No = "users_words"    // the user wrote it, and only they say it in other words
 	NotTaken     No = "not_taken"      // nobody has it: whoever takes it first can do it
 	HasOwner     No = "someone_has_it" // somebody else has it
 	AnIdea       No = "idea"           // nobody should take it yet
@@ -48,15 +49,28 @@ const (
 )
 
 // Change says whether by can change title and text now: of a document its owner and the user, of work
-// everybody it belongs to, both at any time, of a message and a question its author for [ChangeWithin].
+// everybody it belongs to, both at any time, of a message and a question its author for [ChangeWithin]. What the user wrote
+// only they can, but for a document, which has its older versions.
 func (i Item) Change(by Who, now time.Time) No {
+	no := i.still(by, now)
+	switch {
+	case no != "" && no != HourOver:
+		return no
+	case i.Voted:
+		return Voted
+	case i.Author.Agent == User && by.Agent != User && !i.Document:
+		return UsersWords
+	}
+	return no
+}
+
+// still says whether the item is by's, and there is still time to take it back.
+func (i Item) still(by Who, now time.Time) No {
 	switch no := i.Belongs(by); {
 	case no != "":
 		return no
 	case i.TakenBack:
 		return WasTakenBack
-	case i.Voted:
-		return Voted
 	case !i.Document && i.State == "" && now.Sub(i.Created) > ChangeWithin:
 		return HourOver
 	}

@@ -70,8 +70,7 @@ func (i Item) Drop(by Who, now time.Time) No {
 		}
 		return WasClosed
 	}
-	i.Voted = false // it can be taken back, and given anew
-	if no := i.Change(by, now); no != "" {
+	if no := i.still(by, now); no != "" {
 		return no
 	}
 	if by.Agent != User && slices.ContainsFunc(i.Busy, func(agent int64) bool { return agent != by.Agent }) {

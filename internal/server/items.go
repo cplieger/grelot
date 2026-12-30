@@ -81,7 +81,7 @@ func itemRows() []row {
 			helpers: true,
 			Name:    "items.save", Method: http.MethodPut, Path: pathItems + "/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change an item",
 			Description: explained("Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.",
-				"`title`, `text`: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is. What is left out stays as it was.",
+				"`title`, `text`: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is, and what the user wrote is said in other words only by them, but for a document. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
 				"`ask`, `choices`, `rows`, `closes_ms`, `closes_after`: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents: how long it is open from now on, and after how many answers the one who asked is woken.",
 				"`task`, `idea`: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.",
@@ -89,7 +89,7 @@ func itemRows() []row {
 				"`keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.",
 				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and an answer to a question stays in that. Those hear of it who would hear of something new there and have not had it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Voted, store.AnswerStays, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed, store.Over},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.UsersWords, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Voted, store.AnswerStays, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed, store.Over},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
