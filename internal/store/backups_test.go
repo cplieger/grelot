@@ -100,16 +100,27 @@ func TestBackup_words(t *testing.T) {
 			t.Parallel()
 			c := newCast(t)
 			away(c)
-			if !c.inFile(key) {
-				t.Log("it is gone from the file already") // the backup is asked all the same
+			live := func() (found bool) { // the log beside the file too
+				ok(t, filepath.WalkDir(filepath.Join(c.dir, "sqlite-live"), func(p string, d os.DirEntry, err error) error {
+					if err != nil || d.IsDir() {
+						return err
+					}
+					b, err := os.ReadFile(p)
+					found = found || bytes.Contains(b, []byte(key))
+					return err
+				}))
+				return found
+			}
+			if !live() {
+				t.Fatal("it is gone already, so the test would see nothing")
 			}
 			c.forward(18 * time.Hour) // three in the night
 			made, file := c.backup(backup.Nightly)
 			if bytes.Contains(file, []byte(key)) {
 				t.Errorf("it stands in %s", made)
 			}
-			if c.inFile(key) {
-				t.Error("it still stands in the file")
+			if live() {
+				t.Error("it still stands in the store")
 			}
 		})
 	}
