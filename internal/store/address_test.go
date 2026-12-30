@@ -35,6 +35,10 @@ func TestMentions(t *testing.T) {
 		{"a handle with two slashes", "@alpha/b1/c2 text", nil},
 		{"a colon glued to the next word", "@alpha:text", nil},
 		{"an email address", "alpha@example.com: text", nil},
+		{"a name in bold", "**@bob** look at this", []string{"bob"}},
+		{"names at the start of a bold sentence", "**@bob, @carol: look at this.** It is short.", []string{"bob", "carol"}},
+		{"bold with the colon outside", "**@bob**: look", []string{"bob"}},
+		{"a list item is no name", "* @bob", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := mentions(tc.body); !slices.Equal(got, tc.want) {
