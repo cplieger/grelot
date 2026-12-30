@@ -41,7 +41,7 @@ func (w work) leave(ctx context.Context, root int64) error {
 		err = w.runIf(ctx, err, traces, root)
 	}
 	// Of the user all stays that they wrote or said in a question to them.
-	err = w.runIf(ctx, err, "delete from versions where item in "+inRoots+" and (saved_by <> 1 or item not in "+ofWords+")", root, list(words))
+	err = w.runIf(ctx, err, "delete from versions where item in "+inRoots+" and (1 not in (title_by, text_by) or item not in "+ofWords+")", root, list(words))
 	err = w.runIf(ctx, err, "update moves set words = '' where words <> '' and item in "+inRoots+" and item not in "+ofWords, root, list(words))
 	return w.runIf(ctx, err, "delete from moves where item in "+inRoots+" and words = '' and id <> (select max(m.id) from moves m where m.item = moves.item)", root)
 }
@@ -59,8 +59,8 @@ const (
 	leftLines = "select id from items i indexed by items_work where i.root = ?1 and i.state in ('done', 'dropped') and i.document = 0 union all select q.id from items q indexed by items_asks where q.root = ?1 and q.asks = 1 and " + toUser
 	// isLine says of an item i that it is a line.
 	isLine = "i.left_over = 1 and (i.asks = 1 or i.state is not null)"
-	// ofUser says of an item i that it holds a word of the user, and that they did not take it back.
-	ofUser = `i.taken_back_at is null and (coalesce(i.saved_by, i.author) = 1 or exists(select 1 from versions v where v.item = i.id and v.saved_by = 1)
+	// ofUser says of an item i that it holds a word of the user: a sentence, or a title or a text that was not taken back.
+	ofUser = `(i.taken_back_at is null and (1 in (coalesce(i.title_by, i.author), coalesce(i.text_by, i.author)) or exists(select 1 from versions v where v.item = i.id and 1 in (v.title_by, v.text_by)))
 		or exists(select 1 from moves m where m.item = i.id and m.words <> ''))`
 	// leftWords are such items in questions to the user, each with the nearest of these.
 	leftWords = `select id, said from (select i.id, coalesce((select q.id from items q where q.id = i.answers and q.root = i.root and q.asks = 1 and ` + toUser + `),
@@ -73,11 +73,11 @@ const (
 	leaveLines = `update items set left_over = 1, ` + inTree + `, answers = null, text = iif(asks = 1 or id in (select value ->> 'ID' from json_each(?3)), text, ''), first = 0, opened_at = null, called_at = null, user_at = null, kept = 0
 		where id in (select value from json_each(?2))`
 	leaveWords = `update items set left_over = 1, parent = v.value ->> 'In', answers = v.value ->> 'In', depth = iif(v.value ->> 'In' = ?2, 1, 2) from json_each(?1) v where items.id = v.value ->> 'ID'`
-	plainWords = "update items set choices = iif(asks = 1, null, choices), " + plain + ` where id in (select value ->> 'ID' from json_each(?1)) and id not in (select value from json_each(?2))`
-	// plain is what an item is that is no document, no work and no question.
+	plainWords = "update items set " + plain + ` where id in (select value ->> 'ID' from json_each(?1)) and id not in (select value from json_each(?2))`
+	// plain is what an item is that is no document, no work and no question. A vote keeps what could be chosen.
 	plain = `document = 0, state = null, was = null, result = null, owner = null, begun_at = null, finished_at = null, rests_at = null, ready_at = null, free_at = null,
-		asks = 0, rows = null, closes_at = null, closes_after = null, closed_at = null, all_at = null, enough_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`
-	emptyShell = "left_over = 1, title = '', text = '', answers = null, choices = null, taken_back_at = null, " + plain
+		asks = 0, closes_at = null, closes_after = null, all_at = null, enough_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`
+	emptyShell = "left_over = 1, title = '', text = '', answers = null, choices = null, rows = null, taken_back_at = null, " + plain
 	inRoots    = "(select id from items where root = ?1)"
 	ofWords    = "(select value ->> 'ID' from json_each(?2))"
 	endRoot    = "delete from items where root = ?"

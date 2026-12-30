@@ -78,7 +78,7 @@ func (h *home) fill() {
 	h.put(`update clock set thinned_at = ?1 + 12, wiped_at = ?1 + 14, wiped_last_at = ?1 + 15`, at)
 	h.put(`insert into items(id, root, author, path, title, text, said_at, opened_at, ends_at, closes_at, all_at, enough_at, free_at, ready_at, called_at, rests_at, created_at)
 		values(1, 1, 2, '/workspace/x', 't', '', ?1, ?1 + 1, ?1 + 3000, ?1 + 4000, ?1 + 10, ?1 + 11, ?1 + 5, ?1 + 8, ?1 + 6, ?1 + 9, ?1)`, at)
-	h.put(`insert into versions(item, saved_at, saved_by, aside_at, revision, title, size, text) values(1, ?1, 2, ?1 + 13, 1, 't', 0, x'')`, at)
+	h.put(`insert into versions(item, saved_at, saved_by, title_by, text_by, aside_at, revision, title, size, text) values(1, ?1, 2, 2, 2, ?1 + 13, 1, 't', 0, x'')`, at)
 }
 
 func (h *home) times() map[string]time.Duration {

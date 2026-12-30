@@ -101,8 +101,9 @@ func TestShow_whatTheUserWrote(t *testing.T) {
 	task := fmt.Sprint(id)
 	eve.ok("", "show", task).says("| begin with those").silent("The user")
 	ann.ok("in other words", "change", task).says("Changed "+task, "1 find it in their inbox without being woken")
-	r := eve.ok("", "show", task).says("| in other words", "The user's own words, of 20", ": `grelot show "+task+" --at='20")
-	eve.shell(r.id("own words, of [^`]+`(grelot show [^`]+)`")).ends(0).says("This is an older version", "@user saved it at", "| # the old ones", "| begin with those").silent("in other words")
+	r := eve.with("TZ", "Europe/Paris").ok("", "show", task).says("| in other words", "The user's own text, of 20", ": `grelot show "+task+" --at='20")
+	// Whoever sits in another time zone gets the same with it.
+	eve.with("TZ", "America/St_Johns").shell(r.id("own text, of [^`]+`(grelot show [^`]+)`")).ends(0).says("This is an older version", "@user saved it at", "| # the old ones", "| begin with those").silent("in other words")
 
 	s.asUser(func(ctx context.Context, st *store.Store) error {
 		_, err := st.Done(ctx, store.Hand{By: user, Item: id, Result: "it was enough"})
@@ -113,8 +114,8 @@ func TestShow_whatTheUserWrote(t *testing.T) {
 	ann.ok("", "done", task, "and more")
 	eve.ok("", "show", task).says("and more", "The user said of it on 20", "| it was enough")
 	ann.ok("", "take", task)
-	ann.ok("", "change", task, "--forget-older").says("Its older versions are deleted, but for the 1 version that @user wrote")
-	eve.ok("", "show", task).says("The user's own words", "| it was enough")
+	ann.ok("", "change", task, "--forget-older").says("Its older versions are deleted, but for what @user wrote in 1 of them: only they delete that")
+	eve.ok("", "show", task).says("The user's own text", "| it was enough")
 }
 
 // "With `--doc`, `--file` takes `.md` and `.markdown` only", and what goes with a document goes with nothing else.

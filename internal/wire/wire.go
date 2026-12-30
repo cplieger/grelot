@@ -697,6 +697,8 @@ type Secret struct {
 	Of   Kind   `json:"of"`
 	// State is how work or a document stands: what is finished has to be taken again before its words can be changed.
 	State State `json:"state,omitempty"`
+	// TakeBlocked is the code that taking what is finished would answer, left out when it opens it again.
+	TakeBlocked string `json:"take_blocked,omitempty"`
 }
 
 // Kind is what an item is.
@@ -767,9 +769,10 @@ type Shown struct {
 	NeededBy []Number `json:"needed_by,omitempty"`
 	// Version is what was asked for with At. Its title and text stand in Item.
 	Version *SavedVersion `json:"version,omitempty"`
-	// UserSavedAt is when the user saved their newest version, left out when what the item says now is theirs, and UserSaid
-	// each sentence that they finished or dropped it with, but for the result it has now.
-	UserSavedAt *time.Time `json:"user_saved_at,omitempty"`
+	// UserTitleAt and UserTextAt are when the user last had a title and a text of theirs in it, left out when those of now
+	// are theirs, and UserSaid each sentence that they finished or dropped it with, but for the one that is its result.
+	UserTitleAt *time.Time `json:"user_title_at,omitempty"`
+	UserTextAt  *time.Time `json:"user_text_at,omitempty"`
 	UserSaid    []Word     `json:"user_said,omitempty"`
 	// Unheard says that others have said something in it, and that what they say next does not reach the agent.
 	Unheard bool `json:"unheard,omitempty"`

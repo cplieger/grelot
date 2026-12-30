@@ -244,7 +244,7 @@ func (c *changing) done(p *wire.Posted) string {
 	if c.ForgetOlder {
 		done += " Its older versions are deleted"
 		if p.Versions > 0 {
-			done += fmt.Sprintf(", but for the %s that @user wrote: only they delete that", count(int(p.Versions), "version"))
+			done += fmt.Sprintf(", but for what @user wrote in %s of them: only they delete that", digits(int64(p.Versions)))
 		}
 		done += ". A backup from before still has them."
 	}
@@ -428,9 +428,12 @@ func (r *run) secret(p *wire.Posted) {
 }
 
 func (r *run) takeBack(s *wire.Secret, id, field string) string {
-	document, opened, older := s.Of == wire.KindDocument, "", ""
+	document, take, opened, older := s.Of == wire.KindDocument, r.toRun("", cmdTake, id), "", ""
+	if s.TakeBlocked != "" {
+		take = "taking one of the tasks in it"
+	}
 	if s.State.Finished() {
-		opened = r.toRun("", cmdTake, id) + " opens it again, and then "
+		opened = take + " opens it again, and then "
 	}
 	if document || s.Of == wire.KindWork {
 		older = ", and " + r.toRun("", cmdChange, id, "--forget-older") + " deletes the versions before that"
@@ -439,7 +442,7 @@ func (r *run) takeBack(s *wire.Secret, id, field string) string {
 	case field == fieldWhy && s.Of == wire.KindQuestion:
 		return "tell the user: it was taken back, and nobody can change that any more"
 	case field == fieldWhy, field == fieldResult && s.State == wire.StateDropped:
-		return r.toRun("", cmdTake, id) + " brings it back, to be dropped with other words"
+		return take + " brings it back, to be dropped with other words"
 	case field == fieldResult:
 		return r.toRun("", cmdDone, id, quoted("<what came of it>")) + " puts other words in its place"
 	case s.Of == wire.KindMessage:

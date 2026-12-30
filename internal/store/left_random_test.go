@@ -80,9 +80,9 @@ func (all rows) above(i row, is func(row) bool) bool {
 	return false
 }
 
-// said is the question to the user in which this lies and holds a word of theirs, 0 for anything else, whoever made the item: the one that it answers, or else the nearest one that it lies in.
-func (l *ledger) said(all rows, i row) (in int64) {
-	if len(l.user[i.id]) > 0 && !i.back {
+// question is the one to the user in which this lies and holds a word of theirs, 0 for anything else, whoever made the item: the one that it answers, or else the nearest one that it lies in.
+func (l *ledger) question(all rows, i row) (in int64) {
+	if l.spoke(i) {
 		if q := all[i.answers]; q.asks && q.toUser && q.root == i.root {
 			return q.id
 		}
@@ -237,7 +237,7 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 		is, there := l.is[i.id]
 		want := i
 		want.left, want.answers, want.keep = true, 0, 0
-		q := l.said(l.was, i)
+		q := l.question(l.was, i)
 		l.stays[i.id] = q != 0
 		switch {
 		case i.line():
@@ -252,7 +252,7 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 			}
 		case q != 0:
 			want.parent, want.answers, want.by, want.chosen = q, q, 0, ""
-			want.document, want.asks, want.state, want.result, want.owner, want.finished, want.closed = false, false, "", "", 0, 0, 0
+			want.document, want.asks, want.state, want.result, want.owner, want.finished = false, false, "", "", 0, 0
 			is.by = 0
 		case i.id != root.id:
 			if there {
@@ -419,15 +419,21 @@ func (p *everybody) step() string {
 	case n < 22:
 		new := store.New{By: by, Title: "title " + text, Text: text, Where: p.where(names)}
 		p.kind(&new)
+		if theirs := p.one(func(i row) bool { return i.asks && i.toUser && i.closed == 0 }); p.IntN(8) == 0 { // the user asks the others in a question to them
+			who, by = "user", p.by("user")
+			new = store.New{By: by, Title: new.Title, Text: text, Where: in(theirs), Ask: &store.Ask{Who: []string{"ann", "eve"}, Choices: []string{"yes", "no"}}}
+		}
 		what, id = fmt.Sprintf("posts %+v", new), 0
 		if new.Ask != nil {
 			what += fmt.Sprintf(" asking %+v", *new.Ask)
 		}
 		if got, err = p.Post(ctx, new); err == nil {
-			p.wrote(got.Item.ID, by.Agent, wording{new.Title, new.Text})
+			p.wrote(got.Item.ID, by.Agent, new.Title, new.Text, false)
+			p.ballots[got.Item.ID] = new.Ask != nil && new.Ask.Choices != nil
 			for _, i := range new.Inside {
-				if p.wrote(got.Numbers[i.Word], by.Agent, wording{i.Title, i.Text}); who == "user" && i.Result != "" {
-					p.says(got.Numbers[i.Word], i.Result)
+				part := got.Numbers[i.Word]
+				if p.wrote(part, by.Agent, i.Title, i.Text, false); who == "user" && i.Result != "" {
+					p.said[part] = append(p.said[part], i.Result)
 				}
 			}
 		}
@@ -448,7 +454,7 @@ func (p *everybody) step() string {
 			got, err = p.Reply(ctx, r)
 		}
 		if err == nil {
-			p.wrote(got.Item.ID, by.Agent, wording{text: strings.TrimSpace(r.Choice + "\n\n" + text)}) // "the text of the answer begins with it"
+			p.wrote(got.Item.ID, by.Agent, "", strings.TrimSpace(r.Choice+"\n\n"+text), false) // "the text of the answer begins with it"
 		}
 		what = fmt.Sprintf("says %q to %d", strings.TrimSpace(r.Choice+" "+r.Text), id)
 	case n < 58:
@@ -466,14 +472,16 @@ func (p *everybody) step() string {
 		switch q := p.was[id]; {
 		case err != nil || by.Agent != rule.User:
 		case q.asks && q.author != rule.User: // it is an answer of theirs then
-			p.wrote(get[int64](p.home, "select max(id) from items"), rule.User, wording{text: "done " + text})
+			p.wrote(get[int64](p.home, "select max(id) from items"), rule.User, "", "done "+text, false)
 		default:
-			p.says(id, "done "+text)
+			p.said[id] = append(p.said[id], "done "+text)
 		}
 	case n < 65:
 		if p.IntN(3) == 0 { // what somebody has written just now
 			id = p.all[len(p.all)-1]
 			by.Agent = p.was[id].author
+		} else if p.IntN(4) == 0 {
+			id, by.Agent = p.one(open), rule.User
 		}
 		what = fmt.Sprintf("drops %d", id)
 		if got, err = p.Drop(ctx, by, id, "dropped "+text); err == nil && by.Agent == rule.User {
@@ -512,7 +520,7 @@ func (p *everybody) step() string {
 			id = p.all[len(p.all)-1-p.IntN(min(3, len(p.all)))]
 		case 1, 2: // what the user wrote, which is work or a document
 			id = p.one(func(i row) bool {
-				return len(p.user[i.id]) > 0 && (i.unfinished() || i.document && i.state == "") && (p.IntN(2) == 0 || p.said(p.was, i) != 0)
+				return p.spoke(i) && (i.unfinished() || i.document && i.state == "") && (p.IntN(2) == 0 || p.question(p.was, i) != 0)
 			})
 		default: // the same of anybody
 			id = p.one(func(i row) bool { return i.unfinished() || i.document })
@@ -529,17 +537,33 @@ func (p *everybody) step() string {
 		if begins(p.was[id].text) != "" { // only a choice reads as one
 			new = "no\n\n" + new
 		}
-		what = fmt.Sprintf("writes %q in %d", new, id)
-		got, err = p.Change(ctx, store.Edit{By: by, Item: id, Text: &new})
-		if err == nil {
-			p.wrote(id, by.Agent, wording{p.was[id].title, new})
+		e, was := store.Edit{By: by, Item: id, Text: &new}, p.was[id]
+		keeps := was.work() || was.document
+		title, words := was.title, new
+		if keeps && p.IntN(3) == 0 {
+			e.Title, e.Text, title, words = &new, nil, new, was.text
+		}
+		e.Forget = keeps && p.IntN(5) == 0
+		what = fmt.Sprintf("writes %q, %q in %d, and deletes what was before: %t", title, words, id, e.Forget)
+		if got, err = p.Change(ctx, e); err == nil {
+			p.wrote(id, by.Agent, title, words, keeps)
+		}
+		if err == nil && e.Forget {
+			p.forgot(id, by.Agent)
 		}
 	case n < 83:
-		id = p.one(func(i row) bool { return i.answers != 0 && i.state == "" && !i.back && !i.left })
+		id = p.one(func(i row) bool {
+			return (i.answers != 0 || i.author == rule.User) && i.state == "" && !i.back && !i.left && !i.asks && !i.document
+		})
 		by.Agent = p.was[id].author
-		what, said = fmt.Sprintf("makes work of %d", id), false
-		if got, err = p.Change(ctx, store.Edit{By: by, Item: id, State: rule.StateOpen, Title: new("title " + text)}); err == nil {
-			p.wrote(id, by.Agent, wording{"title " + text, p.was[id].text})
+		e, words := store.Edit{By: by, Item: id, State: rule.StateOpen, Title: new("title " + text)}, p.was[id].text
+		if p.IntN(2) == 0 {
+			words = "in other words, " + text
+			e.Text = &words
+		}
+		what, said = fmt.Sprintf("makes work of %d, which says %q", id, words), false
+		if got, err = p.Change(ctx, e); err == nil {
+			p.wrote(id, by.Agent, *e.Title, words, true)
 		}
 	case n < 85:
 		id = p.one(unfinished)
@@ -706,7 +730,6 @@ func TestLeft_random(t *testing.T) {
 			q := p.ask("ann", in(root), store.Ask{Who: []string{"user"}}).ID
 			d := p.document("user", in(q), "text of the user").ID
 			p.hand("user", d, "eve")
-			p.wrote(d, rule.User, wording{"a plan", "text of the user"})
 			done := p.task("ann", in(q))
 			for _, h := range []store.Hand{{By: p.by("user"), Result: "it was enough"}, {By: p.by("eve"), Result: "it is more now"}} {
 				h.Item = done
@@ -715,10 +738,12 @@ func TestLeft_random(t *testing.T) {
 				_, err = p.Done(t.Context(), h)
 				ok(t, err)
 			}
-			p.wrote(done, p.id["ann"], wording{"a task", ""})
-			p.says(done, "it was enough")
+			p.said[done] = []string{"it was enough"}
 			p.all = []int64{root, q, d, done, p.post("ann", toEve, "text").Item.ID}
 			p.is = p.rows()
+			for id, i := range p.is {
+				p.wrote(id, i.author, i.title, i.text, false)
+			}
 			for n := range 120 {
 				p.log = append(p.log, p.step())
 				wrong := append(p.sweeps(n%40 == 39), p.forest().wrong()...)

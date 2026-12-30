@@ -62,6 +62,20 @@ func TestAnswers_holdNoWords(t *testing.T) {
 	if p.Secret.Item != p.Parts[1].ID {
 		t.Errorf("it stands in %d, and the warning is about %d", p.Parts[1].ID, p.Secret.Item)
 	}
+	for word, c := range map[string]struct{ state, blocked string }{"group": {"done", "all_finished"}, "single": {"dropped", ""}} {
+		// "The advice asks the same rule as the command that it names."
+		p := ann.post(wire.NewItem{Path: "/x", Title: "from elsewhere", Task: true, Inside: wire.Parts{
+			{Word: wire.Mark(word), Title: wire.Line("with " + key), State: wire.PartState(c.state)}, {Word: "in it", In: map[string]wire.Mark{"group": "group"}[word], Title: "a task", State: "done"},
+		}})
+		if s := p.Secret; s == nil || string(s.State) != c.state || s.TakeBlocked != c.blocked || s.Item != p.Parts[0].ID {
+			t.Errorf("%s: it warns of %+v", word, s)
+		}
+		if c.blocked != "" {
+			ann.refused(c.blocked, "POST", itemPath(p.Parts[0].ID, "/take"), nil)
+		} else {
+			ask[wire.Posted](ann, "POST", itemPath(p.Parts[0].ID, "/take"), nil)
+		}
+	}
 	twice(itemPath(p.Parts[1].ID, "/done"), wire.DoneItem{Result: wire.Line("in with " + key)}, "result", "work")
 }
 

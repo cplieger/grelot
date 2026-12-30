@@ -186,9 +186,10 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	return err
 }
 
-// The clock where the program runs, to the thousandth of a second: an agent can save twice within one.
+// The clock where the program runs, to the thousandth of a second, since an agent can save twice within one, and with its zone: the
+// reader can sit in another.
 const (
-	exactTime = "15:04:05.000"
+	exactTime = "15:04:05.000Z07:00"
 	exactly   = "2006-01-02T" + exactTime
 )
 
@@ -277,9 +278,13 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 			room /= 2
 		}
 		r.whole(&got.Item.Item, why, from, room)
-		if at := got.UserSavedAt; at != nil {
-			r.out.say("The user's own words, of %s: %s", stamp(*at), r.toRun("", "show", digits(int64(got.Item.ID)), opt("at", at.In(r.Now().Location()).Format(exactly))))
+		title, text := got.UserTitleAt, got.UserTextAt
+		if title != nil && text != nil && title.Equal(*text) {
+			r.ofUser(got, "words", title)
+			title, text = nil, nil
 		}
+		r.ofUser(got, "title", title)
+		r.ofUser(got, "text", text)
 		for _, s := range got.UserSaid {
 			r.out.say("%s", theirs("The user said of it on "+stamp(s.At), s.Line))
 		}
@@ -292,6 +297,13 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 	r.readers(got.Readers)
 	if got.Unheard && hook.NewMarks(r.ConfigDir, r.Now).First(hook.MarkFollow, r.session+" "+digits(int64(got.Item.ID))) {
 		r.out.say("What is said in it next does not reach you: %s wakes you for it.", r.toRun("", "follow", digits(int64(got.Item.ID))))
+	}
+}
+
+// ofUser names the command that shows a title or a text of the user, when the item says something else now.
+func (r *run) ofUser(got *wire.Shown, what string, at *time.Time) {
+	if at != nil {
+		r.out.say("The user's own %s, of %s: %s", what, stamp(*at), r.toRun("", "show", digits(int64(got.Item.ID)), opt("at", at.In(r.Now().Location()).Format(exactly))))
 	}
 }
 

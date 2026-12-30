@@ -5,54 +5,93 @@ package store_test
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// wording is a title with its text.
-type wording struct{ title, text string }
-
-// spoken is a word of the user: a title with its text and when they saved it, or a sentence that they finished or dropped something
-// with.
-type spoken struct {
-	wording
-	sentence string
-	at       int64
+// wording is a title with its text, and who wrote each of them.
+type wording struct {
+	title, text     string
+	titleBy, textBy int64
 }
+
+func (w wording) ofUser() bool { return w.titleBy == rule.User || w.textBy == rule.User }
 
 // book is what everybody handed in, written down when they did. It knows nothing of what the store made of it.
 type book struct {
-	saves map[int64]map[int64]wording // every title and text of an item, by the time it was saved
-	user  map[int64][]spoken          // what the user said in an item and did not take back or put right themselves
-	stays map[int64]bool              // what has to be there for the year of a question to the user
+	saves   map[int64]map[int64]wording // every title and text of an item, by the time it was saved
+	said    map[int64][]string          // the sentences that the user finished or dropped something with
+	ballots map[int64]bool              // the questions with something to choose
+	stays   map[int64]bool              // what has to be there for the year of a question to the user
 }
 
 func newBook() book {
-	return book{saves: map[int64]map[int64]wording{}, user: map[int64][]spoken{}, stays: map[int64]bool{}}
+	return book{saves: map[int64]map[int64]wording{}, said: map[int64][]string{}, ballots: map[int64]bool{}, stays: map[int64]bool{}}
 }
 
-// wrote notes that somebody saved a title and a text. "What can be changed at any time keeps its older versions: documents and
-// work"; of a message its author has put the earlier words right.
-func (p *everybody) wrote(id, by int64, now wording) {
-	was, there := p.was[id]
-	keeps := was.work() || was.document
-	if there && keeps && now == (wording{was.title, was.text}) {
+// newest is when somebody last saved an item so that this holds, 0 for never.
+func (b *book) newest(id int64, is func(wording) bool) (at int64) {
+	for when, w := range b.saves[id] {
+		if is(w) {
+			at = max(at, when)
+		}
+	}
+	return at
+}
+
+func (b *book) latest(id int64) int64 { return b.newest(id, func(wording) bool { return true }) }
+
+// spoke says whether an item holds a word of the user: a sentence, or a title or a text that was not taken back.
+func (b *book) spoke(i row) bool {
+	return len(b.said[i.id]) > 0 || !i.back && b.newest(i.id, wording.ofUser) != 0
+}
+
+// wrote notes that somebody saved a title and a text. "What can be changed at any time keeps its older versions": keeps says that
+// it is a document or work now. Of a message its author has put the earlier words right.
+func (p *everybody) wrote(id, by int64, title, text string, keeps bool) {
+	before, there := p.saves[id][p.now().UnixMilli()], false
+	if last := p.latest(id); last != 0 {
+		before, there = p.saves[id][last], true
+	}
+	next := wording{title, text, by, by}
+	if there && before.title == title {
+		next.titleBy = before.titleBy
+	}
+	if there && before.text == text {
+		next.textBy = before.textBy
+	}
+	if there && next == before {
 		return
 	}
-	at := p.now().UnixMilli()
-	if p.saves[id] == nil || !keeps {
+	if !keeps || !there {
 		p.saves[id] = map[int64]wording{}
-		p.user[id] = slices.DeleteFunc(p.user[id], func(s spoken) bool { return s.sentence == "" })
 	}
-	p.saves[id][at] = now
-	if by == rule.User {
-		p.user[id] = append(p.user[id], spoken{wording: now, at: at})
-	}
+	p.saves[id][p.now().UnixMilli()] = next
 }
 
-func (p *everybody) says(id int64, sentence string) {
-	p.user[id] = append(p.user[id], spoken{sentence: sentence})
+// forgot notes that somebody deleted the older versions: "an agent's empties a text there that is not the user's and leaves their
+// title", and the other way round.
+func (p *everybody) forgot(id, by int64) {
+	last := p.latest(id)
+	for at, w := range p.saves[id] {
+		switch {
+		case at == last:
+			continue
+		case by == rule.User || !w.ofUser():
+			delete(p.saves[id], at)
+			continue
+		case w.titleBy != rule.User:
+			w.title = ""
+		case w.textBy != rule.User:
+			w.text = ""
+		}
+		p.saves[id][at] = w
+	}
+	if by == rule.User {
+		delete(p.said, id)
+	}
 }
 
 // dropped notes the reason with which the user has dropped something, and all that went with it. What it lay in has no reason when
@@ -60,8 +99,8 @@ func (p *everybody) says(id int64, sentence string) {
 func (p *everybody) dropped(top int64, reason string) {
 	for id, i := range p.rows() {
 		was := p.was[id]
-		if i.state == rule.StateDropped && was.state != rule.StateDropped && (id == top || p.was.above(was, func(up row) bool { return up.id == top })) {
-			p.says(id, reason)
+		if i.state == rule.StateDropped && was.state != rule.StateDropped && (id == top || p.was.above(was, func(up row) bool { return up.id == top })) || id == top && was.asks {
+			p.said[id] = append(p.said[id], reason)
 		}
 	}
 }
@@ -83,52 +122,79 @@ func (p *everybody) kept(before rows, night, all bool) (wrong []string) {
 			looked[i.root] = true
 		}
 	}
-	for id, said := range p.user {
+	for id := range p.saves {
 		i, there := p.is[id]
+		if !there {
+			i = before[id]
+		}
+		words := p.spoke(i)
 		switch ended := p.over[before[id].root]; {
-		case len(said) == 0, i.back, !there && (!p.stays[id] || p.at >= ended+365*inDays), i.left && !p.stays[id]:
-			delete(p.user, id)
+		case i.back && len(p.said[id]) == 0, !there && (!words || !p.stays[id] || p.at >= ended+365*inDays), i.left && !p.stays[id]:
+			delete(p.saves, id)
+			delete(p.said, id)
 		case !there:
-			wrong = append(wrong, fmt.Sprintf("%d is gone, and with it what the user said in it: %+v", id, said))
-			delete(p.user, id)
-		case all, (looked[i.root] || night && len(p.saves[id]) > 1) && (len(said) > 1 || said[0].wording != wording{i.title, i.text}):
-			wrong = append(wrong, p.holds(id, said)...)
-		}
-	}
-	for id, saved := range p.saves {
-		if i, there := p.is[id]; there && len(saved) > 1 && (all || night || looked[i.root]) {
-			wrong = append(wrong, p.comeBack(id, saved)...)
+			wrong = append(wrong, fmt.Sprintf("%d is gone, and with it what the user said in it: %+v, %q", id, p.saves[id], p.said[id]))
+			delete(p.saves, id)
+		case words && (all || looked[i.root] || night && len(p.saves[id]) > 1) || len(p.saves[id]) > 1 && looked[i.root]:
+			if last := p.saves[id][p.latest(id)]; all || len(p.saves[id]) > 1 || len(p.said[id]) > 0 || last.title != i.title || last.text != i.text {
+				wrong = append(wrong, p.holds(i)...)
+			}
 		}
 	}
 	return wrong
 }
 
-// holds asks for all that the user said in one item.
-func (p *everybody) holds(id int64, all []spoken) (wrong []string) {
+// holds asks for all that the user said in one item, and for each of its versions.
+func (p *everybody) holds(i row) (wrong []string) {
 	p.t.Helper()
-	now, err := p.Look(p.t.Context(), p.by("user"), id, store.Part{})
-	ok(p.t, err)
-	versions := p.versions("user", id)
-	for _, s := range all {
-		found := now.Item.Result == s.sentence || slices.ContainsFunc(now.Said, func(w store.Word) bool { return w.Line == s.sentence })
-		if s.sentence == "" {
-			found = s.wording == wording{now.Item.Title, now.Item.Text} || slices.ContainsFunc(versions, func(v store.Version) bool { return v.By == "user" && v.Saved.UnixMilli() == s.at })
-		}
-		if !found {
-			wrong = append(wrong, fmt.Sprintf("the user said %+v in %d, and nobody can read it any more: it says %q, %q, %q, %+v, with the versions %+v", s, id, now.Item.Title, now.Item.Text, now.Item.Result, now.Said, versions))
-		}
+	says := func(format string, args ...any) {
+		wrong = append(wrong, fmt.Sprintf("%d: ", i.id)+fmt.Sprintf(format, args...))
 	}
-	return wrong
-}
-
-// comeBack opens each version of an item by its time.
-func (p *everybody) comeBack(id int64, saved map[int64]wording) (wrong []string) {
-	p.t.Helper()
-	for _, v := range p.versions("user", id) {
-		s, err := p.Look(p.t.Context(), p.by("user"), id, store.Part{Then: v.Saved})
+	look := func(then time.Time) store.Shown {
+		s, err := p.Look(p.t.Context(), p.by("user"), i.id, store.Part{Then: then})
 		ok(p.t, err)
-		if got, want := (wording{s.Item.Title, s.Item.Text}), saved[v.Saved.UnixMilli()]; got != want || *s.Version != v {
-			wrong = append(wrong, fmt.Sprintf("%d, asked for the version of %v, is %+v of %+v, want %+v", id, v.Saved, got, *s.Version, want))
+		return s
+	}
+	now, last := look(time.Time{}), p.latest(i.id)
+	if i.back { // but for a question its words are gone
+		p.saves[i.id] = map[int64]wording{last: {}}
+	}
+	saved := p.saves[i.id]
+	if got, want := (wording{title: now.Item.Title, text: now.Item.Text}), saved[last]; !i.back && (got.title != want.title || got.text != want.text) && (want.ofUser() || !i.left) {
+		says("it says %+v, and %+v was saved last", got, want)
+	}
+	for _, s := range p.said[i.id] {
+		if now.Item.Result != s && !slices.ContainsFunc(now.Said, func(w store.Word) bool { return w.Line == s }) {
+			says("the user said %q, and nobody can read it: it says %q and %+v", s, now.Item.Result, now.Said)
+		}
+	}
+	if p.ballots[i.id] && i.left && (now.Item.Question == nil || len(now.Item.Question.Choices) != 2) {
+		says("nobody can read what there was to choose: %+v", now.Item.Question)
+	}
+	listed := map[int64]bool{last: true}
+	for _, v := range p.versions("user", i.id) {
+		s, at := look(v.Saved), v.Saved.UnixMilli()
+		if got, want := s.Item, saved[at]; got.Title != want.title || got.Text != want.text || *s.Version != v {
+			says("asked for the version of %v it is %q, %q of %+v, want %+v", v.Saved, got.Title, got.Text, *s.Version, want)
+		}
+		listed[at] = true
+	}
+	for at, w := range saved {
+		if w.ofUser() && !listed[at] {
+			says("the user wrote %+v, and there is no such version", w)
+		}
+	}
+	// "The line of `show` asks for the text and the title each."
+	for what, c := range map[string]struct {
+		got time.Time
+		by  func(wording) int64
+	}{"title": {now.UserTitle, func(w wording) int64 { return w.titleBy }}, "text": {now.UserText, func(w wording) int64 { return w.textBy }}} {
+		var want time.Time
+		if at := p.newest(i.id, func(w wording) bool { return c.by(w) == rule.User }); at != 0 && c.by(saved[last]) != rule.User {
+			want = time.UnixMilli(at)
+		}
+		if !c.got.Equal(want) {
+			says("it says that a %s of the user is of %v, want %v", what, c.got, want)
 		}
 	}
 	return wrong

@@ -99,13 +99,13 @@ func TestLooksSecret_onlyLooksLikeIt(t *testing.T) {
 // "Not for what the user writes: they are asked nothing." An item in a tree that came with a new one is named by its own number.
 func TestCaller_secret(t *testing.T) {
 	t.Parallel()
-	all := []written{{field: "title", text: "a title"}, {field: "text", text: "a text"}, {field: "inside[1].text", text: "one\n" + made["github-pat"], part: "two", of: wire.KindWork, state: wire.StateDropped}}
+	all := []written{{field: "title", text: "a title"}, {field: "text", text: "a text"}, {field: "inside[1].text", text: "one\n" + made["github-pat"], part: "two"}}
 	user, agent := &caller{as: store.Agent{ID: rule.User}}, &caller{as: store.Agent{ID: 7}}
-	p := &store.Posted{Item: store.Item{ID: 3}, Numbers: map[string]int64{"one": 4, "two": 5}}
+	p := &store.Posted{Item: store.Item{ID: 3}, Part: &store.Item{ID: 5, Document: true}}
 	if s := user.secret(all...).warning(p); s != nil {
 		t.Errorf("the user is warned of %+v", s)
 	}
-	if s := agent.secret(all...).warning(p); s == nil || s.Kind != "github-pat" || s.Field != "inside[1].text" || s.Line != 2 || s.Item != 5 || s.Of != wire.KindWork || s.State != wire.StateDropped {
+	if s := agent.secret(all...).warning(p); s == nil || s.Kind != "github-pat" || s.Field != "inside[1].text" || s.Line != 2 || s.Item != 5 || s.Of != wire.KindDocument {
 		t.Errorf("an agent is warned of %+v", s)
 	}
 }

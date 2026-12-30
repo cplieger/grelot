@@ -247,8 +247,8 @@ func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 			for _, w := range s.Said {
 				got = append(got, w.Line)
 			}
-			if !slices.Equal(got, want) || s.Item.Parent != q || !s.Item.Left || s.OfUser.IsZero() != (id == task || id == finished) {
-				t.Errorf("%s: of %d is left %q in %d, their own words are of %v, want %q in the question", when, id, got, s.Item.Parent, s.OfUser, want)
+			if !slices.Equal(got, want) || s.Item.Parent != q || !s.Item.Left || s.UserText.IsZero() != (id == task || id == finished) {
+				t.Errorf("%s: of %d is left %q in %d, their own text is of %v, want %q in the question", when, id, got, s.Item.Parent, s.UserText, want)
 			}
 		}
 		for _, id := range []int64{gone, outside} {
@@ -269,6 +269,101 @@ func TestVersions_ofTheUserInAQuestion(t *testing.T) {
 	c.passes(6 * day)
 	if n := get[int](c.home, "select count(*) from versions"); n != 0 {
 		t.Errorf("the year is over, and %d versions are left", n)
+	}
+}
+
+// "A sentence always counts", also with a question of an agent that the user took back with it. And of a vote of the user what could
+// be chosen stays.
+func TestLeft_questionsInAQuestion(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	w := c.task("ann", atX)
+	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
+	theirs := c.ask("ann", in(q), store.Ask{Who: []string{"eve"}}).ID
+	vote := c.ask("user", in(q), store.Ask{Who: []string{"ann", "eve"}, Choices: []string{"now", "in May"}, Rows: 2}).ID
+	c.choose("ann", vote, "now")
+	_, err := c.Drop(t.Context(), c.by("user"), theirs, "I have decided that already")
+	ok(t, err)
+	c.done("user", vote)
+	c.done("ann", q)
+	c.done("ann", w)
+	if gone := c.passes(14 * day); len(gone) != 1 {
+		t.Fatalf("%v ended", gone)
+	}
+	s, err := c.Look(t.Context(), c.by("eve"), theirs, store.Part{})
+	if err != nil || len(s.Said) != 1 || s.Said[0].Line != "I have decided that already" {
+		t.Errorf("what the user said to it is %+v, %v", s.Said, err)
+	}
+	s, err = c.Look(t.Context(), c.by("eve"), vote, store.Part{})
+	if u := s.Item.Question; err != nil || u == nil || !slices.Equal(u.Choices, []string{"now", "in May"}) || u.Rows != 2 || u.Closed.IsZero() {
+		t.Errorf("of the vote is left %+v, %v", s.Item, err)
+	}
+	if l, err := c.List(t.Context(), c.id["eve"], store.Which{At: "/workspace/x"}, store.Page{}); err != nil || l.Left != 2 { // the work, and the question to the user
+		t.Errorf("it says that %d lines are left, %v", l.Left, err)
+	}
+}
+
+// A message that becomes work with other words in the same call keeps those of before.
+func TestVersions_ofAMessage(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	for name, e := range map[string]store.Edit{
+		"work": {State: rule.StateOpen, Title: new("t"), Text: new("in other words")}, "a document": {Document: true, Title: new("t"), Text: new("in other words")},
+	} {
+		id := c.post("user", atX, "their words").Item.ID
+		c.forward(2 * time.Hour)
+		e.Item = id
+		c.edit("user", e)
+		if all := c.versions("eve", id); len(all) != 1 {
+			t.Errorf("%s: there are %+v", name, all)
+		} else if i, _ := c.then("eve", id, all[0].Saved); i.Text != "their words" {
+			t.Errorf("%s: it said %q", name, i.Text)
+		}
+	}
+}
+
+// "Who wrote the title and who wrote the text are two things": the user corrects the title of a task, and the text of the agent
+// with a key in it still goes when the agent deletes the older versions, while the title of the user stays.
+func TestVersions_titleAndText(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	const key = "sentinel-of-ann-0123456789"
+	id := c.asks(store.New{By: c.by("ann"), Where: atX, Title: "a taks", Text: "it is " + key, State: rule.StateOpen}).Item.ID
+	c.forward(time.Minute)
+	c.edit("user", store.Edit{Item: id, Title: new("a task")})
+	corrected := c.now()
+	own := func(when string, title, text time.Time) {
+		t.Helper()
+		s, err := c.Look(t.Context(), c.by("eve"), id, store.Part{})
+		if ok(t, err); !s.UserTitle.Equal(title) || !s.UserText.Equal(text) {
+			t.Errorf("%s: the title of the user is of %v and their text of %v, want %v and %v", when, s.UserTitle, s.UserText, title, text)
+		}
+		c.forward(time.Minute)
+	}
+	own("the title is theirs", time.Time{}, time.Time{})
+	c.edit("user", store.Edit{Item: id, Text: new("do it so")})
+	written := c.now()
+	c.forward(time.Minute)
+	if p := c.edit("ann", store.Edit{Item: id, Text: new("do it so, and test it")}); len(p.Quiet) != 1 {
+		t.Errorf("their text is reworded, and %+v hear of it", p.Quiet)
+	}
+	own("the text is not theirs any more", time.Time{}, written)
+	if p := c.edit("ann", store.Edit{Item: id, Title: new("a task, tested")}); len(p.Quiet) != 1 {
+		t.Errorf("their title is replaced, and %+v hear of it", p.Quiet)
+	}
+	last := c.versions("eve", id)[0].Saved
+	own("neither is theirs", last, written)
+	if p := c.edit("ann", store.Edit{Item: id, Text: new("do it so, test it, and land it"), Forget: true}); p.Versions != 3 {
+		t.Errorf("%d versions have something of the user, want 3", p.Versions)
+	}
+	for at, want := range map[time.Time]string{corrected: "a task: ", written: "a task: do it so", last: "a task: "} {
+		if i, _ := c.then("eve", id, at); i.Title+": "+i.Text != want {
+			t.Errorf("of %v is left %q: %q, want %q", at, i.Title, i.Text, want)
+		}
+	}
+	own("ann has deleted hers", last, written)
+	if strings.Contains(c.dump(), key) {
+		t.Error("the key is still there")
 	}
 }
 

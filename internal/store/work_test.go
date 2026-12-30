@@ -549,27 +549,30 @@ func TestChange_whatTheUserWrote(t *testing.T) {
 		return all
 	}
 	for name, id := range map[string]int64{"a task of the user": theirs, "a task of ann in their words": mine} {
-		if s, err := c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || !s.OfUser.IsZero() {
-			t.Errorf("%s says what they wrote, and that there is something else of %v, %v", name, s.OfUser, err)
+		if s, err := c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || !s.UserText.IsZero() || !s.UserTitle.IsZero() {
+			t.Errorf("%s says what they wrote, and that there is something else of %v and %v, %v", name, s.UserTitle, s.UserText, err)
 		}
 		c.forward(time.Minute)
 		if p := c.edit("ann", store.Edit{Item: id, Text: new("in other words")}); !slices.Equal(quiet(p), []string{"user changed"}) || len(p.Woken) != 0 {
 			t.Errorf("%s was reworded: quietly hear %q, and %+v are woken", name, quiet(p), p.Woken)
 		}
 		s, err := c.Show(t.Context(), c.by("eve"), id, store.Part{})
-		if ok(t, err); s.Item.Text != "in other words" || !s.OfUser.Equal(saved) {
-			t.Errorf("%s says %q, and their own words are of %v, want %v", name, s.Item.Text, s.OfUser, saved)
+		if ok(t, err); s.Item.Text != "in other words" || !s.UserText.Equal(saved) || !s.UserTitle.IsZero() {
+			t.Errorf("%s says %q, and their own text is of %v, want %v", name, s.Item.Text, s.UserText, saved)
 		}
-		if i, v := c.then("eve", id, s.OfUser); i.Title != "the old ones" || i.Text != "begin with those" || v.By != "user" {
+		if i, v := c.then("eve", id, s.UserText); i.Title != "the old ones" || i.Text != "begin with those" || v.By != "user" {
 			t.Errorf("%s: their own words are %q, %q by %s", name, i.Title, i.Text, v.By)
 		}
 		c.forward(time.Minute)
-		if p := c.edit("ann", store.Edit{Item: id, Title: new("another title")}); quiet(p) != nil {
-			t.Errorf("%s: ann changed her own words, and they hear %q", name, quiet(p))
+		if p := c.edit("ann", store.Edit{Item: id, Title: new("another title")}); !slices.Equal(quiet(p), []string{"user changed"}) {
+			t.Errorf("%s has another title in place of theirs, and quietly hear %q", name, quiet(p))
+		}
+		if p := c.edit("ann", store.Edit{Item: id, Title: new("and another")}); quiet(p) != nil {
+			t.Errorf("%s: ann changed her own title, and they hear %q", name, quiet(p))
 		}
 		c.edit("user", store.Edit{Item: id, Title: new("their title")})
-		if s, err = c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || !s.OfUser.IsZero() || len(c.versions("eve", id)) != map[int64]int{theirs: 3, mine: 4}[id] {
-			t.Errorf("%s: they saved it last, and there is something else of %v, with %d versions", name, s.OfUser, len(c.versions("eve", id)))
+		if s, err = c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || !s.UserTitle.IsZero() || !s.UserText.Equal(saved) || len(c.versions("eve", id)) != map[int64]int{theirs: 4, mine: 5}[id] {
+			t.Errorf("%s: the title is theirs again, and there is a title of %v and a text of %v, with %d versions", name, s.UserTitle, s.UserText, len(c.versions("eve", id)))
 		}
 	}
 }
@@ -613,6 +616,9 @@ func TestShow_whatTheUserSaid(t *testing.T) {
 	finish("eve", b, "eve says so")
 	finish("eve", b, "eve says it again")
 	said("taken and finished by an agent", b, "eve says it again", "it works", "it works well")
+	c.take("eve", b)
+	finish("eve", b, "it works") // the same words, but not from the user
+	said("in their words", b, "it works", "it works", "it works well")
 	c.take("eve", b)
 	_, err := c.Drop(t.Context(), c.by("user"), b, "no longer needed")
 	ok(t, err)

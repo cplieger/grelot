@@ -37,6 +37,7 @@ type New struct {
 	First    bool       // it is given out before other work
 	Needs    []Need
 	Inside   []Piece // what comes with it, in the same save
+	Shows    string  // the word of the part that the answer gives too
 	Ask      *Ask    // it is a question
 }
 
@@ -57,6 +58,7 @@ type Posted struct {
 	Cannot  []string // who is called in it and cannot read it
 	Missing []string // who is called, or would have heard of it, and is not there any more
 	Item    Item     // as it is now
+	Part    *Item    // the part that [New.Shows] names
 	Again   bool     // this change was saved before, and nothing happened now
 	Unheard bool     // it is the first at a path that its author neither follows nor works at: they hear of nothing new there
 
@@ -174,6 +176,10 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 	}
 	if err == nil {
 		p.Item, err = w.as(ctx, fresh.id)
+	}
+	if err == nil && n.Shows != "" {
+		p.Part = &Item{}
+		*p.Part, err = w.as(ctx, p.Numbers[n.Shows])
 	}
 	return p, err
 }

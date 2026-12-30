@@ -3,6 +3,7 @@
 package server
 
 import (
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -13,12 +14,8 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// written is a text that somebody sends: the field it stands in, and of a part of a tree also its word and what it is.
-type written struct {
-	field, text, part string
-	of                wire.Kind
-	state             wire.State
-}
+// written is a text that somebody sends: the field it stands in, and the word of the part of a tree it belongs to.
+type written struct{ field, text, part string }
 
 // secret is the first of these texts that looks like it holds a password or a key, with an empty kind for none. What the user
 // writes is not looked at.
@@ -31,7 +28,7 @@ func (c *caller) secret(all ...written) (s secret) {
 			continue
 		}
 		if kind, line, found := looksSecret(w.text); found {
-			return secret{written: w, kind: kind, line: line}
+			return secret{written: w, kind: kind, line: line, by: c.who()}
 		}
 	}
 	return s
@@ -39,6 +36,7 @@ func (c *caller) secret(all ...written) (s secret) {
 
 type secret struct {
 	written
+	by   rule.Who
 	kind string
 	line int
 }
@@ -48,20 +46,24 @@ func (s secret) warning(p *store.Posted) *wire.Secret {
 	if s.kind == "" {
 		return nil
 	}
-	item, of, state := p.Item.ID, kindOf(p.Item.Document, p.Item.Question != nil, p.Item.State != ""), wire.State(p.Item.State)
-	if s.part != "" {
-		item, of, state = p.Numbers[s.part], s.of, s.state
+	i := &p.Item
+	if p.Part != nil {
+		i = p.Part
 	}
-	return &wire.Secret{Kind: s.kind, Field: s.field, Line: wire.Count(s.line), Item: wire.Number(item), Of: of, State: state}
+	out := &wire.Secret{Kind: s.kind, Field: s.field, Line: wire.Count(s.line), Item: wire.Number(i.ID), Of: kindOf(i), State: wire.State(i.State)}
+	if no, blocked := errors.AsType[*store.Error](i.Can(s.by, i.Created).Take); blocked && out.State.Finished() {
+		out.TakeBlocked = string(no.Code)
+	}
+	return out
 }
 
-func kindOf(document, question, work bool) wire.Kind {
+func kindOf(i *store.Item) wire.Kind {
 	switch {
-	case document:
+	case i.Document:
 		return wire.KindDocument
-	case question:
+	case i.Question != nil:
 		return wire.KindQuestion
-	case work:
+	case i.State != "":
 		return wire.KindWork
 	}
 	return wire.KindMessage

@@ -314,26 +314,27 @@ func (w work) rewords(ctx context.Context, n node, was rule.Item, e Edit) (p Pos
 // wording is a title with its text.
 type wording struct{ title, text string }
 
-// write puts new words into an item, and keeps those of a document or work that they take the place of.
-func (w work) write(ctx context.Context, n *node, was rule.Item, by rule.Who, had, now wording) (err error) {
+// write puts new words into an item. In a document or work, also when it becomes one with them, those of before are kept.
+func (w work) write(ctx context.Context, n *node, by rule.Who, had, now wording) (err error) {
 	if n.Document { // one that becomes a document can bring a text along that was a message
 		err = checkText(now.text, true)
 	}
-	if err == nil && (was.Document || was.State != "") && now != had {
+	if err == nil && n.holds && now != had {
 		err = w.setAside(ctx, n.id, had.text)
 	}
 	if now != had {
 		err = w.runIf(ctx, err, wipes, w.now)
 	}
 	return w.runIf(ctx, err, `update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep),
-		saved_at = iif(?6, ?7, saved_at), saved_by = iif(?6, ?8, saved_by) where id = ?1`, n.id, now.title, now.text, n.Document, orNull(n.Owner), now != had, w.now, by.Agent)
+		saved_at = iif(?6, ?7, saved_at), saved_by = iif(?6, ?8, saved_by), title_by = iif(title <> ?2, ?8, title_by), text_by = iif(text <> ?3, ?8, text_by) where id = ?1`, n.id, now.title, now.text, n.Document, orNull(n.Owner), now != had, w.now, by.Agent)
 }
 
 // reword gives an item its new title and text, and makes it a document where it becomes one.
 func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted, error) {
 	var hadTitle, hadText string
 	var writer int64
-	_, err := scanned(ctx, w, []any{&hadTitle, &hadText, &writer}, "select title, text, coalesce(saved_by, author) from items where id = ?", n.id)
+	_, err := scanned(ctx, w, []any{&hadTitle, &hadText, &writer}, `select title, text, coalesce(title <> ?2, 0) and coalesce(title_by, author) = 1 or coalesce(text <> ?3, 0) and coalesce(text_by, author) = 1
+		from items where id = ?1`, n.id, e.Title, e.Text)
 	if err != nil {
 		return Posted{}, err
 	}
@@ -344,7 +345,7 @@ func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted
 	case title == hadTitle && text == hadText && n.Document == was.Document:
 		return Posted{}, nil
 	}
-	err = w.write(ctx, &n, was, e.By, wording{hadTitle, hadText}, wording{title, text})
+	err = w.write(ctx, &n, e.By, wording{hadTitle, hadText}, wording{title, text})
 	if err == nil {
 		err = w.word(ctx, n.root)
 	}

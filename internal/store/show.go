@@ -297,11 +297,13 @@ type Shown struct {
 	// NeededBy is the unfinished work that needs it and that the reader can read, a thousand at most.
 	NeededBy []int64
 	Item     Item
-	More     bool      // more follows after Inside
-	Version  *Version  // when it was asked for what the item said at some time
-	OfUser   time.Time // when the user saved their newest version of it, zero where what it says now is theirs or there is none
-	Said     []Word    // what the user said when they finished or dropped it, but for the result it has now
-	Unheard  bool      // others have said something in it, and its reader hears of nothing they say next
+	More     bool     // more follows after Inside
+	Version  *Version // when it was asked for what the item said at some time
+	// UserTitle and UserText are when the user last had a title and a text of theirs in it, zero where those of now are
+	// theirs or there were none.
+	UserTitle, UserText time.Time
+	Said                []Word // what the user said when they finished or dropped it, but for the result it has now
+	Unheard             bool   // others have said something in it, and its reader hears of nothing they say next
 }
 
 // Reader is one who has an item in its inbox, or had.

@@ -67,6 +67,7 @@ CREATE TABLE items(
   -- the newest change: when, by whom, the state it was made from and the mark of the call
   changed_at integer, changed_by integer references agents(id) on delete no action, changed_from text, attempt text,
   saved_at integer, saved_by integer references agents(id) on delete no action, -- when title or text last changed, and who did it
+  title_by integer references agents(id) on delete no action, text_by integer references agents(id) on delete no action, -- who wrote each of them, null for the author
   -- what lists and inboxes show of a document, so that none of them reads all of it
   beginning text generated always as (iif(document = 1, substr(text, 1, 4000), null)) stored,
   -- The long ones last: what stands before them is read without them.
@@ -154,6 +155,7 @@ CREATE TABLE versions(
   id integer primary key autoincrement,
   item integer not null references items(id) on delete cascade,
   saved_at integer not null, saved_by integer not null references agents(id) on delete no action,
+  title_by integer not null references agents(id) on delete no action, text_by integer not null references agents(id) on delete no action,
   aside_at integer not null, -- when another one took its place, later by all the time since then that the server was off
   revision integer not null, -- the last one with these words
   title text not null, size integer not null, text blob not null, -- packed with gzip, and size without that

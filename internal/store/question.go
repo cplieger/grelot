@@ -417,7 +417,7 @@ const (
 	// waitsForMe says of an item i that ?1 is asked in it, and the question waits for the answer.
 	waitsForMe = "i.asks = 1 and i.closed_at is null and exists(select 1 from asked q where q.item = i.id and q.who = ?1 and q.waits = 1)"
 	// questionOf is a question i as [Item.asked] reads it.
-	questionOf = `iif(i.asks = 0, '', json_object('Choices', json(i.choices), 'Rows', coalesce(i.rows, 0), 'Closes', i.closes_at, 'Enough', coalesce(i.closes_after, 0), 'Closed', i.closed_at,
+	questionOf = `iif(i.asks = 0 and i.rows is null, '', json_object('Choices', json(i.choices), 'Rows', coalesce(i.rows, 0), 'Closes', i.closes_at, 'Enough', coalesce(i.closes_after, 0), 'Closed', i.closed_at,
 			'Asked', json((select json_group_array(json_object('Name', g.name, 'At', q.answered_at, 'Waits', q.waits, 'Chosen', json(q.choice)) order by g.name) from asked q cross join agents g on g.id = q.who where q.item = i.id))))`
 )
 
