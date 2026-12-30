@@ -23,6 +23,9 @@ func (c *caller) secret(all ...written) (s secret) {
 		return s
 	}
 	for _, w := range all {
+		if len(w.text) > rule.MaxDocument { // it is refused, and to look at it takes a second for each MiB
+			continue
+		}
 		if kind, line, found := looksSecret(w.text); found {
 			return secret{kind: kind, line: line, field: w.field, part: w.part}
 		}
