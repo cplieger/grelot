@@ -58,7 +58,7 @@ func TestEnds(t *testing.T) {
 		"4: one long gone does not shorten it":          {rule.Root{Said: at(1), Unread: []rule.Unread{{Until: at(0)}}}, at(4)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, ends := c.root.Ends()
+			got, ends := c.root.Ends(&rule.Default)
 			if ends == c.want.IsZero() || !got.Equal(c.want) {
 				t.Errorf("Ends() = %v, %t, want %v", got, ends, c.want)
 			}

@@ -18,6 +18,7 @@ const (
 	HeaderSession = "Grelot-Session"
 	HeaderAs      = "Grelot-As"
 	HeaderBuild   = "Grelot-Build" // of the server, in each answer
+	HeaderPaths   = "Grelot-Paths" // where all repositories lie, in each answer
 )
 
 // Name is a name of an agent.
@@ -554,12 +555,10 @@ type ItemsQuery struct {
 	// Mine gives the questions that wait for one's answer, the work and the documents that one has, and then what
 	// one has written.
 	Mine bool `json:"mine,omitempty"`
-	// Find gives only what has this in its title or text, also what lies in others.
-	Find Words `json:"find,omitempty"`
-	// Since gives only what was said, or was said something to, since then.
-	Since time.Time `json:"since,omitzero"`
-	// Until gives only what was written before.
-	Until time.Time `json:"until,omitzero"`
+	// SaidFrom gives only what was said, or was said something to, from then on.
+	SaidFrom time.Time `json:"said_from,omitzero"`
+	// CreatedTo gives only what was written until then.
+	CreatedTo time.Time `json:"created_to,omitzero"`
 	// State gives only work that stands so, also what lies in others.
 	State States `json:"state,omitempty"`
 	// Left gives only what is left of work that has ended, and of questions to the user.

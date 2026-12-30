@@ -325,6 +325,9 @@ func (w work) write(ctx context.Context, n *node, by rule.Who, had, now wording)
 	if now != had {
 		err = w.runIf(ctx, err, wipes, w.now)
 	}
+	if err == nil {
+		err = w.folds(ctx, n.id, now.title, now.text)
+	}
 	return w.runIf(ctx, err, `update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep),
 		saved_at = iif(?6, ?7, saved_at), saved_by = iif(?6, ?8, saved_by), title_by = iif(title <> ?2, ?8, title_by), text_by = iif(text <> ?3, ?8, text_by) where id = ?1`, n.id, now.title, now.text, n.Document, orNull(n.Owner), now != had, w.now, by.Agent)
 }
@@ -477,7 +480,7 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) 
 
 func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) (Posted, error) {
 	v := &wave{by: by}
-	words := "title = '', text = '', "
+	words := noWords + ", "
 	var err error
 	if n.Asks {
 		words = "" // what somebody has answered says nothing without them

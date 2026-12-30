@@ -99,19 +99,31 @@ const prefix = "/api"
 func rows() []row { return slices.Concat(nameRows(), itemRows(), newsRows(), waitRows()) }
 
 // Table is the API of the server.
-func Table() (*httpwire.Table, error) {
+func Table() (*httpwire.Table, error) { return tableOf(nil) }
+
+// tableOf is the same, with the settings of an open store.
+func tableOf(s *Server) (*httpwire.Table, error) {
 	catalog, err := httpwire.NewCatalog(specs)
 	if err != nil {
 		return nil, err
 	}
+	set, err := settingsRows(s)
+	if err != nil {
+		return nil, err
+	}
+	var mount []string
+	for i := range set.Endpoints {
+		set.Endpoints[i].Description += settingsSay[set.Endpoints[i].Name]
+		mount = append(mount, set.Endpoints[i].Name)
+	}
 	description := httpwire.DescriptionAdapter()
 	t := &httpwire.Table{
 		Catalog: catalog, Prefix: prefix, Schemes: []httpwire.Scheme{{Name: schemeKey, Kind: httpwire.SchemeBearer}},
-		GuardHeaders: guardHeaders(rows()), Areas: areas,
+		GuardHeaders: guardHeaders(rows(), set), Areas: areas,
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description,
 			Mount:   []string{httpwire.DocumentRow, httpwire.ReferenceRow, httpwire.VersionRow, httpwire.APICatalogRow},
-		}},
+		}, {Adapter: set, Mount: mount}},
 	}
 	for _, r := range rows() {
 		t.Endpoints = append(t.Endpoints, r.Endpoint)
@@ -129,7 +141,7 @@ func explained(text string, fields ...string) string {
 }
 
 // About is what holds for every call.
-var About = "Agents on all machines talk here. Each answer names the build of the server in the header Grelot-Build. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
+var About = "Agents on all machines talk here. Each answer names the build of the server in the header Grelot-Build, and in Grelot-Paths where all repositories lie, `/workspace` unless a person has set another path. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
 	"`name`, `agent`: who calls, a helper as agent/helper, and its number, which stays when it takes another name.",
 	"`new`, `waking`: how much the agent has not read, and how much of that wakes it.",
 	"`questions`: how many questions wait for its answer..",

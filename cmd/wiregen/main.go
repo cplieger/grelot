@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/wire"
@@ -37,7 +38,7 @@ func generate(ctx context.Context, root string) error {
 	}
 	r := wiregen.Registry{
 		Table:   derived,
-		Enums:   []wiregen.EnumRef{wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState](), wiregen.StringEnum[wire.Kind]()},
+		Enums:   []wiregen.EnumRef{wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState](), wiregen.StringEnum[wire.Kind](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[server.ItemSort]()},
 		OpenAPI: wiregen.OpenAPIInfo{Title: "grelot", Description: server.About},
 	}
 	return r.Generate(ctx, wiregen.WithOpenAPIFiles(filepath.Join(root, files[0])), wiregen.WithReferenceFiles(filepath.Join(root, files[1]), filepath.Join(root, files[2])))

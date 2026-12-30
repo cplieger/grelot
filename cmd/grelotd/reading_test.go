@@ -93,7 +93,7 @@ func TestWhoCanRead(t *testing.T) {
 		}
 	}
 
-	if got := c.eve.list("with", "eve", "find", word); !slices.Equal(ids(got.Items), []wire.Number{document.ID, answer.Item.ID, inside.ID, root.ID}) {
+	if got := c.eve.list("with", "eve", "q", word); !slices.Equal(ids(got.Items), []wire.Number{document.ID, answer.Item.ID, inside.ID, root.ID}) {
 		t.Errorf("eve finds %v", ids(got.Items))
 	}
 	if got := ask[wire.Shown](c.eve, "GET", itemPath(root.ID, ""), nil); !slices.Equal(ids(got.Inside), items[1:]) {

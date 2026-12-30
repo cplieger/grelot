@@ -25,20 +25,24 @@ type Unread struct {
 }
 
 // Ends is when a root ends. It is false while nothing says so.
-func (r Root) Ends() (end time.Time, ends bool) {
+func (r Root) Ends(k *Keeping) (end time.Time, ends bool) {
 	switch {
 	case r.Unfinished, r.Document:
 		return time.Time{}, false
 	case !r.Finished.IsZero():
-		return later(later(r.Finished, r.Opened), r.Said).Add(WorkLasts), true
+		return later(later(r.Finished, r.Opened), r.Said).Add(k.Work), k.Work != 0
 	}
-	lasts := MessageLasts
+	lasts := k.Message
 	if r.Everyone {
-		lasts = EveryoneLasts
+		lasts = k.Everyone
 	}
-	end = r.Said.Add(cmp.Or(r.Keep, lasts))
+	lasts = cmp.Or(r.Keep, lasts)
+	if lasts == 0 || r.Dropped && k.Message == 0 {
+		return time.Time{}, false
+	}
+	end = r.Said.Add(lasts)
 	if r.Dropped { // until then it can be brought back
-		end = later(end, r.Said.Add(MessageLasts))
+		end = later(end, r.Said.Add(k.Message))
 	}
 	for _, u := range r.Unread {
 		if u.Until.IsZero() {

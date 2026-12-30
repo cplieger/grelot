@@ -145,7 +145,35 @@ func (r *run) ask(ctx context.Context, c *client.Call, out any) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
+	defer func() { r.learnt(a.Paths) }()
 	return a.Do(ctx, c, out)
+}
+
+// learnt keeps where the server says that all repositories lie, for the commands after this one.
+func (r *run) learnt(root string) {
+	if root == "" || r.cfg == nil {
+		return
+	}
+	m := r.marks()
+	if at, _ := m.When(markPaths, r.cfg.Server); m.Value(markPaths, r.cfg.Server) != root || r.Now().Sub(at) >= hookedRefresh {
+		m.SetTo(markPaths, r.cfg.Server, root)
+	}
+}
+
+// root is where all repositories lie, as far as this program knows.
+func (r *run) root() string {
+	if cfg, err := r.settings(); err == nil {
+		if root := r.marks().Value(markPaths, cfg.Server); protopath.IsCanonical(root) && root != "/" {
+			return root
+		}
+	}
+	return protopath.DefaultRoot
+}
+
+// newName is the command by which an agent takes a name.
+func (r *run) newName() string {
+	const with = "`grelot register <repository>-<what you do> --desc='<what you do>' --paths='/workspace/<repository>'`"
+	return strings.Replace(with, protopath.DefaultRoot, r.root(), 1)
 }
 
 // answer makes the call of the command, and begins with how the agent stands. Where JSON is
@@ -272,13 +300,22 @@ func (r *run) hooksLost() string {
 	return r.prov.Hooks.LostFix
 }
 
-func (r *run) paths() (*canon.Resolver, error) {
+// paths names the paths of this machine. The first command on a machine asks the server where all repositories lie. One that
+// says nothing of it is older than that.
+func (r *run) paths(ctx context.Context) (*canon.Resolver, error) {
 	if r.resolver == nil {
 		cfg, err := r.config()
 		if err != nil {
 			return nil, err
 		}
-		r.resolver = canon.New(protopath.DefaultRoot, cfg.Repos)
+		if r.marks().Value(markPaths, cfg.Server) == "" {
+			c := get("/api/version")
+			c.Passive, c.Timeout = true, askRoot
+			if _, err := r.ask(ctx, c, nil); err == nil && r.api.Paths == "" {
+				r.learnt(protopath.DefaultRoot)
+			}
+		}
+		r.resolver = canon.New(r.root(), cfg.Repos)
 	}
 	return r.resolver, nil
 }

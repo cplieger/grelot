@@ -110,30 +110,35 @@ func (p Place) check(field string) error {
 		return err
 	case p.Copy == "":
 		return invalid(field+".copy", errcode.FieldRequired)
-	case p.repository() == "":
-		return invalid(field+".repository", errcode.FieldUnknown)
 	}
 	return nil
 }
 
 // repository is the path that stands for the repository p lies in, empty for one that
-// lies in none.
-func (p Place) repository() string {
-	rest, below := strings.CutPrefix(p.Path, protopath.DefaultRoot+"/")
+// lies in none. All of them lie in root.
+func (p Place) repository(root string) string {
+	rest, below := strings.CutPrefix(p.Path, root+"/")
 	if !below {
 		return ""
 	}
 	name, _, _ := strings.Cut(rest, "/")
-	return protopath.DefaultRoot + "/" + name
+	return root + "/" + name
 }
 
 // workAt makes these the paths an agent works at.
 func (w work) workAt(ctx context.Context, agent int64, at []Place) error {
 	said := map[string]string{}
+	paths, err := w.sections.Paths.Get(ctx, w.Tx)
+	if err != nil {
+		return err
+	}
 	for i, p := range at {
-		root, taken := p.repository(), Facts{Field: fmt.Sprintf("paths[%d]", i)}
+		root, taken := p.repository(paths.Value.Root), Facts{Field: fmt.Sprintf("paths[%d]", i)}
 		if p.Repository == "" {
 			continue
+		}
+		if root == "" {
+			return invalid(taken.Field+".repository", errcode.FieldUnknown)
 		}
 		if before, twice := said[root]; twice && before != p.Repository {
 			return refuse(RepositoryTaken, taken)

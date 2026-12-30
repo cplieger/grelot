@@ -107,6 +107,15 @@ func (l listing) of(which, what, is string) listing {
 
 const listed = 50
 
+// before is the last moment before a time, as the server takes it, which counts in thousandths of a second.
+func before(until string) string {
+	t, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return until
+	}
+	return t.Add(-time.Millisecond).Format("2006-01-02T15:04:05.000Z07:00")
+}
+
 // list shows lists of items, a line for each. With more only the one that it belongs to.
 func (r *run) list(ctx context.Context, all ...listing) error {
 	bodies := map[string]json.RawMessage{}
@@ -116,7 +125,7 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 			continue
 		}
 		var got page[wire.Item]
-		body, err := r.ask(ctx, get("/api/items", l.which, l.what, "find", l.find, "since", l.since, "until", l.until, "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit)), &got)
+		body, err := r.ask(ctx, get("/api/items", l.which, l.what, "q", l.find, "said_from", l.since, "created_to", before(l.until), "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit)), &got)
 		if err != nil {
 			return err
 		}

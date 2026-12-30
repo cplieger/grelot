@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -128,6 +129,8 @@ const inDays = int64(day / time.Millisecond)
 // happened, and knows nothing of how the store decides.
 type ledger struct {
 	book
+	k       rule.Keeping // how long things stay
+	short   int64        // when somebody last set that
 	was, is rows
 	at      int64            // when it was
 	opened  map[int64]int64  // when somebody last opened a root
@@ -196,7 +199,7 @@ func (l *ledger) mayEnd(root row, all []row, says func(row, string, ...any)) {
 			says(i, "nobody has dropped it, and it is gone")
 		}
 	}
-	if l.at < last+lasts {
+	if l.at < l.end(last, lasts) {
 		says(root, "it ended %v after the last that anybody did in it, and it had %v", time.Duration(l.at-last)*time.Millisecond, time.Duration(lasts)*time.Millisecond)
 	}
 	if !slices.ContainsFunc(all, func(i row) bool { return i.work() }) && l.unheard[root.id] {
@@ -206,22 +209,33 @@ func (l *ledger) mayEnd(root row, all []row, says func(row, string, ...any)) {
 
 // lasts is when somebody last did something in a root, and how long it stays after that.
 func (l *ledger) lasts(root row, all []row) (last, lasts int64) {
-	days := 3 * inDays
+	days := l.k.Message.Milliseconds()
 	if root.everyone {
-		days = 7 * inDays
+		days = l.k.Everyone.Milliseconds()
 	}
 	last, lasts = l.touched[root.id], cmp.Or(root.keep, days)
 	works := slices.ContainsFunc(all, func(i row) bool { return i.work() })
 	for _, i := range all {
 		last = max(last, i.created, i.closed)
 		if i.document && !works { // "until then `take` brings it back"
-			lasts = max(lasts, 3*inDays)
+			lasts = max(lasts, l.k.Message.Milliseconds())
 		}
 		if works {
-			last, lasts = max(last, i.finished, l.opened[root.id]), 14*inDays
+			last, lasts = max(last, i.finished, l.opened[root.id]), l.k.Work.Milliseconds()
 		}
 	}
 	return last, lasts
+}
+
+// end is when something is over after so long, 0 for never. What was over when somebody set the time has a day more.
+func (l *ledger) end(last, lasts int64) int64 {
+	switch {
+	case lasts == 0:
+		return math.MaxInt64
+	case last+lasts <= l.short:
+		return l.short + inDays
+	}
+	return last + lasts
 }
 
 func (l *ledger) mustEnd(root row, all []row) bool {
@@ -231,7 +245,7 @@ func (l *ledger) mustEnd(root row, all []row) bool {
 		}
 	}
 	last, lasts := l.lasts(root, all)
-	return l.at >= last+lasts && !l.unheard[root.id]
+	return l.at >= l.end(last, lasts) && !l.unheard[root.id]
 }
 
 // leaves asks of all that was in a root that has ended whether each finished piece of work and each question to the user is
@@ -282,7 +296,7 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 
 // aYear: "for a year, counted from the day its root ended, all of it together".
 func (l *ledger) aYear(root row, all []row, says func(row, string, ...any)) {
-	over := l.at >= l.over[root.id]+365*inDays
+	over := l.at >= l.end(l.over[root.id], l.k.Left.Milliseconds())
 	for _, i := range all {
 		if is, there := l.is[i.id]; there == over {
 			says(i, "the year of what is left is over: %t, and it is there: %t", over, there)
@@ -693,7 +707,10 @@ func (p *everybody) hidden() (wrong []string) {
 			wrong = append(wrong, fmt.Sprintf("%s: the list %s says that %d are left, want %d, or has one", name, list, l.Left, len(want)))
 		}
 		for _, find := range []string{"", "t"} {
-			which.Left, which.Find = find == "", find
+			which.Left, which.Find = find == "", nil
+			if find != "" {
+				which.Find = []string{find}
+			}
 			l, err = p.List(ctx, me, which, store.Page{Limit: 200})
 			ok(p.t, err)
 			for _, i := range l.Items {
@@ -713,7 +730,7 @@ func (p *everybody) hidden() (wrong []string) {
 func newEverybody(t *testing.T, random *rand.Rand) *everybody {
 	t.Helper()
 	p := &everybody{cast: newCast(t), Rand: random, ledger: &ledger{
-		opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, chosen: map[int64]string{}, book: newBook(),
+		k: rule.Default, opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, chosen: map[int64]string{}, book: newBook(),
 	}}
 	p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
 	// In a question to the user lie a document that they wrote and eve has now, and a task that they finished and eve once more.
@@ -757,6 +774,25 @@ func (p *everybody) rows() rows {
 	return all
 }
 
+// sets has things stay as long as some person wants, and says it.
+func (p *everybody) sets() string {
+	p.t.Helper()
+	k := store.NewSettings().Keeping.Default()
+	for _, x := range []struct {
+		is     *int64
+		lo, hi int64
+	}{{&k.MessageDays, 1, 365}, {&k.EveryoneDays, 1, 365}, {&k.WorkDays, 1, 365}, {&k.RecordDays, 30, 3650}, {&k.VersionDays, 1, 365}, {&k.NameHours, 2, 720}} {
+		*x.is = []int64{x.lo, x.hi, *x.is, x.lo + p.Int64N(20)}[p.IntN(4)]
+	}
+	if p.IntN(4) == 0 {
+		k.RecordDays = 0
+	}
+	p.keeps(k)
+	p.k, p.short = k.Rule(nil), p.model(p.now().UnixMilli())
+	p.put("update agents set ends_at = ? where ended_at is null", p.now().Add(1000*day).UnixMilli())
+	return fmt.Sprintf("the user sets %+v", k)
+}
+
 // putBack brings back what there is now as a backup, three weeks later.
 func (p *everybody) putBack() string {
 	p.t.Helper()
@@ -789,6 +825,9 @@ func TestLeft_random(t *testing.T) {
 			}
 			p := newEverybody(t, rand.New(rand.NewPCG(seed, 2)))
 			for n := range 120 {
+				if n%20 == 10 {
+					p.log = append(p.log, p.sets())
+				}
 				if n == 60 {
 					p.log = append(p.log, p.putBack())
 				}

@@ -30,7 +30,7 @@ func (s *Store) Empty(ctx context.Context) (e Emptied, err error) {
 		}
 		for _, wipe := range []string{
 			"delete from versions where item in (select value from json_each(?1))", "delete from moves where item in (select value from json_each(?1))",
-			"update items set title = '', text = '', answers = null, choices = null, rows = null, taken_back_at = coalesce(taken_back_at, ?2), " + plain + " where id in (select value from json_each(?1)) and ?2 > 0",
+			"update items set " + noWords + ", answers = null, choices = null, rows = null, taken_back_at = coalesce(taken_back_at, ?2), " + plain + " where id in (select value from json_each(?1)) and ?2 > 0",
 		} {
 			err = w.runIf(ctx, err, wipe, list(shells), w.now)
 		}

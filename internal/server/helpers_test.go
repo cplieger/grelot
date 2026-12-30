@@ -44,7 +44,7 @@ func newLabIn(t *testing.T, dir string, backups bool) *lab {
 	t.Helper()
 	log := &bytes.Buffer{}
 	logger := slog.New(slog.NewJSONHandler(log, nil))
-	c := store.Config{Dir: dir, Version: "test", Logger: logger}
+	c := store.Config{Dir: dir, Version: "test", Logger: logger, Disk: func(string) (int64, int64, error) { return 1 << 40, 1 << 41, nil }}
 	st, err := store.Open(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)

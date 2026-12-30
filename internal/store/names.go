@@ -149,7 +149,7 @@ func (w work) taken(ctx context.Context, held Agent, name string, machine int64)
 
 func (w work) newAgent(ctx context.Context, on Session, name string) (int64, error) {
 	id, _, err := one[int64](ctx, w, `insert into agents(name, description, machine, tool, session, heard_at, described_at, asleep_at, ends_at, created_at)
-		values(?1, '', ?2, ?3, ?4, ?5, ?5, ?5, ?6, ?5) returning id`, name, on.Machine, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts))
+		values(?1, '', ?2, ?3, ?4, ?5, ?5, ?5, ?6, ?5) returning id`, name, on.Machine, on.Tool, on.ID, w.now, w.now+millis(w.keep.ForNames()))
 	if err != nil {
 		return 0, err
 	}
@@ -169,7 +169,7 @@ func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) erro
 	err := w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
 		before = iif(?6, before, session), taken_at = iif(?6, taken_at, ?4), turn_ends_at = iif(?6 and ended_at is null, turn_ends_at, null),
 		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6 and ended_at is null, signalled_at, null)
-		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts), same)
+		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(w.keep.ForNames()), same)
 	if err == nil && !a.Ended.IsZero() {
 		err = w.leadTo(ctx, a.Name, a.ID)
 	}

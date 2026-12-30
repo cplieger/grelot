@@ -33,6 +33,8 @@ CREATE TABLE clock(
   ran_at integer not null,
   wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
   thinned_at integer, -- when the older versions of documents were last thinned out
+  shortened_at integer not null default 0, -- when somebody last set how long things stay: what was over then has a day more
+  name_ms integer not null default 86400000, -- how long a name lasts by what the ends of the names were worked out with
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;
@@ -58,6 +60,7 @@ CREATE TABLE items(
   all_at integer, enough_at integer, -- when the one who asked heard that all have answered, and that as many have as closes_after says
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root, and once it has ended when what is left of it goes
+  over_at integer, -- of what is left of a root, when that ended, later by all the time since then that the server was off
   free_at integer, -- since when nobody has it: a document, or unfinished work
   freed_by integer references agents(id) on delete no action, freed_helper text not null default '', -- who made it so that it can be taken, nobody when the time did
   told_at integer, -- when those who follow the place heard that it is free
@@ -75,6 +78,8 @@ CREATE TABLE items(
   -- The long ones last: what stands before them is read without them.
   choices text, -- of a question what can be chosen, of an answer to one what was, for each row
   result text, title text not null, text text not null,
+  -- what a search looks at, where that is more than lower() of the two
+  title_fold text, text_fold text,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
@@ -139,6 +144,10 @@ CREATE TABLE repositories(
   path text primary key,
   address text not null
 ) strict, without rowid;
+CREATE TABLE settings_changes(id integer primary key autoincrement, at int not null, who text not null, section text not null, fields text not null) strict;
+CREATE TABLE settings_secrets(section text not null, name text not null, binding int not null, text text, at int not null, primary key(section, name)) strict, without rowid;
+CREATE TABLE settings_sections(name text primary key, body text not null, tag text not null, was text not null, mark text not null, who text not null, at int not null, offered text) strict, without rowid;
+CREATE TABLE settings_unsaved(one int not null primary key check(one = 1), tag text not null) strict;
 CREATE TABLE storewire_answers(
   call blob not null primary key check(length(call) = 32),
   expires_at integer not null,
@@ -182,6 +191,7 @@ CREATE INDEX items_free on items(id) where state = 'open' and owner is null and 
 CREATE INDEX items_free_in on items(root) where state = 'open' and owner is null and ready_at is not null;
 CREATE INDEX items_left on items(root) where left_over = 1 and (asks = 1 or state is not null);
 CREATE INDEX items_left_by on items(author) where left_over = 1 and (asks = 1 or state is not null);
+CREATE INDEX items_over on items(over_at) where over_at is not null;
 CREATE INDEX items_owner on items(owner, state) where owner is not null;
 CREATE INDEX items_parent on items(parent, state) where parent is not null;
 CREATE INDEX items_path on items(path, id, said_at, state, left_over) where path is not null;

@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -74,6 +75,8 @@ type Config struct {
 	// Dir is the folder of the app's data. The live files lie in sqlite-live
 	// below it, the backups in backups.
 	Dir string
+	// Disk says how much of the disk of a folder is free and how large it is. Nil asks the system.
+	Disk func(dir string) (free, all int64, err error)
 	// Version is the app's.
 	Version string
 	// Old takes only a store that is there: a first start is not for a command to make.
@@ -81,12 +84,16 @@ type Config struct {
 }
 
 // KeyFile is where the server has its own key. It is in no backup.
-func (c Config) KeyFile() string { return filepath.Join(c.Dir, "key", "key") }
+func (c Config) KeyFile() string { return filepath.Join(c.Dir, "keys", "grelot.key") }
 
 func (c Config) library() sqlitestore.Config {
+	return c.with(NewSettings())
+}
+
+func (c Config) with(s *Settings) sqlitestore.Config {
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
-		Files: []sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, part}}},
+		Files: []sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), part}}},
 	}
 }
 
@@ -96,6 +103,11 @@ type Store struct {
 	db  *sqlitestore.DB
 	now func() time.Time
 	log *slog.Logger
+
+	sections *Settings
+	disk     func(dir string) (free, all int64, err error)
+	dir      string
+	most     atomic.Int64 // how many bytes the store may have, 0 for no limit
 
 	started int64
 	ran     time.Time     // see Ran
@@ -107,14 +119,18 @@ type Store struct {
 // without files and without backups is a first start and gets a new store. Its
 // errors are those of the library.
 func Open(ctx context.Context, c Config) (*Store, error) {
-	set, err := sqlitestore.Open(ctx, c.library())
+	sections := NewSettings()
+	set, err := sqlitestore.Open(ctx, c.with(sections))
 	if errors.Is(err, sqlitestore.ErrMissing) && !c.Old {
-		set, err = create(ctx, c, err)
+		set, err = create(ctx, c, sections, err)
 	}
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
+	s := &Store{set: set, sections: sections, disk: c.Disk, dir: c.Dir, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
+	if s.disk == nil {
+		s.disk = diskOf
+	}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -141,7 +157,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 
 // create makes the store of a first start. Where a backup lies, or a file that
 // belongs to a store, it was no first start, and missing says so.
-func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, error) {
+func create(ctx context.Context, c Config, sections *Settings, missing error) (*sqlitestore.Set, error) {
 	switch left, err := os.ReadDir(c.backups()); {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, fmt.Errorf("%w, and the folder of the backups cannot be read: %w", missing, err)
@@ -151,7 +167,7 @@ func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, err
 	if _, err := os.Lstat(c.KeyFile()); !errors.Is(err, fs.ErrNotExist) { // the server makes it once there is a store
 		return nil, missing
 	}
-	set, err := sqlitestore.Create(ctx, c.library())
+	set, err := sqlitestore.Create(ctx, c.with(sections))
 	if errors.Is(err, sqlitestore.ErrExists) {
 		return nil, missing
 	}
@@ -191,15 +207,33 @@ const kindNews = "news"
 // work is one save or one read. All of it happens at one time.
 type work struct {
 	*sqlitestore.Tx
-	now     int64
-	started int64 // when the store was opened
+	sections  *Settings
+	now       int64
+	started   int64        // when the store was opened
+	shortened int64        // when somebody last set how long things stay, for a save
+	keep      rule.Keeping // how long things stay, for a save
+}
+
+func (s *Store) work(tx *sqlitestore.Tx) work {
+	return work{Tx: tx, sections: s.sections, now: s.now().UnixMilli(), started: s.started}
+}
+
+// begin is the beginning of every save: the deadlines move when the clock has, and what holds now is read.
+func (w *work) begin(ctx context.Context, gap time.Duration) (off time.Duration, err error) {
+	if off, err = w.catchUp(ctx, gap); err == nil {
+		w.keep, err = w.keeping(ctx)
+	}
+	if err == nil {
+		_, err = scanned(ctx, *w, []any{&w.shortened}, "select shortened_at from clock")
+	}
+	return off, err
 }
 
 // saved is what do returns when all it did is on the disk.
 func saved[T any](ctx context.Context, s *Store, do func(context.Context, work) (T, error)) (T, error) {
 	var off time.Duration
 	v, err := result(ctx, s, s.db.Save, func(ctx context.Context, w work) (v T, err error) {
-		if off, err = w.catchUp(ctx, s.gap); err != nil {
+		if off, err = w.begin(ctx, s.gap); err != nil {
 			return v, err
 		}
 		return do(ctx, w)
@@ -231,7 +265,7 @@ type during = func(context.Context, func(context.Context, *sqlitestore.Tx) error
 func result[T any](ctx context.Context, s *Store, in during, do func(context.Context, work) (T, error)) (T, error) {
 	var v, none T
 	err := in(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		v, err = do(ctx, work{Tx: tx, now: s.now().UnixMilli(), started: s.started})
+		v, err = do(ctx, s.work(tx))
 		return err
 	})
 	if err != nil {

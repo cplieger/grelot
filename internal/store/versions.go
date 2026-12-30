@@ -112,11 +112,15 @@ func (w work) forgets(ctx context.Context, id int64, by rule.Who) (left int, err
 	return left, err
 }
 
-// thins deletes the versions that were set aside [rule.VersionLasts] ago, and of those that were for a day all but the last of
-// each day. What the user wrote stays.
-func (w work) thins(ctx context.Context) error {
-	err := w.run(ctx, oldVersions, w.now-millis(rule.VersionLasts))
-	err = w.runIf(ctx, err, thinVersions, w.now-millis(rule.EachVersionLasts))
+// thins deletes the versions that were set aside as long ago as [rule.Keeping.Version] says, and of those that were for a day all but the last of
+// each day of that zone. What the user wrote stays.
+func (w work) thins(ctx context.Context, zone *time.Location) error {
+	var err error
+	if w.keep.Version != 0 {
+		err = w.run(ctx, oldVersions, w.now-millis(w.keep.Version))
+	}
+	_, east := w.time().In(zone).Zone()
+	err = w.runIf(ctx, err, thinVersions, w.now-millis(rule.EachVersionLasts), east*1000)
 	return w.runIf(ctx, err, "update clock set thinned_at = ?", w.now)
 }
 
@@ -155,7 +159,7 @@ const (
 		from items i where i.id = ?`
 	oldVersions  = "delete from versions where aside_at between 0 and ? and 1 not in (title_by, text_by)"
 	thinVersions = `delete from versions where aside_at between 0 and ? and 1 not in (title_by, text_by)
-		and exists(select 1 from versions v where v.item = versions.item and v.id > versions.id and v.saved_at / 86400000 = versions.saved_at / 86400000)`
+		and exists(select 1 from versions v where v.item = versions.item and v.id > versions.id and (v.saved_at + ?2) / 86400000 = (versions.saved_at + ?2) / 86400000)`
 	// wipes notes that words were deleted which can still be somewhere in the file.
 	wipes = "update clock set wiped_at = coalesce(wiped_at, ?1), wiped_last_at = ?1"
 )

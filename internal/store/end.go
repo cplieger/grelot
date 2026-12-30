@@ -13,18 +13,27 @@ import (
 
 // ending is what the end of a root hangs on. It finds none that has ended already.
 func (w work) ending(ctx context.Context, root int64) (r rule.Root, found bool, err error) {
+	e, found, err := sqlitestore.One(ctx, w, scanEnding, endOfOne, root)
+	if err == nil && e.some {
+		e.Unread, err = w.unreadIn(ctx, root)
+	}
+	return e.Root, found, err
+}
+
+// anEnding is what the end of one root hangs on, but for who has still to read it, and when it ends by what is stored.
+type anEnding struct {
+	rule.Root
+	id   int64
+	ends sql.Null[int64]
+	some bool // it is private to some
+}
+
+func scanEnding(rows *sql.Rows) (e anEnding, err error) {
 	var finished, opened maybe
 	var said, keep int64
-	var some bool
-	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &r.Dropped, &r.Everyone, &some}, endFacts, root)
-	if err != nil || !found {
-		return r, found, err
-	}
-	r.Finished, r.Opened, r.Said, r.Keep = finished.Time, opened.Time, at(said), time.Duration(keep)*time.Millisecond
-	if some {
-		r.Unread, err = w.unreadIn(ctx, root)
-	}
-	return r, true, err
+	err = rows.Scan(&e.Unfinished, &finished, &said, &opened, &keep, &e.Document, &e.Dropped, &e.Everyone, &e.some, &e.id, &e.ends)
+	e.Finished, e.Opened, e.Said, e.Keep = finished.Time, opened.Time, at(said), time.Duration(keep)*time.Millisecond
+	return e, err
 }
 
 // unreadIn are those a root is private to, its author too, who have still to read
@@ -37,6 +46,15 @@ func (w work) unreadIn(ctx context.Context, root int64) ([]rule.Unread, error) {
 	}, stillToRead, root)
 }
 
+// endOf is when a root ends. One whose time was over when somebody shortened that has [rule.Regret] more.
+func (w work) endOf(r *rule.Root) (time.Time, bool) {
+	end, ends := r.Ends(&w.keep)
+	if ends && !end.After(at(w.shortened)) {
+		end = at(w.shortened).Add(rule.Regret)
+	}
+	return end, ends
+}
+
 // reckon works out anew when a root ends. Whatever changes something in a root
 // calls it.
 func (w work) reckon(ctx context.Context, root int64) error {
@@ -45,7 +63,7 @@ func (w work) reckon(ctx context.Context, root int64) error {
 		return err
 	}
 	var end any
-	if t, ends := r.Ends(); ends {
+	if t, ends := w.endOf(&r); ends {
 		end = t.UnixMilli()
 	}
 	return w.run(ctx, "update items set ends_at = ?2 where id = ?1 and ends_at is not ?2", root, end)
@@ -61,8 +79,9 @@ const (
 				and not exists(with recursive up(id, parent, is_work) as (select u.id, u.parent, u.state is not null and u.document = 0 from items u where u.id = d.parent
 						union all select u.id, u.parent, u.state is not null and u.document = 0 from up cross join items u on u.id = up.parent where not up.is_work)
 					select 1 from up where is_work)),
-			exists(select 1 from items d indexed by items_work where d.root = r.id and d.state = 'dropped' and d.document = 1), r.everyone, r.path is null and r.everyone = 0
-		from items r where r.id = ? and r.parent is null and r.left_over = 0`
+			exists(select 1 from items d indexed by items_work where d.root = r.id and d.state = 'dropped' and d.document = 1), r.everyone, r.path is null and r.everyone = 0, r.id, r.ends_at
+		from items r where r.parent is null and r.left_over = 0`
+	endOfOne = endFacts + " and r.id = ?"
 	// the news of one agent first: it has less to read than a root can hold
 	stillToRead = `select iif(a.ended_at is null, null, a.ends_at)
 		from (select agent from receivers where item = ?1 union select author from items where id = ?1) v join agents a on a.id = v.agent

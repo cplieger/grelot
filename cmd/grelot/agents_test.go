@@ -92,7 +92,7 @@ func TestBye(t *testing.T) {
 		t.Errorf("who ends with\n%s", r.out)
 	}
 	s.on("", "s-nobody").ok("", "who", "@joe").says("@joe on ").silent("have ended")
-	eve.run("", "inbox").ends(1).says("your name @eve has ended, with `grelot bye` or after 24 hours without a sign of you", "`grelot register eve`")
+	eve.run("", "inbox").ends(1).says("your name @eve has ended, with `grelot bye` or after a long time without a sign of you", "`grelot register eve`")
 	ann.ok("", "show", task).silent("yours")
 	ann.ok("text", "post", "everyone", "the news", "--desc", "no change").says("Not there any more: @eve since ", "They find this if they come back.")
 	eve.ok("", "register", "eve")

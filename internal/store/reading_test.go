@@ -125,9 +125,9 @@ func TestWhoCanRead(t *testing.T) {
 			}
 		}
 	}
-	everywhere := map[string]store.Which{"found at any path": {At: "/", Find: "t"}, "found with eve": {With: "eve", Find: "t"}, "found with everyone": {Everyone: true, Find: "t"}}
+	everywhere := map[string]store.Which{"found at any path": {At: "/", Find: []string{"t"}}, "found with eve": {With: "eve", Find: []string{"t"}}, "found with everyone": {Everyone: true, Find: []string{"t"}}}
 	for _, author := range []string{"ann", "eve", "far"} {
-		everywhere["found by "+author] = store.Which{By: author, Find: "t"}
+		everywhere["found by "+author] = store.Which{By: author, Find: []string{"t"}}
 	}
 	for name, which := range everywhere {
 		for _, reader := range []string{"ann", "eve", "user", "joe", "follows", "far", "near"} {

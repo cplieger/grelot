@@ -43,6 +43,8 @@ type Config struct {
 	// Logger is slog.Default() when nil. It never gets a title, a text or a key.
 	Logger *slog.Logger
 	Key    masked.Secret
+	// Level is that of Logger, which the settings change.
+	Level *slog.LevelVar
 	// Sealer makes the marks by which a repeat of a save is known, also after a restart.
 	Sealer *sealed.Sealer
 	// Version is the app's.
@@ -66,6 +68,9 @@ type Server struct {
 	clock    *health.Status
 	version  string
 
+	set        atomic.Pointer[store.Set] // the settings as they are now
+	logLevel   *slog.LevelVar
+	person     func(*http.Request) bool // says of a call that the user makes it, once people can sign in
 	backups    *backup.Backups
 	conditions map[string]condition // what is wrong, by its code
 	words      atomic.Bool          // what was taken back can still be in the file, for its last night has failed
@@ -74,7 +79,7 @@ type Server struct {
 
 // New builds the server of an open store.
 func New(c Config) (*Server, error) {
-	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
+	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -82,7 +87,7 @@ func New(c Config) (*Server, error) {
 		s.log = slog.Default()
 	}
 	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version), health.NewStatus(health.WithLogger(s.log))
-	table, err := Table()
+	table, err := tableOf(s)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +119,9 @@ func New(c Config) (*Server, error) {
 	}
 	s.endNews = func() {}
 	if s.store != nil {
+		if err := s.takeOver(context.Background()); err != nil {
+			return nil, err
+		}
 		s.endNews = s.store.OnNews(s.sessions.news)
 	}
 	return s, nil
@@ -139,6 +147,9 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) built(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(wire.HeaderBuild, s.version)
+		if set := s.set.Load(); set != nil {
+			w.Header().Set(wire.HeaderPaths, set.Root)
+		}
 		next.ServeHTTP(w, r)
 	})
 }

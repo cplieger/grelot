@@ -23,7 +23,7 @@ func (r *run) register(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) == 0 {
-		return usagef("name yourself: " + newName)
+		return usagef("name yourself: %s", r.newName())
 	}
 	r.asked.name = strings.TrimPrefix(rest[0], "@")
 	body := wire.Register{Name: wire.Name(r.asked.name), Description: wire.Line(*desc)}

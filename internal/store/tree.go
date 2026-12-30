@@ -178,6 +178,9 @@ func (w work) plantParts(ctx context.Context, at planted, n *New, owners map[str
 			return nil, nil, invalid(fmt.Sprintf("inside[%d].at", i), errcode.FieldMalformed)
 		}
 		numbers[p.Word], err = w.plantPart(ctx, n.By, at.root, numbers[p.In], depth[p.Word], p, owners[p.Owner])
+		if err == nil {
+			err = w.folds(ctx, numbers[p.Word], p.Title, p.Text)
+		}
 		if p.State != "" {
 			works = append(works, numbers[p.Word])
 		}

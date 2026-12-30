@@ -51,6 +51,8 @@ type API struct {
 	As      string
 	// Theirs is what the server has said last of itself: the version of its API, and its build.
 	Theirs string
+	// Paths is where all repositories lie, as the server has said last.
+	Paths string
 	// Once makes each call a single time: a hook has no time for more.
 	Once bool
 }
@@ -292,6 +294,7 @@ func (a *API) try(ctx context.Context, c *tries, lasts time.Duration, out any) (
 	v := resp.Header.Get(headerWire)
 	if v != "" {
 		a.Theirs = v + " " + resp.Header.Get(wire.HeaderBuild)
+		a.Paths = cmp.Or(resp.Header.Get(wire.HeaderPaths), a.Paths)
 	}
 	other := &UnreachableError{Server: a.server, Sent: true, failure: failProxy, status: resp.StatusCode, wait: retryAfter(resp.Header.Get("Retry-After"))}
 	switch refused := resp.StatusCode < 200 || resp.StatusCode > 299; {

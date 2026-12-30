@@ -31,10 +31,14 @@ const (
 	markUnfit    = "unfit"    // the server that does not take what this program confirms
 	markStarter  = "starter"  // that an agent follows nothing yet
 	markStarted  = "started"  // an agent that has followed something, or posted at a path
+	markPaths    = "paths"    // where all repositories lie, by the server
 )
 
 // hookedRefresh is how often a hook writes anew that it runs.
 const hookedRefresh = 24 * time.Hour
+
+// askRoot is how long a command asks the server where all repositories lie.
+const askRoot = 3 * time.Second
 
 // The words of the hooks. A tool gives some of them to the agent with the voice of the user.
 const (

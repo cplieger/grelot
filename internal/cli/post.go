@@ -425,7 +425,7 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 // localPath warns of a path in a text that somebody who gets it cannot read, or who comes later.
 func (r *run) localPath(ctx context.Context, p *wire.Posted, text string) {
 	heard := len(p.Woken) + len(p.CannotBeWoken) + int(p.Quiet)
-	res, err := r.paths()
+	res, err := r.paths(ctx)
 	if err != nil || r.command != cmdChange && heard > 0 && p.Outside == 0 {
 		return
 	}

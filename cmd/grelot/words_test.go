@@ -4,6 +4,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -194,4 +195,73 @@ func TestDocuments_files(t *testing.T) {
 		}
 		ann.ok("", "provider", "check", name)
 	}
+}
+
+// set saves a section of the settings with the key of a machine.
+func (s *server) set(section, value string) {
+	s.t.Helper()
+	call := func(method, tag, body string) []byte {
+		r, err := http.NewRequestWithContext(s.t.Context(), method, "http://"+s.addr+"/api/settings/"+section, strings.NewReader(body))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		for name, v := range map[string]string{"Authorization": "Bearer " + theKey, "Grelot-Machine": "a script", "Grelot-Session": "script:1", "Content-Type": "application/json", "If-Match": tag} {
+			if v != "" && (method == http.MethodPut || name != "Content-Type") {
+				r.Header.Set(name, v)
+			}
+		}
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			s.t.Fatalf("%s %s: %d %s, %v", method, section, resp.StatusCode, b, err)
+		}
+		return b
+	}
+	var is struct {
+		Tag string `json:"tag"`
+	}
+	if err := json.Unmarshal(call(http.MethodGet, "", ""), &is); err != nil {
+		s.t.Fatal(err)
+	}
+	call(http.MethodPut, `"`+is.Tag+`"`, `{"value":`+value+`}`)
+}
+
+// The numbers of the manual are settings, and `grelot version` says those of the server.
+func TestVersion_howLongThingsStay(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	ann := s.on("", "s-ann")
+	ann.ok("", "version").says("There a message stays for 3 days after its last word, one to everyone for 7 days, finished work for 14 days and its line for 365 days, an older version for 30 days, and a name for 24 hours without a sign of its agent.")
+	s.set("keeping", `{"message_days": 9, "everyone_days": 9, "work_days": 99, "record_days": 0, "version_days": 99, "name_hours": 99}`)
+	ann.ok("", "version").says("a message stays for 9 days", "its line for ever")
+	if got := ann.ok("", "version", "--json").out; !strings.Contains(got, `"message_days":9`) {
+		t.Errorf("as JSON it says %s", got)
+	}
+}
+
+// "The program takes it from the server's first answer", and one that knows nothing of it goes on as before.
+func TestPaths_root(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	home := t.TempDir()
+	mine := clone(t, home+"/x", "git@github.com:acme/x.git")
+	early := s.on("", "s-early")
+	early.ok("", "who") // it has heard of /workspace
+	s.set("paths", `{"root": "/git"}`)
+	ann := s.on(home, "s-ann").in(mine)
+	ann.run("", "me").silent("/workspace/")
+	ann.run("", "show", "mine").says("--paths='/git/<repository>'")
+	ann.register("ann", ".")
+	ann.ok("", "who", "@ann").says("works at: /git/x")
+	ann.ok("text", "post", ".", "a title", "--desc=no change").says("at /git/x")
+	early.ok("", "who").silent("/workspace")
+	early.in(clone(t, early.home+"/y", "git@github.com:acme/y.git")).register("early", ".").ok("", "who", "@early").says("works at: /git/y")
+
+	old := start(t, "", "")
+	silent := old.through(inFront(t, old, func(_ *front, w http.ResponseWriter, r *http.Request, pass http.Handler) { pass.ServeHTTP(w, r) }).addr, "silent")
+	silent.in(clone(t, silent.home+"/z", "git@github.com:acme/z.git")).ok("", "set", "--paths=.").says("works at: /workspace/z")
 }

@@ -228,9 +228,9 @@ func TestLeft_lists(t *testing.T) {
 			if more := see("eve", b.which).Left; l.Left != len(b.left) || more != len(b.left)+b.eve {
 				t.Errorf("it says to joe that %d are left and to eve %d, want %d and %d", l.Left, more, len(b.left), len(b.left)+b.eve)
 			}
-			b.which.Find = "ZEBRA"
+			b.which.Find = []string{"zebra"}
 			same("a search", see("joe", b.which), b.found)
-			b.which.Find, b.which.Left = "", true
+			b.which.Find, b.which.Left = nil, true
 			l = see("joe", b.which)
 			same("what is left", l, b.left)
 			if l.Left != 0 {

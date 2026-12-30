@@ -129,7 +129,7 @@ func (p *everybody) kept(before rows, night, all bool) (wrong []string) {
 		}
 		words := p.spoke(i)
 		switch ended := p.over[before[id].root]; {
-		case i.back && len(p.said[id]) == 0, !there && (!words || !p.stays[id] || p.at >= ended+365*inDays), i.left && !p.stays[id]:
+		case i.back && len(p.said[id]) == 0, !there && (!words || !p.stays[id] || p.at >= p.end(ended, p.k.Left.Milliseconds())), i.left && !p.stays[id]:
 			delete(p.saves, id)
 			delete(p.said, id)
 		case !there:

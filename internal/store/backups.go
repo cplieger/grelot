@@ -7,10 +7,12 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
@@ -50,11 +52,50 @@ func (s *Store) Ran() time.Time { return s.ran }
 // Wrong are the codes of the library for what is wrong with the file now. With an error they are those that could be asked.
 func (s *Store) Wrong(ctx context.Context) ([]string, error) {
 	st, err := s.db.State(ctx)
-	codes := st.Conditions()
-	if err != nil && st.DiskBytes == 0 { // it was not measured
-		codes = slices.DeleteFunc(codes, func(c string) bool { return c == sqlitestore.CondDiskLow })
+	codes := slices.DeleteFunc(st.Conditions(), func(c string) bool { return c == sqlitestore.CondDiskLow })
+	free, all, unknown := s.disk(s.dir)
+	if unknown == nil && (free < lowDisk || free < all/20 || free < st.Bytes) {
+		codes = append(codes, sqlitestore.CondDiskLow)
 	}
 	return codes, err
+}
+
+// lowDisk is how much has to be free on the disk of the store, and a twentieth of it, before somebody is warned.
+const lowDisk = 2 << 30
+
+func diskOf(dir string) (free, all int64, err error) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(dir, &fs); err != nil {
+		return 0, 0, err
+	}
+	return int64(fs.Bavail) * fs.Bsize, int64(fs.Blocks) * fs.Bsize, nil //nolint:gosec // no disk has so many
+}
+
+// Limit has the store grow no further than this, 0 for no limit.
+func (s *Store) Limit(ctx context.Context, mb int64) error {
+	s.most.Store(mb << 20)
+	return s.db.Limit(ctx, mb<<20)
+}
+
+// Full says that the store has nine tenths of the size that it may have.
+func (s *Store) Full(ctx context.Context) (bool, error) {
+	most := s.most.Load()
+	if most == 0 {
+		return false, nil
+	}
+	st, err := s.db.State(ctx)
+	return err == nil && st.Bytes-st.FreeBytes >= most/10*9, err
+}
+
+// Keep is how many backups stay, for the library.
+func Keep(b backupapi.Settings) map[string]backup.Keep {
+	of := func(n backupapi.Kept) int {
+		if n == 0 {
+			return backup.None
+		}
+		return int(n)
+	}
+	return map[string]backup.Keep{FileName: {Nightly: of(b.Nightly), ByHand: of(b.ByHand), ByKey: of(b.ByKey)}}
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of
@@ -62,13 +103,19 @@ func (s *Store) Wrong(ctx context.Context) ([]string, error) {
 // wait for that, some seconds in a large store, and it waits for a backup under way, however long. It says whether it did.
 func (s *Store) Night(ctx context.Context) (bool, error) {
 	var wiped, thinned maybe
-	_, err := seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
-		return scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock")
+	zone, err := seen(ctx, s, func(ctx context.Context, w work) (*time.Location, error) {
+		if _, err := scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock"); err != nil {
+			return nil, err
+		}
+		return w.zone(ctx)
 	})
-	now := s.now()
+	if err != nil {
+		return false, err
+	}
+	now := s.now().In(zone)
 	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location()))) }
-	if err == nil && due(thinned) {
-		err = s.save(ctx, func(ctx context.Context, w work) error { return w.thins(ctx) })
+	if due(thinned) {
+		err = s.save(ctx, func(ctx context.Context, w work) error { return w.thins(ctx, now.Location()) })
 	}
 	if err != nil || wiped.IsZero() || !due(wiped) {
 		return false, err

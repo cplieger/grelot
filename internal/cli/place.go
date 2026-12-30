@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/where"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -57,13 +56,13 @@ func (r *run) spotOf(ctx context.Context, arg string, words ...string) (spot, er
 		r.asked.names, r.asked.name = to, to[0]
 		return spot{to: to}, nil
 	}
-	res, err := r.paths()
+	res, err := r.paths(ctx)
 	if err != nil {
 		return spot{}, err
 	}
 	loc, err := res.Target(ctx, arg)
 	if errors.Is(err, canon.ErrStray) {
-		return spot{}, usagef("%q is no place that grelot knows. Write a path whole, as %s/<repository>, an agent as '@<name>'%s, or the number of an item", arg, protopath.DefaultRoot, orOne(words))
+		return spot{}, usagef("%q is no place that grelot knows. Write a path whole, as %s/<repository>, an agent as '@<name>'%s, or the number of an item", arg, r.root(), orOne(words))
 	}
 	if err != nil {
 		return spot{}, fmt.Errorf("grelot cannot name the path %s: %w", arg, err)
@@ -86,7 +85,7 @@ type placement struct {
 
 // placesOf names the paths where an agent works, each with the working copy it lies in.
 func (r *run) placesOf(ctx context.Context, locals []string) (wire.Places, error) {
-	res, err := r.paths()
+	res, err := r.paths(ctx)
 	if err != nil {
 		return nil, err
 	}

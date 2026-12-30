@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/grelot/internal/server"
+	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -47,7 +48,7 @@ func fields(of reflect.Type, all map[string]bool, seen map[reflect.Type]bool) ma
 		return all
 	}
 	seen[of] = true
-	ours := of.PkgPath() == reflect.TypeFor[wire.Facts]().PkgPath()
+	ours := of.PkgPath() == reflect.TypeFor[wire.Facts]().PkgPath() || of.PkgPath() == reflect.TypeFor[store.Keeping]().PkgPath()
 	for f := range of.Fields() {
 		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); ours && name != "" {
 			all[name] = true

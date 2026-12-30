@@ -16,6 +16,7 @@ const (
 	condNotOpen = "store_not_open"
 	condWords   = "store_words_stay"
 	condClock   = "clock_failing"
+	condFull    = "store_takes_nothing_new"
 )
 
 // condition is something that is wrong and lasts.
@@ -34,9 +35,10 @@ var helps = map[string]string{
 
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
 	sqlitestore.CondFailing:  "nothing is saved: look whether the disk is full, or can only be read",
-	sqlitestore.CondFull:     "the store has reached its limit, and takes nothing new",
-	sqlitestore.CondNearFull: "the store is near its limit",
-	sqlitestore.CondDiskLow:  "the disk of the store has too little room for a backup or an update: make room",
+	condFull:                 "the store has nine tenths of its largest size, and takes nothing new: raise max_mb in the settings of the store, or delete what nobody needs",
+	sqlitestore.CondFull:     "the store has reached its largest size: raise max_mb in the settings of the store",
+	sqlitestore.CondNearFull: "the store has more than four fifths of its largest size. From nine tenths on it takes nothing new: raise max_mb in the settings of the store",
+	sqlitestore.CondDiskLow:  "the disk of the store has little room left, for the store, a backup or an update: make room",
 	sqlitestore.CondLogLong:  "the log of the store does not get shorter, as on a slow disk: start the server again if it stays so",
 
 	backup.CondFolderGone: "the folder for the backups is not there: mount it again",
@@ -57,6 +59,9 @@ func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 		codes = s.backups.State(s.now()).Conditions
 	}
 	ofStore, err := s.store.Wrong(ctx)
+	if full, unknown := s.store.Full(ctx); unknown == nil && full {
+		codes = append(codes, condFull)
+	}
 	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty} {
 		if is {
 			codes = append(codes, code)

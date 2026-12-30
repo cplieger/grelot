@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -21,14 +22,16 @@ import (
 // to an agent or to everyone, or all that an agent wrote. Just one of these is given.
 type Which struct {
 	Since    time.Time // only what was said, or had something said to it, since then
-	Until    time.Time // only what was written before
+	Until    time.Time // only what was written until then
 	At       string
-	With     string // an agent or the user, by name
-	By       string // the same. At another place only what this one wrote there, also inside the roots
-	Find     string // only what has this in its title or text, also inside the roots
+	With     string   // an agent or the user, by name
+	By       string   // the same. At another place only what this one wrote there, also inside the roots
+	Find     []string // only what has each of these in its title or text, also inside the roots. They are as [textfold.Fold] writes them
+	Said     bool     // what was said something in last comes first, and not the newest
+	Up       bool     // the other way round
 	Everyone bool
 	Mine     bool         // the questions that wait for the reader, the unfinished work and the documents that it has, and then what it wrote
-	State    []rule.State // only work that stands so, also inside the roots. [rule.StateOpen] is all that is unfinished but ideas
+	State    []rule.State // only work that stands in one of these ways, also inside the roots
 	Left     bool         // only the lines that are left of what has ended. A search finds these too, any other list does not have them
 }
 
@@ -37,6 +40,7 @@ type Page struct {
 	From  int64 // the [Item.Key] of the last one of the page before, 0 for the first page
 	Limit int   // 50 when 0, at most 200
 	Back  bool  // the page before that begins with From
+	Count bool  // [List.Stand] too
 }
 
 // List is a page of items, each with the beginning of its text: at a path what has unfinished work first, of
@@ -46,6 +50,8 @@ type List struct {
 	Offset int // how many come before them
 	Total  int
 	Left   int // how many lines there are of what has ended, which the list does not have
+	// Stand is how much work there is by how it stands, whatever [Which.State] asks for, for a caller that wants it.
+	Stand map[rule.State]int64
 }
 
 // Part says which of the items in an opened one one wants.
@@ -70,7 +76,7 @@ const (
 // ?1 is the reader, ?2 whether it goes back, ?3 from where and ?4 how far, ?5 the path
 // or the agent, ?6 and ?7 the bounds of what lies below the path, ?8 since when and ?9
 // what to find, ?10 how work has to stand, ?11 whether it has what is left of ended roots: 0 for not, 1 for that too and 2
-// for nothing else, ?12 the last one before the time until which it was written, and ?13 who wrote it.
+// for nothing else, ?12 the last one before the time until which it was written, ?13 who wrote it, ?14 whether the last word orders it, and ?15 -1 for the other way round.
 const (
 	without = 0
 	too     = 1
@@ -78,38 +84,44 @@ const (
 )
 
 const (
-	hits = " hit(id) as materialized ("
-	tail = `), page(id) as materialized (select id from hit where iif(?2, id > ?3, id < ?3) order by iif(?2, id, -id) limit ?4)
-		select (select count(*) from hit), (select count(*) from hit where id > coalesce((select max(id) from page), ?3 - 1)), (select json_group_array(id) from page)`
+	hits = " raw(key, id) as materialized ("
+	tail = `), hit(key, id) as (select key * ?15, id from raw), page(key, id) as materialized (select key, id from hit where iif(?2, key > ?3, key < ?3) order by iif(?2, key, -key) limit ?4)
+		select (select count(*) from hit), (select count(*) from hit where key > coalesce((select max(key) from page), ?3 - 1)), (select json_group_array(json_array(key, id)) from page)`
+	stood = ") select " + stands + ", count(*) from raw h cross join items i on i.id = h.id where i.state is not null and i.document = 0 group by 1"
+	// said, saidI and saidR begin a key of items, i or r: the last word in milliseconds since 2025 with the end of the number behind
+	// it, for two in the same one, or else what follows.
+	said  = "iif(?14, (said_at - 1735689600000) * 1048576 + (id & 1048575), "
+	saidI = "iif(?14, (i.said_at - 1735689600000) * 1048576 + (i.id & 1048575), "
+	saidR = "iif(?14, (r.said_at - 1735689600000) * 1048576 + (r.id & 1048575), "
 
 	atPath = "path >= ?5 and path < ?7 and (path = ?5 or path >= ?6)"
-	found  = " and i.id <= ?12 and (?13 is null or i.author = ?13) and (?11 = 1 or ?11 = 0 and i.left_over = 0 or ?11 = 2 and " + isLine + ") and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\') and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
+	found  = " and i.id <= ?12 and (?13 is null or i.author = ?13) and (?11 = 1 or ?11 = 0 and i.left_over = 0 or ?11 = 2 and " + isLine + ") and i.said_at >= ?8 and " + pieces + " and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
+	// pieces takes a condition for each thing to find, see [finds]: ?9 has all of them.
+	pieces = "/* pieces */ true"
 	// stands says of an item what [rule.Item.Stands] does.
 	stands = `case when i.state is not 'open' then i.state when i.begun_at is not null then 'taken' when i.ready_at is null then 'waiting' when i.owner is null then 'free' else 'given' end`
-	// what a list is ordered by is the number and this, where something comes first
-	ranks = 1<<53 | 1<<52 | 1<<51
-	mine  = "select i.id + iif(" + waitsForMe + ", 1 << 53, iif(i.owner = ?1, iif(i.state in ('idea', 'open'), 1 << 52, iif(i.document = 1, 1 << 51, 0)), 0)) from (select id from items where author = ?1 " +
+	mine   = "select " + saidI + "i.id + iif(" + waitsForMe + ", 1 << 53, iif(i.owner = ?1, iif(i.state in ('idea', 'open'), 1 << 52, iif(i.document = 1, 1 << 51, 0)), 0))), i.id from (select id from items where author = ?1 " +
 		"union select id from items where owner = ?1 and (state in ('idea', 'open') or state is null) union select a.item from asked a cross join items q on q.id = a.item where a.who = ?1 and a.waits = 1 and q.closed_at is null) m cross join items i on i.id = m.id "
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " and (?11 < 2 or left_over = 1) order by id limit -1) r"
 	forAll   = "items indexed by items_everyone where everyone = 1 and (?11 < 2 or left_over = 1)"
 	itsLines = " cross join items i indexed by items_left on i.root = r.id where " + isLine
 	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
-	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
+	receives = " from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
 
-	listAt       = "with" + hits + "select id + iif(state in ('idea', 'open'), 1 << 52, 0) from items indexed by items_path where " + atPath + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
-	findAt       = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
-	listWith     = "with" + hits + receives + " and r.said_at >= ?8 and r.left_over = 0 and r.id <= ?12" + tail
-	findWith     = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
-	listEveryone = "with" + hits + "select id from " + forAll + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
-	findEveryone = "with" + hits + "select i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
-	listBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12 and " + readable + tail
+	listAt       = "with" + hits + "select " + said + "id + iif(state in ('idea', 'open'), 1 << 52, 0)), id from items indexed by items_path where " + atPath + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
+	findAt       = "with" + hits + "select " + saidI + "i.id), i.id from " + rootsAt + inRoot + "where true" + found + tail
+	listWith     = "with" + hits + "select " + saidR + "r.id), r.id" + receives + " and r.said_at >= ?8 and r.left_over = 0 and r.id <= ?12" + tail
+	findWith     = "with" + hits + "select " + saidI + "i.id), i.id from (select r.id" + receives + ") r" + inRoot + "where true" + found + tail
+	listEveryone = "with" + hits + "select " + said + "id), id from " + forAll + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
+	findEveryone = "with" + hits + "select " + saidI + "i.id), i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
+	listBy       = "with" + hits + "select " + saidI + "i.id), i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12 and " + readable + tail
 	listMine     = "with" + hits + mine + "where i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12" + tail
 	findMine     = "with" + hits + mine + "where true" + found + tail
-	findBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
+	findBy       = "with" + hits + "select " + saidI + "i.id), i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 
 	leftAt       = "select count(*) from " + "(select id from items indexed by items_path where " + atPath + " and left_over = 1) r" + itsLines + ofLeft
-	leftWith     = "select count(*) from (" + receives + " and r.left_over = 1) r" + itsLines + ofLeft
+	leftWith     = "select count(*) from (select r.id" + receives + " and r.left_over = 1) r" + itsLines + ofLeft
 	leftEveryone = "select count(*) from (select id from items indexed by items_everyone where everyone = 1 and left_over = 1) r" + itsLines + ofLeft
 	leftBy       = "select count(*) from items i indexed by items_left_by join items r on r.id = i.root where i.author = coalesce(?5, ?1) and " + isLine + " and " + readable + ofLeft
 	// ofLeft has a count of what is left keep to what a list is asked for.
@@ -156,31 +168,52 @@ func (s *Store) list(ctx context.Context, reader int64, which Which, p Page) (Li
 		if err != nil {
 			return List{}, err
 		}
-		l, ids, err := w.numbers(ctx, q.list, reader, p, args)
-		if err == nil && p.Back && len(ids) < p.Limit { // fewer come before it than a page holds
-			l, ids, err = w.numbers(ctx, q.list, reader, Page{From: math.MaxInt64, Limit: p.Limit}, args)
+		l, keys, err := w.numbers(ctx, q.list, reader, p, args)
+		if err == nil && p.Back && len(keys) < p.Limit { // fewer come before it than a page holds
+			l, keys, err = w.numbers(ctx, q.list, reader, Page{From: math.MaxInt64, Limit: p.Limit}, args)
 		}
 		if err == nil && which.left() == without {
-			l.Left, _, err = one[int](ctx, w, q.left, append([]any{reader, nil, nil, nil}, args...)...)
+			l.Left, _, err = one[int](ctx, w, q.left, append([]any{reader, nil, nil, nil}, args[:9]...)...)
+		}
+		if err == nil && p.Count {
+			l.Stand, err = w.tally(ctx, q.find, reader, args)
 		}
 		if err == nil {
-			l.Items, err = w.inOrder(ctx, ids)
+			l.Items, err = w.inOrder(ctx, keys)
 		}
 		return l, err
 	})
 }
 
+// key is where an item stands in a list: the keys go down.
+type key struct{ key, id int64 }
+
 // inOrder are the items of a page by the keys that the list has for them.
-func (w work) inOrder(ctx context.Context, keys []int64) ([]Item, error) {
+func (w work) inOrder(ctx context.Context, keys []key) ([]Item, error) {
 	ids := make([]int64, len(keys))
-	for i, key := range keys {
-		ids[i] = key &^ ranks
+	for i := range keys {
+		ids[i] = keys[i].id
 	}
 	all, err := w.items(ctx, theseItems, list(ids), lineText)
 	for i := range all {
-		all[i].key = keys[slices.Index(ids, all[i].ID)]
+		all[i].key = keys[slices.Index(ids, all[i].ID)].key
 	}
 	slices.SortFunc(all, func(a, b Item) int { return cmp.Compare(b.key, a.key) })
+	return all, err
+}
+
+// tally counts the work that a search would find, by how it stands.
+func (w work) tally(ctx context.Context, find string, reader int64, args []any) (map[rule.State]int64, error) {
+	args = slices.Clone(args)
+	args[5] = nil
+	all := map[rule.State]int64{}
+	err := sqlitestore.Each(ctx, w, func(r *sql.Rows) error {
+		var state rule.State
+		var n int64
+		err := r.Scan(&state, &n)
+		all[state] = n
+		return err
+	}, strings.TrimSuffix(find, tail)+stood, append([]any{reader, nil, nil, nil}, args...)...)
 	return all, err
 }
 
@@ -189,7 +222,7 @@ func (i *Item) Key() int64 { return i.key }
 
 // looks says whether it looks into the roots, and at more than their numbers.
 func (which *Which) looks() bool {
-	return which.Find != "" || len(which.State) > 0 || which.Left || which.within()
+	return len(which.Find) > 0 || len(which.State) > 0 || which.Left || which.within()
 }
 
 // within says whether it asks what one wrote at a place.
@@ -202,7 +235,7 @@ func (which *Which) left() int {
 	switch {
 	case which.Left:
 		return alone
-	case which.Find != "":
+	case len(which.Find) > 0:
 		return too
 	}
 	return without
@@ -237,11 +270,14 @@ func (w work) listing(ctx context.Context, which Which) (q queries, args []any, 
 	if len(which.State) > 0 {
 		state = list(which.State)
 	}
-	since, find := int64(math.MinInt64), "%"+unlike.Replace(which.Find)+"%"
+	since := int64(math.MinInt64)
 	if !which.Since.IsZero() {
 		since = which.Since.UnixMilli()
 	}
-	args = []any{nil, nil, nil, since, find, state, which.left(), int64(math.MaxInt64), nil}
+	args = []any{nil, nil, nil, since, patterns(which.Find), state, which.left(), int64(math.MaxInt64), nil, which.Said, 1}
+	if which.Up {
+		args[10] = -1
+	}
 	if !which.Until.IsZero() { // whoever read the time of each item would read more than an index
 		if args[7], _, err = one[int64](ctx, w, lastBefore, which.Until.UnixMilli()); err != nil {
 			return q, nil, err
@@ -271,6 +307,7 @@ func (w work) listing(ctx context.Context, which Which) (q queries, args []any, 
 			return q, nil, err
 		}
 	}
+	q.find = finds(q.find, len(which.Find))
 	if which.looks() {
 		q.list = q.find
 	}
@@ -291,8 +328,8 @@ func (w work) oneNamed(ctx context.Context, name, field string) (any, error) {
 // queries are those for one place: its list, a search there, and how many lines the list does not have.
 type queries struct{ list, find, left string }
 
-// lastBefore is the last item that was written before a time.
-const lastBefore = "select coalesce((select id from items where created_at < ? order by id desc limit 1), 0)"
+// lastBefore is the last item that was written until a time.
+const lastBefore = "select coalesce((select id from items where created_at <= ? order by id desc limit 1), 0)"
 
 // listOf is the list of what was sent to one.
 const listOf = "with"
@@ -306,13 +343,40 @@ func bounds(path string) (from, to string) {
 // unlike takes the special meaning from what somebody wants to find.
 var unlike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-func (w work) numbers(ctx context.Context, query string, reader int64, p Page, args []any) (l List, ids []int64, err error) {
+// patterns are the things to find as LIKE takes them, in one argument. The longest comes first: fewer have it, and the others are
+// asked for only there.
+func patterns(pieces []string) string {
+	all := make([]string, len(pieces))
+	for i, p := range slices.SortedStableFunc(slices.Values(pieces), func(a, b string) int { return cmp.Compare(len(b), len(a)) }) {
+		all[i] = "%" + unlike.Replace(p) + "%"
+	}
+	return list(all)
+}
+
+// finds is a search for n things. Each has to stand in the title or in the text. LIKE goes through 100 MB in a tenth of the time
+// that instr() takes.
+func finds(query string, n int) string {
+	all := make([]string, n)
+	for i := range all {
+		all[i] = fmt.Sprintf(`(coalesce(i.title_fold, i.title) like (?9 ->> '$[%[1]d]') escape '\' or coalesce(i.text_fold, i.text) like (?9 ->> '$[%[1]d]') escape '\')`, i)
+	}
+	if n == 0 {
+		return query
+	}
+	return strings.Replace(query, pieces, strings.Join(all, " and "), 1)
+}
+
+func (w work) numbers(ctx context.Context, query string, reader int64, p Page, args []any) (l List, keys []key, err error) {
 	var page string
 	_, err = scanned(ctx, w, []any{&l.Total, &l.Offset, &page}, query, append([]any{reader, p.Back, p.From, p.Limit}, args...)...)
 	if err == nil {
-		err = json.Unmarshal([]byte(page), &ids)
+		var pairs [][2]int64
+		err = json.Unmarshal([]byte(page), &pairs)
+		for _, p := range pairs {
+			keys = append(keys, key{p[0], p[1]})
+		}
 	}
-	return l, ids, err
+	return l, keys, err
 }
 
 func (w work) items(ctx context.Context, query string, args ...any) ([]Item, error) {

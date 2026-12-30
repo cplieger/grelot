@@ -66,6 +66,7 @@ create table items(
   all_at integer, enough_at integer, -- when the one who asked heard that all have answered, and that as many have as closes_after says
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root, and once it has ended when what is left of it goes
+  over_at integer, -- of what is left of a root, when that ended, later by all the time since then that the server was off
   free_at integer, -- since when nobody has it: a document, or unfinished work
   freed_by integer references agents(id) on delete no action, freed_helper text not null default '', -- who made it so that it can be taken, nobody when the time did
   told_at integer, -- when those who follow the place heard that it is free
@@ -83,6 +84,8 @@ create table items(
   -- The long ones last: what stands before them is read without them.
   choices text, -- of a question what can be chosen, of an answer to one what was, for each row
   result text, title text not null, text text not null,
+  -- what a search looks at, where that is more than lower() of the two
+  title_fold text, text_fold text,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
@@ -116,6 +119,7 @@ create index items_called on items(called_at) where called_at is not null and us
 create index items_untold on items(free_at) where free_at is not null and told_at is null;
 create index items_unowned on items(free_at) where free_at is not null and state in ('idea', 'open');
 create index items_ends on items(ends_at) where ends_at is not null;
+create index items_over on items(over_at) where over_at is not null;
 
 -- What a document or work said before each save.
 create table versions(
@@ -204,6 +208,8 @@ create table clock(
   ran_at integer not null,
   wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
   thinned_at integer, -- when the older versions of documents were last thinned out
+  shortened_at integer not null default 0, -- when somebody last set how long things stay: what was over then has a day more
+  name_ms integer not null default 86400000, -- how long a name lasts by what the ends of the names were worked out with
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;

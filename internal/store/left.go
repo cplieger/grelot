@@ -10,7 +10,7 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// What is left of a root for [rule.LeftFor], each with left_over set: the lines, which are its finished work without
+// What is left of a root for [rule.Keeping.Left], each with left_over set: the lines, which are its finished work without
 // their text and its questions to the user; the items in such a question that hold a word of the user, as answers to it, with their
 // text also where they are lines, and with all versions and sentences of the user; and the root itself, which says where that was, who can read it and when all of it goes, and has no words
 // unless it is a line too.
@@ -33,7 +33,8 @@ func (w work) leave(ctx context.Context, root int64) error {
 	err = w.runIf(ctx, err, leaveWords, list(words), root)
 	err = w.runIf(ctx, err, "update items set "+emptyShell+" where id = ?1 and left_over = 0", root)
 	err = w.runIf(ctx, err, "delete from items where root = ? and left_over = 0", root)
-	err = w.runIf(ctx, err, "update items set ends_at = ? where id = ?", w.now+millis(rule.LeftFor), root)
+	err = w.runIf(ctx, err, "update items set over_at = ?1 where id = ?2", w.now, root)
+	err = w.runIf(ctx, err, endLeft+" and id = ?5", w.now, millis(w.keep.Left), w.shortened, millis(rule.Regret), root)
 	for _, traces := range []string{
 		"delete from news where item in " + inRoots, "delete from places where item in " + inRoots, "delete from needs where item in " + inRoots,
 		"delete from asked where item in " + inRoots + " and who <> 1",
@@ -70,15 +71,18 @@ const (
 			from items i indexed by items_root where i.root = ?1 and ` + ofUser + `)
 		where said is not null`
 	inTree     = "parent = iif(id = ?1, null, ?1), depth = iif(id = ?1, 0, 1)"
-	leaveLines = `update items set left_over = 1, ` + inTree + `, answers = null, text = iif(asks = 1 or id in (select value ->> 'ID' from json_each(?3)), text, ''), first = 0, opened_at = null, called_at = null, user_at = null, kept = 0
+	leaveLines = `update items set left_over = 1, ` + inTree + `, answers = null, text = iif(asks = 1 or id in (select value ->> 'ID' from json_each(?3)), text, ''), text_fold = iif(asks = 1 or id in (select value ->> 'ID' from json_each(?3)), text_fold, null), first = 0, opened_at = null, called_at = null, user_at = null, kept = 0
 		where id in (select value from json_each(?2))`
 	leaveWords = `update items set left_over = 1, parent = v.value ->> 'In', answers = v.value ->> 'In', depth = iif(v.value ->> 'In' = ?2, 1, 2) from json_each(?1) v where items.id = v.value ->> 'ID'`
 	plainWords = "update items set " + plain + ` where id in (select value ->> 'ID' from json_each(?1)) and id not in (select value from json_each(?2))`
 	// plain is what an item is that is no document, no work and no question. A vote keeps what could be chosen.
 	plain = `document = 0, state = null, was = null, result = null, owner = null, begun_at = null, finished_at = null, rests_at = null, ready_at = null, free_at = null,
 		asks = 0, closes_at = null, closes_after = null, all_at = null, enough_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`
-	emptyShell = "left_over = 1, title = '', text = '', answers = null, choices = null, rows = null, taken_back_at = null, " + plain
+	noWords    = "title = '', text = '', title_fold = null, text_fold = null"
+	emptyShell = "left_over = 1, " + noWords + ", answers = null, choices = null, rows = null, taken_back_at = null, " + plain
 	inRoots    = "(select id from items where root = ?1)"
 	ofWords    = "(select value ->> 'ID' from json_each(?2))"
-	endRoot    = "delete from items where root = ?"
+	// endLeft works out when what is left ends: ?2 after its root did, or never, and not before ?4 have gone by since ?3.
+	endLeft = "update items set ends_at = iif(?2 = 0, null, iif(over_at + ?2 <= ?3, ?3 + ?4, over_at + ?2)) where over_at is not null and ?1 > 0"
+	endRoot = "delete from items where root = ?"
 )

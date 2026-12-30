@@ -105,6 +105,12 @@ func TestContract(t *testing.T) {
 		seen[c.row] = true
 		httpwiretest.Contract(t, l.api, []httpwiretest.Case{{Row: c.row, Request: c.r}})
 	}
+	settings := newSettingsLab(t)
+	defer settings.end()
+	for _, c := range settings.settingsCases() {
+		seen[c.Row] = true
+		httpwiretest.Contract(t, settings.api, []httpwiretest.Case{c})
+	}
 	for _, e := range l.api.Table().Endpoints {
 		if !seen[e.Name] {
 			t.Errorf("%s has no case", e.Name)

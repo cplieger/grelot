@@ -372,6 +372,9 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls *people) (plant
 	if err == nil {
 		err = w.run(ctx, "update items set root = id where id = ?", id)
 	}
+	if err == nil {
+		err = w.folds(ctx, id, n.Title, n.Text)
+	}
 	if err == nil && !e.Readers.Everybody {
 		err = w.run(ctx, "insert into receivers(item, agent) select ?, value from json_each(?)", id, list(e.Sent))
 	}
@@ -462,6 +465,9 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (planted, 
 	}
 	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner, first, choices)
 		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null), ?, ?) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document, l.first, chosen)
+	if err == nil {
+		err = w.folds(ctx, id, l.title, l.text)
+	}
 	if err == nil {
 		err = w.word(ctx, to.root)
 	}

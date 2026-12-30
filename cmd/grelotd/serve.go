@@ -26,7 +26,7 @@ const keyWait = 10 * time.Second
 
 // serve opens the store and answers calls until ctx ends or the store has to be opened
 // again.
-func serve(ctx context.Context, c config, version string) (err error) {
+func serve(ctx context.Context, c config, level *slog.LevelVar, version string) (err error) {
 	st, backups, err := openStore(ctx, store.Config{Dir: c.dir, Version: version})
 	if err != nil {
 		return openError(err)
@@ -39,7 +39,7 @@ func serve(ctx context.Context, c config, version string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, key.Close()) }()
-	srv, err := server.New(server.Config{Store: st, Backups: backups, Key: c.key, Sealer: key.Sealer(), Version: version})
+	srv, err := server.New(server.Config{Store: st, Backups: backups, Level: level, Key: c.key, Sealer: key.Sealer(), Version: version})
 	if err != nil {
 		return err
 	}

@@ -70,7 +70,7 @@ func TestConditions_backups(t *testing.T) {
 		if err := errors.Join(os.Rename(backups, backups+"-away"), os.WriteFile(backups, nil, 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		night := rule.Night(time.Now())
+		night := rule.Night(time.Now().UTC())
 		time.Sleep(time.Until(night) + 25*time.Hour)
 		synctest.Wait()
 		if got, want := l.told("condition.began", "condition.ended", "store.rewrite.done"), []string{"condition.began backup_failed", "store.rewrite.done", "condition.began backup_late"}; !slices.Equal(got, want) {
@@ -109,7 +109,7 @@ func TestNights_silentBackup(t *testing.T) {
 		synctest.Wait()
 		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
 		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{})
-		time.Sleep(time.Until(rule.Night(time.Now())) + 5*beat)
+		time.Sleep(time.Until(rule.Night(time.Now().UTC())) + 5*beat)
 		short := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "short", KeepMS: 60_000}).Item.ID
 		time.Sleep(3 * beat)
 		synctest.Wait()

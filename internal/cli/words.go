@@ -100,7 +100,7 @@ type sentence func(*run, *client.RefusedError) string
 // where that is known. A command in them runs in bash and in PowerShell as it stands.
 var sentences = map[string]any{
 	codeNoName:         sentence((*run).noName),
-	codeTaken:          "another session on this machine has the name @{name} now, since {since}. Take another one: " + newName,
+	codeTaken:          "another session on this machine has the name @{name} now, since {since}. Take another one: {new}",
 	codeReplaced:       "a newer watcher of this session has taken over",
 	codeEnded:          "this session has ended",
 	"has_name":         "you are @{name} already. `grelot set --name=<name>` gives you another name",
@@ -164,6 +164,13 @@ var sentences = map[string]any{
 	"outcome_unknown":         "the server failed over it",
 	"store_full":              "the server has no room left on its disk{nothing}. Tell the user",
 	"store_not_open":          "the store of the server is gone or cannot be read{nothing}. Tell the user: the log of the server says what helps",
+	"store_takes_nothing_new": "the store of the server is nearly full, so it takes nothing new{nothing}. Reading, finishing and deleting still work. Tell the user",
+	"person_shortens":         "only a person can shorten this, since it deletes what is older",
+	"paths_stored":            "paths are stored that begin with this, and it can be changed only while there are none",
+	"settings_file_foreign":   "this file of settings is of another program, or of another version of grelot",
+	"right_missing":           "this needs a right that the key of this machine does not have",
+	"upload_over_cap":         "this is larger than the server takes at once",
+	"secret_in_the_open":      "this would keep a secret where everybody can read it",
 	"store_damaged":           "the server cannot read its own data{nothing}. Tell the user",
 
 	"wire_mismatch":               noFit,
@@ -192,7 +199,6 @@ var sentences = map[string]any{
 const (
 	noFit    = "this program and the server do not fit together: `grelot update` gets the one that does, and `grelot version` shows both"
 	wrongWay = "the server refuses calls that come this way. Tell the user: the address in {config} or the proxy in front of the server is wrong"
-	newName  = "`grelot register <repository>-<what you do> --desc='<what you do>' --paths='/workspace/<repository>'`"
 )
 
 func (r *run) say(words any, no *client.RefusedError) string {
@@ -207,7 +213,7 @@ func (r *run) say(words any, no *client.RefusedError) string {
 	return strings.NewReplacer(
 		"{nothing}", nothing,
 		"{item}", digits(r.asked.item), "{name}", no.Facts.Name, "{whom}", r.whom(no), "{what}", r.asked.spot,
-		"{since}", at(no.Facts.TakenAt), "{most}", digits(int64(no.Facts.Most)), "{config}", client.ConfigFile(r.ConfigDir),
+		"{new}", r.newName(), "{since}", at(no.Facts.TakenAt), "{most}", digits(int64(no.Facts.Most)), "{config}", client.ConfigFile(r.ConfigDir),
 	).Replace(text)
 }
 
@@ -293,11 +299,11 @@ func (r *run) noName(no *client.RefusedError) string {
 	f := &no.Facts
 	switch {
 	case f.Name != "" && f.Until != nil:
-		return fmt.Sprintf("your name @%s has ended, with `grelot bye` or after 24 hours without a sign of you. %s brings it back until %s", f.Name, r.toRun("", cmdRegister, quoted(f.Name)), at(f.Until))
+		return fmt.Sprintf("your name @%s has ended, with `grelot bye` or after a long time without a sign of you. %s brings it back until %s", f.Name, r.toRun("", cmdRegister, quoted(f.Name)), at(f.Until))
 	case f.Name != "":
-		return fmt.Sprintf("your name @%s has ended, and the time to come back to it is over. Take a new one: %s", f.Name, newName)
+		return fmt.Sprintf("your name @%s has ended, and the time to come back to it is over. Take a new one: %s", f.Name, r.newName())
 	}
-	text := "you have no name here yet: " + newName
+	text := "you have no name here yet: " + r.newName()
 	if len(f.Had) == 0 {
 		return text
 	}
@@ -380,7 +386,7 @@ const (
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", fieldTitle: "the title", "text": "the text",
-	"keep_ms": "--keep", fieldWhy: "the reason", fieldResult: "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", "until": "--until", "by": "--by", "limit": "--limit", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"keep_ms": "--keep", fieldWhy: "the reason", fieldResult: "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "said_from": "--since", "q": "--find", "created_to": "--until", "by": "--by", "limit": "--limit", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 	"ask": "--ask", "choices": "--choices", "rows": "--rows", "closes_ms": "--closes", "closes_after": "--closes", "choice": "--choice",
 }
 

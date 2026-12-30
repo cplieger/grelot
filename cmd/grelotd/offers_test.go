@@ -164,7 +164,7 @@ func TestMine(t *testing.T) {
 	if back := c.ann.list("mine", "true", "limit", "4", "cursor", p.PrevCursor); !slices.Equal(ids(back.Items), want[len(want)-len(p.Items)-4:len(want)-len(p.Items)]) {
 		t.Errorf("the page before the last is %v", ids(back.Items))
 	}
-	if got := c.ann.list("mine", "true", "find", "zebra"); got.Total != 6 {
+	if got := c.ann.list("mine", "true", "q", "zebra"); got.Total != 6 {
 		t.Errorf("%d of hers have the word, want 6", got.Total)
 	}
 	field(t, c.ann.refused("bad_query", "GET", "/api/items?mine=true&by=ann", nil), "mine", "duplicate")

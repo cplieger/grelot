@@ -36,7 +36,7 @@ func (w work) end(ctx context.Context, id int64) (bool, error) {
 	if err != nil || !found {
 		return false, err
 	}
-	if end, ends := r.Ends(); !ends || end.After(w.time()) {
+	if end, ends := w.endOf(&r); !ends || end.After(w.time()) {
 		return false, w.reckon(ctx, id)
 	}
 	return true, w.leave(ctx, id)

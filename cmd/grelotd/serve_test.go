@@ -128,7 +128,7 @@ func TestServe_ops(t *testing.T) {
 // alone, and never writes it anywhere else."
 func TestServe_key(t *testing.T) {
 	r := start(t, "")
-	file := filepath.Join(r.dir, "key", "key")
+	file := filepath.Join(r.dir, "keys", "grelot.key")
 	made, err := os.ReadFile(file)
 	if err != nil || len(made) == 0 {
 		t.Fatalf("no key: %v", err)
@@ -170,7 +170,7 @@ func TestLog(t *testing.T) {
 	c := newCast(t)
 	const text, title, word, name = "a-text-of-ann", "a-title-of-ann", "a-word-to-find", "nobody-of-that-name"
 	i := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: title, Text: text})
-	c.ann.list("at", "/", "find", word)
+	c.ann.list("at", "/", "q", word)
 	ask[wire.Posted](c.ann, "PUT", itemPath(i.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text(text + " again"))}, ifMatch(i.Tag))
 	c.eve.reads()
 	c.ann.refused("no_agent", "POST", "/api/items", wire.NewItem{To: wire.Names{name}, Title: title, Text: text})

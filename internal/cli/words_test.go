@@ -15,7 +15,9 @@ import (
 // newRun is a command without a server.
 func newRun(t *testing.T, command string) *run {
 	t.Helper()
-	return &run{Env: &Env{Now: time.Now, ConfigDir: t.TempDir(), Getwd: func() (string, error) { return t.TempDir(), nil }}, cfg: &client.Config{Server: "https://g.example"}, command: command}
+	r := &run{Env: &Env{Now: time.Now, ConfigDir: t.TempDir(), Getwd: func() (string, error) { return t.TempDir(), nil }}, cfg: &client.Config{Server: "https://g.example"}, command: command}
+	r.learnt("/workspace") // or it asks a server that is not there
+	return r
 }
 
 // "One table from code to words, and a test that no code of the API is missing in it."

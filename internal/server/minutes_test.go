@@ -641,7 +641,7 @@ func TestRun_minutes(t *testing.T) {
 	minutes(t, "what was taken back leaves the file in the night", func(l *lab) {
 		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
 		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{})
-		night := rule.Night(time.Now())
+		night := rule.Night(time.Now().UTC())
 		time.Sleep(time.Until(night) + 2*beat)
 		synctest.Wait()
 		var at []time.Time

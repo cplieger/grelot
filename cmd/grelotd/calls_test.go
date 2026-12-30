@@ -271,7 +271,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if i := last.Items[0]; i.ID != all[4] || i.Count != 1 || i.LastWord == nil || i.LastWord.Who != "eve" || i.LastWord.Line != "the backup is done" {
 				t.Errorf("with its last word: %+v", i)
 			}
-			if got := ids(c.joe.list("at", "/", "find", "BACKUP").Items); !slices.Equal(got, []wire.Number{answer}) {
+			if got := ids(c.joe.list("at", "/", "q", "BACKUP").Items); !slices.Equal(got, []wire.Number{answer}) {
 				t.Errorf("found %v, want %d", got, answer)
 			}
 			if got := ids(c.joe.list("by", "eve").Items); !slices.Equal(got, []wire.Number{answer}) {
@@ -282,11 +282,11 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if got := ids(c.joe.list("everyone", "true").Items); !slices.Equal(got, []wire.Number{said}) {
 				t.Errorf("sent to everyone: %v, want %d", got, said)
 			}
-			if got := ids(c.joe.list("everyone", "true", "find", "backup").Items); !slices.Equal(got, []wire.Number{yes, said}) {
+			if got := ids(c.joe.list("everyone", "true", "q", "backup").Items); !slices.Equal(got, []wire.Number{yes, said}) {
 				t.Errorf("found in that: %v, want %d and %d", got, yes, said)
 			}
 			letter := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item
-			if got := ids(c.eve.list("with", "eve", "since", letter.CreatedAt.Format("2006-01-02T15:04:05.000Z")).Items); !slices.Equal(got, []wire.Number{letter.ID}) {
+			if got := ids(c.eve.list("with", "eve", "said_from", letter.CreatedAt.Format("2006-01-02T15:04:05.000Z")).Items); !slices.Equal(got, []wire.Number{letter.ID}) {
 				t.Errorf("with eve lies %v", got)
 			}
 		},

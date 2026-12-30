@@ -1,0 +1,396 @@
+//go:build linux
+
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// newSettingsLab has a session "user" that is the person.
+func newSettingsLab(t *testing.T) *lab {
+	t.Helper()
+	l := newLab(t)
+	l.person = func(r *http.Request) bool { return r.Header.Get(wire.HeaderSession) == "claude:user" }
+	return l
+}
+
+type sent[T any] struct {
+	Value T `json:"value"`
+}
+
+func section[T any](l *lab, name string) settingsapi.View[T] {
+	l.t.Helper()
+	return say[settingsapi.View[T]](l, "user", "GET", "/api/settings/"+name, nil)
+}
+
+// save sends a section as somebody has it before them.
+func save[T any](l *lab, who, name, tag string, v T) *httptest.ResponseRecorder {
+	l.t.Helper()
+	r := l.request(who, "PUT", "/api/settings/"+name, sent[T]{v})
+	r.Header.Set("If-Match", `"`+tag+`"`)
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, r)
+	return w
+}
+
+func saves[T any](l *lab, who, name string, v T) *httptest.ResponseRecorder {
+	l.t.Helper()
+	return save(l, who, name, section[T](l, name).Tag, v)
+}
+
+// at says which fields an answer refuses, each with its code.
+func at(t *testing.T, w *httptest.ResponseRecorder) (all []string) {
+	t.Helper()
+	e, err := httpwire.DecodeEnvelope(w.Body.Bytes())
+	if err != nil || w.Code < 400 {
+		t.Fatalf("%d %v: %s", w.Code, err, w.Body)
+	}
+	for _, f := range e.Fields {
+		all = append(all, f.Path+" "+string(f.Code))
+	}
+	slices.Sort(all)
+	return all
+}
+
+func (l *lab) settingsCases() (all []httpwiretest.Case) {
+	put := func(name string, v any) {
+		tag := section[json.RawMessage](l, name).Tag
+		r := l.request("user", "PUT", "/api/settings/"+name, sent[any]{v})
+		r.Header.Set("If-Match", `"`+tag+`"`)
+		row := "settings." + name
+		all = append(all, httpwiretest.Case{Row: row + ".get", Request: l.request("ann", "GET", "/api/settings/"+name, nil)},
+			httpwiretest.Case{Row: row + ".save.check", Request: l.request("ann", "POST", "/api/settings/"+name+"/check", sent[any]{v})}, httpwiretest.Case{Row: row + ".save", Request: r})
+	}
+	put("general", store.General{TimeZone: "Europe/Paris"})
+	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2})
+	put("store", store.Size{MaxMB: 1000})
+	put("backups", backupapi.Settings{Hour: 4, Nightly: 1})
+	put("paths", store.Paths{Root: "/git"})
+	put("log", store.Log{Level: "debug"})
+	return append(all, httpwiretest.Case{Row: "settings.sections", Request: l.request("ann", "GET", "/api/settings/sections", nil)},
+		httpwiretest.Case{Row: "settings.changes", Request: l.request("ann", "GET", "/api/settings/changes", nil)},
+		httpwiretest.Case{Row: "settings.export", Request: l.request("ann", "GET", "/api/settings/export", nil)},
+		httpwiretest.Case{Row: "settings.import", Request: l.request("ann", "POST", "/api/settings/import", json.RawMessage(`{"app":"another"}`))})
+}
+
+// "A key as well as a person, but not what deletes": refused at that field alone, in a save and in a file.
+func TestSettings_whoMaySave(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	l.register("ann")
+	k := section[store.Keeping](l, "keeping").Value
+	k.MessageDays, k.WorkDays, k.RecordDays = 2, 20, 30
+	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.message_days person_shortens", "value.record_days person_shortens"}) {
+		t.Errorf("a key shortens two: %v", got)
+	}
+	if now := section[store.Keeping](l, "keeping"); now.Saved != nil {
+		t.Errorf("it was saved: %+v", now)
+	}
+	k.MessageDays, k.RecordDays = 5, 0
+	if w := saves(l, "ann", "keeping", k); w.Code != http.StatusOK {
+		t.Errorf("a key makes them longer: %d %s", w.Code, w.Body)
+	}
+	k.RecordDays = 3650
+	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.record_days person_shortens"}) {
+		t.Errorf("a key ends what was for ever: %v", got)
+	}
+	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
+		t.Errorf("a person does: %d %s", w.Code, w.Body)
+	}
+	b := section[backupapi.Settings](l, "backups").Value
+	b.Hour, b.Nightly, b.ByHand, b.ByKey = 4, 0, 6, 9
+	if got := at(t, saves(l, "ann", "backups", b)); !slices.Equal(got, []string{"value.by_hand person_shortens", "value.nightly person_shortens"}) {
+		t.Errorf("a key keeps fewer backups: %v", got)
+	}
+	b.Nightly, b.ByHand = 14, 7
+	for who, c := range map[string]func() *httptest.ResponseRecorder{
+		"more backups at another hour": func() *httptest.ResponseRecorder { return saves(l, "ann", "backups", b) },
+		"the size":                     func() *httptest.ResponseRecorder { return saves(l, "ann", "store", store.Size{MaxMB: 100}) },
+		"the paths":                    func() *httptest.ResponseRecorder { return saves(l, "ann", "paths", store.Paths{Root: "/git"}) },
+	} {
+		if w := c(); w.Code != http.StatusOK {
+			t.Errorf("a key sets %s: %d %s", who, w.Code, w.Body)
+		}
+	}
+	file := func(who, change, to string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, l.request("ann", "GET", "/api/settings/export", nil))
+		text := strings.Replace(w.Body.String(), change, to, 1)
+		if text == w.Body.String() {
+			t.Fatalf("%s is not in %s", change, text)
+		}
+		w = httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, l.request(who, "POST", "/api/settings/import", json.RawMessage(text)))
+		return w
+	}
+	if got := at(t, file("ann", `"message_days": 5`, `"message_days": 1`)); !slices.Equal(got, []string{"keeping.message_days person_shortens"}) {
+		t.Errorf("a file that a key brings: %v", got)
+	}
+	if w := file("ann", `"nightly": 14`, `"nightly": 1`); w.Code != http.StatusOK || section[backupapi.Settings](l, "backups").Value != b {
+		t.Errorf("a file changes the backups: %d %s", w.Code, w.Body)
+	}
+	if w := file("user", `"message_days": 5`, `"message_days": 1`); w.Code != http.StatusOK || section[store.Keeping](l, "keeping").Value.MessageDays != 1 {
+		t.Errorf("a file that a person brings: %d %s", w.Code, w.Body)
+	}
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, l.request("ann", "GET", "/api/settings/changes", nil))
+	for _, who := range []string{`"@ann on one"`, `"user"`} {
+		if !strings.Contains(w.Body.String(), who) {
+			t.Errorf("the history does not name %s: %s", who, w.Body)
+		}
+	}
+}
+
+// Messages of two days, and their time goes from three days to one: the check says how many, each has a day more, and then it ends.
+func TestSettings_shorter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newSettingsLab(t)
+		defer l.end()
+		time.Sleep(time.Millisecond)
+		l.register("ann", "eve")
+		post := func() wire.Number {
+			return say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"}).Item.ID
+		}
+		old := []wire.Number{post(), post()}
+		time.Sleep(48 * time.Hour)
+		l.register("ann")
+		young := post()
+		k := section[store.Keeping](l, "keeping").Value
+		k.MessageDays = 1
+		check := say[httpwire.Checked](l, "user", "POST", "/api/settings/keeping/check", sent[store.Keeping]{k})
+		if b, _ := json.Marshal(check); !strings.Contains(string(b), `"code":"ends_messages","count":2`) {
+			t.Errorf("the check says %s", b)
+		}
+		if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		there := func(id wire.Number) bool {
+			w := httptest.NewRecorder()
+			l.Handler().ServeHTTP(w, l.request("ann", "GET", fmt.Sprintf("/api/items/%d", id), nil))
+			return w.Code == http.StatusOK
+		}
+		time.Sleep(23 * time.Hour)
+		if !there(old[0]) || !there(old[1]) || !there(young) {
+			t.Error("within the day more one of them is gone")
+		}
+		time.Sleep(time.Hour + 2*beat)
+		if there(old[0]) || there(old[1]) || there(young) {
+			t.Error("after the day more one of them is there")
+		}
+	})
+}
+
+// Two people have the same section open, and one answer is lost on its way.
+func TestSettings_twoAtOnce(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	v := section[store.Log](l, "log")
+	first := save(l, "user", "log", v.Tag, store.Log{Level: "debug"})
+	again := save(l, "user", "log", v.Tag, store.Log{Level: "debug"})
+	other := save(l, "ann", "log", v.Tag, store.Log{Level: "error"})
+	if first.Code != http.StatusOK || again.Code != http.StatusOK || other.Code != http.StatusPreconditionFailed {
+		t.Errorf("the first %d, sent again %d, the other %d", first.Code, again.Code, other.Code)
+	}
+	if got := section[store.Log](l, "log").Value.Level; got != "debug" {
+		t.Errorf("the level is %q", got)
+	}
+}
+
+// A file of settings goes out, and into an empty grelot.
+func TestSettings_file(t *testing.T) {
+	from, into := newSettingsLab(t), newSettingsLab(t)
+	defer from.end()
+	defer into.end()
+	k := section[store.Keeping](from, "keeping").Value
+	k.MessageDays, k.RecordDays = 9, 0
+	for _, w := range []*httptest.ResponseRecorder{
+		saves(from, "user", "keeping", k), saves(from, "user", "general", store.General{TimeZone: "Asia/Tokyo"}), saves(from, "user", "paths", store.Paths{Root: "/git"}), saves(from, "user", "log", store.Log{Level: "debug"}),
+	} {
+		if w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	w := httptest.NewRecorder()
+	from.Handler().ServeHTTP(w, from.request("user", "GET", "/api/settings/export", nil))
+	file, _ := io.ReadAll(w.Body)
+	w = httptest.NewRecorder()
+	into.Handler().ServeHTTP(w, into.request("user", "POST", "/api/settings/import", json.RawMessage(file)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if got := section[store.Keeping](into, "keeping").Value; got != k {
+		t.Errorf("it keeps %+v, want %+v", got, k)
+	}
+	if set := into.set.Load(); set.Zone.String() != "Asia/Tokyo" || set.Root != "/git" || set.Level != "info" {
+		t.Errorf("the server goes by %+v", set)
+	}
+	if w.Header().Get(wire.HeaderPaths) == "" {
+		t.Error("no answer says where the repositories lie")
+	}
+}
+
+func TestSettings_pathsStored(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	l.register("ann")
+	say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "t"})
+	if got := at(t, saves(l, "user", "paths", store.Paths{Root: "/git"})); !slices.Equal(got, []string{"value.root paths_stored"}) {
+		t.Errorf("refused: %v", got)
+	}
+	check := say[httpwire.Checked](l, "user", "POST", "/api/settings/paths/check", sent[store.Paths]{store.Paths{Root: "/git"}})
+	if b, _ := json.Marshal(check); !strings.Contains(string(b), `"code":"paths_stored","count":1`) {
+		t.Errorf("the check says %s", b)
+	}
+	if w := saves(l, "user", "paths", store.Paths{Root: "/workspace"}); w.Code != http.StatusOK {
+		t.Errorf("the same path again: %d", w.Code)
+	}
+}
+
+// The hour of the backup is one of the user's time zone.
+func TestSettings_hourOfTheBackup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLabIn(t, t.TempDir(), true)
+		l.person = func(*http.Request) bool { return true }
+		defer l.end()
+		time.Sleep(2 * beat)
+		for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "general", store.General{TimeZone: "Asia/Tokyo"}), saves(l, "user", "backups", backupapi.Settings{Hour: 5, Nightly: 7})} {
+			if w.Code != http.StatusOK {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+		}
+		synctest.Wait()
+		l.log.Reset()
+		time.Sleep(time.Until(time.Date(2000, 1, 1, 21, 0, 0, 0, time.UTC))) // six in Tokyo
+		synctest.Wait()
+		var made []time.Time
+		for line := range strings.Lines(l.log.String()) {
+			var said struct {
+				Time time.Time
+				Msg  string
+			}
+			if err := json.Unmarshal([]byte(line), &said); err != nil {
+				t.Fatal(err)
+			}
+			if said.Msg == "backup.made" {
+				made = append(made, said.Time.UTC())
+			}
+		}
+		if len(made) != 1 || made[0].Hour() != 20 || made[0].Minute() > 1 {
+			t.Errorf("made at %v, want one at 20:00 in UTC", made)
+		}
+	})
+}
+
+// "Refused from 90 for everything that adds; reading, deleting, finishing and the user's own answers always work."
+func TestStore_nearlyFull(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	l.register("ann", "eve")
+	path := func(id wire.Number, more string) string { return fmt.Sprintf("/api/items/%d%s", id, more) }
+	post := func(n wire.NewItem) wire.Posted {
+		n.Path, n.Title = "/workspace/x", "t"
+		return say[wire.Posted](l, "ann", "POST", "/api/items", n)
+	}
+	message, work, doc := post(wire.NewItem{}).Item.ID, post(wire.NewItem{Task: true}).Item.ID, post(wire.NewItem{Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 60000))})
+	l.set.Store(&store.Set{MaxMB: 1, Zone: time.UTC, Root: "/workspace"})
+	if err := errors.Join(l.store.Limit(t.Context(), 2), l.store.DB().Limit(t.Context(), sqlitestore.NoLimit)); err != nil { // a tenth of a real one is room enough
+		t.Fatal(err)
+	}
+	refused := func(who, method, at string, body any, tag string) string {
+		r := l.request(who, method, at, body)
+		if tag != "" {
+			r.Header.Set("If-Match", `"`+tag+`"`)
+		}
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, r)
+		if w.Code < 300 {
+			return ""
+		}
+		e, _ := httpwire.DecodeEnvelope(w.Body.Bytes())
+		return string(e.Code)
+	}
+	full := func() bool { is, err := l.store.Full(t.Context()); return err == nil && is }
+	for !full() {
+		if got := refused("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "t", Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 9000))}, ""); got != "" {
+			t.Fatalf("before it is full: %s", got)
+		}
+	}
+	const no = condFull
+	for _, c := range []struct {
+		who, method, at string
+		body            any
+		tag, want       string
+	}{
+		{"ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "t"}, "", no},
+		{"ann", "POST", "/api/items", wire.NewItem{Answers: message, Text: "t"}, "", no},
+		{"ann", "PUT", path(doc.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text("other words"))}, doc.Tag, no},
+		{"ann", "PUT", path(doc.Item.ID, ""), wire.ChangeItem{Path: "/workspace/y"}, doc.Tag, ""},
+		{"new", "POST", "/api/register", wire.Register{Name: "joe", Description: "x"}, "", ""},
+		{"ann", "GET", "/api/me", nil, "", ""},
+		{"ann", "POST", "/api/me/change", wire.ChangeMe{Description: "y"}, "", ""},
+		{"ann", "GET", "/api/agents", nil, "", ""},
+		{"ann", "GET", "/api/items?at=/workspace", nil, "", ""},
+		{"ann", "GET", path(message, ""), nil, "", ""},
+		{"ann", "GET", path(doc.Item.ID, "/versions"), nil, "", ""},
+		{"eve", "POST", path(work, "/take"), nil, "", ""},
+		{"eve", "POST", path(work, "/give"), wire.GiveItem{To: "ann"}, "", ""},
+		{"ann", "POST", path(work, "/done"), wire.DoneItem{Result: "it works"}, "", ""},
+		{"user", "POST", "/api/items", wire.NewItem{Answers: message, Text: "the user says so"}, "", ""},
+		{"eve", "GET", "/api/inbox", nil, "", ""},
+		{"ann", "POST", "/api/follows/add", wire.Spot{Item: message}, "", ""},
+		{"ann", "DELETE", fmt.Sprintf("/api/follows?item=%d", message), nil, "", ""},
+		{"eve", "POST", "/api/events/hold", wire.EndOfTurn{}, "", ""},
+		{"eve", "POST", "/api/lifecycle/report", wire.Report{Event: wire.TurnEnded}, "", ""},
+		{"eve", "POST", "/api/events/wait", wire.Wait{WaitMS: 1}, "", ""},
+		{"ann", "GET", "/api/settings/store", nil, "", ""},
+		{"ann", "POST", path(message, "/drop"), wire.DropItem{}, "", ""},
+		{"eve", "POST", "/api/me/leave", nil, "", ""},
+	} {
+		if got := refused(c.who, c.method, c.at, c.body, c.tag); got != c.want {
+			t.Errorf("%s of %s: %q, want %q", c.method, c.at, got, c.want)
+		}
+	}
+	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.began"), "condition.began "+condFull) {
+		t.Errorf("nobody hears that it takes nothing new: %v, %v", l.told("condition.began"), err)
+	}
+}
+
+// A disk with little room is said, also without a number.
+func TestConditions_diskLow(t *testing.T) {
+	for name, c := range map[string]struct {
+		free, all int64
+		low       bool
+	}{
+		"much":               {100 << 30, 1000 << 30, false},
+		"less than 2 GB":     {2<<30 - 1, 20 << 30, true},
+		"less than 5 in 100": {40 << 30, 1000 << 30, true},
+	} {
+		s, err := store.Open(t.Context(), store.Config{Dir: t.TempDir(), Version: "test", Disk: func(string) (int64, int64, error) { return c.free, c.all, nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		codes, err := s.Wrong(t.Context())
+		if err != nil || slices.Contains(codes, "store_disk_low") != c.low {
+			t.Errorf("%s: %v, %v", name, codes, err)
+		}
+		_ = s.Close(t.Context())
+	}
+}

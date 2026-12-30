@@ -41,6 +41,8 @@ const (
 	// QuestionLasts is how long a question to agents is open when nobody says how long, and one to the user
 	// after their last word in it.
 	QuestionLasts = 3 * 24 * time.Hour
+	// Regret is how much longer something stays that would end at once by a time that somebody has just shortened.
+	Regret = 24 * time.Hour
 	// SameMoment is how far apart two things are that somebody hears of once.
 	SameMoment = time.Minute
 	// ComesBack is how long after a start of the server a watcher of before can take to ask again.

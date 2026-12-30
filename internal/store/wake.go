@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/grelot/internal/rule"
 )
 
 // Wake is one wake of an agent.
@@ -78,7 +77,7 @@ func (s *Store) NoReaction(ctx context.Context, on Session, wake Wake) error {
 			return err
 		}
 		_, err := w.life(ctx, on, `update agents set missed_at = signalled_at, ends_at = ?2 + ?4
-			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at`, wake.Number, millis(rule.NameLasts))
+			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at`, wake.Number, millis(w.keep.ForNames()))
 		return err
 	})
 }

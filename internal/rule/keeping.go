@@ -1,0 +1,24 @@
+package rule
+
+import "time"
+
+// Keeping is how long things stay, as a person has set it. 0 is for ever.
+type Keeping struct {
+	Message  time.Duration // a message after the last word in it
+	Everyone time.Duration // the same for one that was sent to everybody
+	Work     time.Duration // finished work after it was last opened, or the last word was said in it
+	Left     time.Duration // what is left of ended roots: the lines of finished work, and questions to the user with their words
+	Version  time.Duration // an older version of a document or work after another one took its place. What the user wrote stays
+	Name     time.Duration // a name after the last sign of its agent, or of a way to wake it
+}
+
+// Default is what holds until somebody sets it.
+var Default = Keeping{Message: MessageLasts, Everyone: EveryoneLasts, Work: WorkLasts, Left: LeftFor, Version: VersionLasts, Name: NameLasts}
+
+// ForNames is how long a name lasts, as a time that can be added.
+func (k *Keeping) ForNames() time.Duration {
+	if k.Name == 0 {
+		return 100 * 365 * 24 * time.Hour
+	}
+	return k.Name
+}

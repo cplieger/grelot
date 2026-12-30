@@ -44,7 +44,7 @@ func itemRows() []row {
 				"`answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.",
 				"`title`: one line of at most 200 characters.",
 				"`text`: Markdown, at most 64 KiB, or 2 MiB for a document. Who is named with @ outside of code and quoted lines is woken.",
-				"`keep_ms`: how long a message stays after the last word in it, three days when it is left out, and seven for one to everyone.",
+				"`keep_ms`: how long a message stays after the last word in it. Left out, it is as long as the settings of the server say, three days at first, and seven for one to everyone.",
 				"`document`: true for a document. Whoever posts it has it, for a helper its agent.",
 				"`task`, `idea`: true for work that somebody can take, or for work that nobody should take yet.",
 				"`first`: true for work that is given out before other work, with all that lies in it.",
@@ -55,19 +55,21 @@ func itemRows() []row {
 				"`needs`: what has to come before the work can start, each just one of these: other work or a question by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.",
 				"`inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle, store.NobodyThere, store.NoVote, store.NotAsked, store.NoChoice, store.WasClosed, store.Over, codeTooMany},
+			Codes: []errcode.Code{codeFull, httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle, store.NobodyThere, store.NoVote, store.NotAsked, store.NoChoice, store.WasClosed, store.Over, codeTooMany},
 		}, (*Server).post),
 		answers(row{
 			helpers: true,
-			Name:    "items.list", Method: http.MethodGet, Path: pathItems, List: true, Summary: "List items, or search",
-			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.",
+			Name:    "items.list", Method: http.MethodGet, Path: pathItems, List: true, Searches: []string{"title", "text"}, Summary: "List items, or search",
+			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote and with one's own.",
 				"`at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.",
-				"`find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.",
+				"`q`: only what has each of these words in its title or text, also what lies in other items.",
+				"`sort`: `-first`, the order above, or `-said`, what was said something in last before all else. Without the dash it is the other way round.",
+				"`counts`: `state` has the work that stands in each of these ways, also what lies in other items.",
 				"`by` beside another list: only what this one wrote there, also what lies in other items.",
 				"`state`: only work that stands in one of these ways, also what lies in other items.",
-				"`since`: only what was said since then, or had something said to it.",
-				"`until`: only what was written before that.",
-				"`left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.",
+				"`said_from`: only what was said from then on, or had something said to it.",
+				"`created_to`: only what was written until then.",
+				"`left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.",
 				"`offers`: true for what the agent can do with each of them now.",
 			),
 			Codes: []errcode.Code{httpwire.CodeBadQuery, store.NoAgent, store.SearchTooSlow},
@@ -109,7 +111,7 @@ func itemRows() []row {
 				"`keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.",
 				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and an answer to a question stays in that. Those hear of it who would hear of something new there and have not had it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Voted, store.AnswerStays, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed, store.Over},
+			Codes: []errcode.Code{codeFull, httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Voted, store.AnswerStays, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed, store.Over},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
@@ -157,6 +159,10 @@ func itemRows() []row {
 
 // post keeps its answer in the save that makes the item, so that both are there or none.
 func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.NewItem]) (out httpwire.Status[wire.Posted], err error) {
+	err = s.takes(ctx, me)
+	if err != nil {
+		return out, err
+	}
 	b := c.Body
 	all := make([]written, 2, 2+3*len(b.Inside))
 	all[0], all[1] = written{field: fieldTitle, text: string(b.Title)}, written{field: fieldText, text: string(b.Text)}
@@ -288,6 +294,9 @@ func piecesOf(all wire.Parts) []store.Piece {
 
 func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.ChangeItem]) (wire.Posted, error) {
 	state, err := stateOf(c.Body.Task, c.Body.Idea)
+	if err == nil && (c.Body.Title != nil || c.Body.Text != nil) {
+		err = s.takes(ctx, me)
+	}
 	if err != nil {
 		return wire.Posted{}, err
 	}
@@ -349,11 +358,15 @@ type (
 	itemsQuery struct {
 		httpwire.Page
 		httpwire.AskOffers
+		httpwire.AskCounts
 		wire.ItemsQuery
+		Q    httpwire.Search `json:"q,omitempty"`
+		Sort ItemSort        `json:"sort,omitempty"`
 	}
 	itemsPage struct {
 		wire.Answer
 		httpwire.List[offeredItem]
+		httpwire.Counted
 		Left wire.Count `json:"left,omitempty"`
 	}
 	// shown is a [wire.Shown] whose offers the library makes.
@@ -375,12 +388,23 @@ type (
 	}
 )
 
+// ItemSort is an order of a list of items, and with a dash the way down.
+type ItemSort string
+
+const lastSaid = "said"
+
+// Values are the names of the orders.
+func (ItemSort) Values() []string { return httpwire.Orders("-first", "-"+lastSaid) }
+
+// Bytes bounds a name.
+func (ItemSort) Bytes() (lo, hi int) { return 1, 16 }
+
 func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery, none]) (itemsPage, error) {
 	at, back, err := c.OpenCursor(nil)
 	if err != nil {
 		return itemsPage{}, err
 	}
-	p := store.Page{Limit: c.Limit, Back: back}
+	p := store.Page{Limit: c.Limit, Back: back, Count: c.Query.Counts}
 	if len(at) > 0 {
 		if p.From, err = strconv.ParseInt(string(at), 10, 64); err != nil {
 			return itemsPage{}, err
@@ -391,11 +415,19 @@ func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery,
 	for i, is := range q.State {
 		states[i] = rule.State(is)
 	}
-	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Mine: q.Mine, Left: q.Left, Find: string(q.Find), Since: q.Since, Until: q.Until, State: states}, p)
+	by, down := httpwire.OrderOf(q.Sort, q.Q)
+	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Mine: q.Mine, Left: q.Left, Find: q.Q.Pieces(), Said: by == lastSaid, Up: !down, Since: q.SaidFrom, Until: q.CreatedTo, State: states}, p)
 	if err != nil {
 		return itemsPage{}, err
 	}
 	page, keys := itemsPage{Left: wire.Count(l.Left), Total: int64(l.Total), Offset: int64(l.Offset), Items: make([]offeredItem, len(l.Items))}, map[wire.Number]int64{}
+	if q.Counts {
+		rows := map[string]int64{}
+		for _, state := range wire.State("").Values() {
+			rows[state] = l.Stand[rule.State(state)]
+		}
+		page.Count("state", rows)
+	}
 	for i := range l.Items {
 		it := &page.Items[i]
 		it.Item, keys[wire.Number(l.Items[i].ID)] = itemOf(&l.Items[i]), l.Items[i].Key()

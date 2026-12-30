@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -47,7 +48,7 @@ func (s *Server) Run(ctx context.Context) error {
 		over := make(chan struct{})
 		go func() {
 			defer close(over)
-			s.backups.Nights(nights, func() int { return rule.NightAt })
+			s.backupNights(nights)
 		}()
 		defer func() { stop(); <-over }()
 	}
@@ -93,6 +94,33 @@ func (s *Server) pass(ctx context.Context) {
 	s.clock.Set(saves)
 }
 
+// backupNights makes the backup of each night at the hour of the settings, in their time zone.
+func (s *Server) backupNights(ctx context.Context) {
+	for ctx.Err() == nil {
+		set := s.set.Load()
+		wait := time.Until(s.backups.Next(ctx, time.Now().In(set.Zone), int(set.Backups.Hour)))
+		if wait <= 0 && ctx.Err() == nil {
+			_, _ = s.backups.Run(ctx, backup.Nightly, "") // the library has logged it
+			wait = beat
+		}
+		if !rests(ctx, min(wait, time.Hour)) {
+			return
+		}
+	}
+}
+
+// rests waits, and is false when the server stops meanwhile.
+func rests(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // nights does the work of each night, and at once that of a night that was missed. When it fails, as with too little room for a
 // second copy of the file, nothing else does, and it comes again a night later.
 func (s *Server) nights(ctx context.Context) {
@@ -106,12 +134,12 @@ func (s *Server) nights(ctx context.Context) {
 		if err != nil {
 			s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
 		}
-		for next := rule.Night(began); s.now().Before(next); {
-			t := time.NewTimer(min(next.Sub(s.now()), time.Hour)) // the clock can be set
-			select {
-			case <-t.C:
-			case <-ctx.Done():
-				t.Stop()
+		for {
+			next := rule.Night(began.In(s.set.Load().Zone))
+			if !s.now().Before(next) {
+				break
+			}
+			if !rests(ctx, min(next.Sub(s.now()), time.Hour)) { // the clock can be set, and the zone
 				return
 			}
 		}

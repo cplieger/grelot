@@ -21,6 +21,7 @@ import (
 // helper that speaks for it. For the user it is [rule.User] alone.
 type caller struct {
 	on      store.Session
+	machine string
 	as      store.Agent // nobody while the call is about the session itself
 	helper  string
 	passive bool // the program asks by itself
@@ -65,10 +66,19 @@ func (g *guard) Admit(r *http.Request, name string, a httpwire.Access, _ bool) h
 	if !right {
 		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: codeKey}, "Bearer")
 	}
-	if g.s.store == nil {
+	switch {
+	case g.s.store == nil:
 		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: codeNotOpen}, "")
+	case g.s.person != nil && g.s.person(r):
+		return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal("user", &caller{as: store.Agent{ID: rule.User}}), schemeKey)
 	}
-	called := g.rows[name]
+	return g.admit(r, name, machine)
+}
+
+// admit is Admit for a machine whose key is right.
+func (g *guard) admit(r *http.Request, name, machine string) httpwire.Admission {
+	called, ours := g.rows[name]
+	called.nameless = called.nameless || !ours // a call of a library is about no agent
 	me, unclear := said(r.Header, machine, called.helpers)
 	if unclear != nil {
 		return httpwire.Refuse(httpwire.Anonymous(), unclear, "")
@@ -100,7 +110,7 @@ func (g *guard) machine(h http.Header) (name string, right bool) {
 // said is what the headers of a call from a machine say about who calls.
 func said(h http.Header, machine string, helpers bool) (*caller, *httpwire.Error) {
 	tool, id, _ := strings.Cut(h.Get(wire.HeaderSession), ":")
-	me := &caller{helper: h.Get(wire.HeaderAs), passive: h.Get(httpwire.HeaderPassive) == "?1"}
+	me := &caller{machine: machine, helper: h.Get(wire.HeaderAs), passive: h.Get(httpwire.HeaderPassive) == "?1"}
 	me.on.Tool, me.on.ID = tool, id
 	unclear := func(what string) (*caller, *httpwire.Error) {
 		return nil, &httpwire.Error{Code: codeCaller, Reason: what}
@@ -119,8 +129,11 @@ func said(h http.Header, machine string, helpers bool) (*caller, *httpwire.Error
 }
 
 // guardHeaders are the headers that only the guard reads.
-func guardHeaders(rows []row) []httpwire.GuardHeader {
-	all, helpers := make([]string, 0, len(rows)), []string{}
+func guardHeaders(rows []row, others *httpwire.Adapter) []httpwire.GuardHeader {
+	all, helpers := make([]string, 0, len(rows)+len(others.Endpoints)), []string{}
+	for i := range others.Endpoints {
+		all = append(all, others.Endpoints[i].Name)
+	}
 	for _, r := range rows {
 		all = append(all, r.Name)
 		if r.helpers {

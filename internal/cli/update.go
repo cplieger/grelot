@@ -37,8 +37,16 @@ func (r *run) version(ctx context.Context, args []string) error {
 		return err
 	}
 	server, _, err := r.discover(ctx)
+	var keeps *keeping
+	if err == nil {
+		keeps = r.keeping(ctx)
+	}
 	if r.asJSON {
-		return r.outJSON(map[string]string{"client": r.Version, "client_api": wire.Version, "server": server.App, "server_api": server.API})
+		says := map[string]any{"client": r.Version, "client_api": wire.Version, "server": server.App, "server_api": server.API}
+		if keeps != nil {
+			says["keeping"] = keeps
+		}
+		return r.outJSON(says)
 	}
 	r.out.say("grelot client %s", r.Version)
 	for _, note := range r.hookFileNotes() {
@@ -49,6 +57,9 @@ func (r *run) version(ctx context.Context, args []string) error {
 		return nil
 	}
 	r.out.say("grelot server %s", server.App)
+	if keeps != nil {
+		r.out.say("%s", keeps)
+	}
 	switch {
 	case server.API != "" && !client.Fits(server.API):
 		r.out.say("The two do not fit together (the API is %s here and %s there): `grelot update`", wire.Version, server.API)
@@ -56,6 +67,38 @@ func (r *run) version(ctx context.Context, args []string) error {
 		r.out.say("They are of different builds: `grelot update --check` says what to do.")
 	}
 	return nil
+}
+
+// keeping is how long things stay on the server, by its settings.
+type keeping struct {
+	Message  int64 `json:"message_days"`
+	Everyone int64 `json:"everyone_days"`
+	Work     int64 `json:"work_days"`
+	Record   int64 `json:"record_days"`
+	Version  int64 `json:"version_days"`
+	Name     int64 `json:"name_hours"`
+}
+
+func (k *keeping) String() string {
+	record := "for ever"
+	if k.Record != 0 {
+		record = "for " + count(int(k.Record), "day")
+	}
+	return fmt.Sprintf("There a message stays for %s after its last word, one to everyone for %s, finished work for %s and its line %s, an older version for %s, and a name for %s without a sign of its agent.",
+		count(int(k.Message), "day"), count(int(k.Everyone), "day"), count(int(k.Work), "day"), record, count(int(k.Version), "day"), count(int(k.Name), "hour"))
+}
+
+// keeping asks the server, and gives none when it does not say it, as without a key.
+func (r *run) keeping(ctx context.Context) *keeping {
+	c := get("/api/settings/keeping")
+	c.Passive, c.Timeout = true, askRoot
+	var got struct {
+		Value keeping `json:"value"`
+	}
+	if _, err := r.ask(ctx, c, &got); err != nil {
+		return nil
+	}
+	return &got.Value
 }
 
 // discover asks the server which version it is, and gives the way on which it was asked.

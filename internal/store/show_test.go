@@ -138,16 +138,16 @@ func TestList_find(t *testing.T) {
 		which  store.Which
 		want   []int64
 	}{
-		"in titles and texts, also of what lies inside": {"joe", store.Which{At: "/workspace/x", Find: "backup"}, []int64{inside, root}},
-		"everywhere":                            {"joe", store.Which{At: "/", Find: "backup"}, []int64{elsewhere, inside, root}},
-		"in what one wrote":                     {"joe", store.Which{By: "ann", Find: "backup"}, []int64{elsewhere, root}},
-		"in what one wrote, by a reader of all": {"eve", store.Which{By: "ann", Find: "backup"}, []int64{private, elsewhere, root}},
-		"in what was sent to one":               {"eve", store.Which{With: "eve", Find: "Backup"}, []int64{private}},
-		"not by one who cannot read it":         {"joe", store.Which{With: "eve", Find: "Backup"}, nil},
-		"a sign that means more in a pattern":   {"joe", store.Which{At: "/", Find: "0% o"}, []int64{percent}},
-		"two such signs":                        {"joe", store.Which{At: "/", Find: `_b\c`}, []int64{percent}},
-		"such a sign, and nothing else":         {"joe", store.Which{At: "/workspace/x", Find: "_"}, []int64{percent}},
-		"what is nowhere":                       {"joe", store.Which{At: "/", Find: "restore"}, nil},
+		"in titles and texts, also of what lies inside": {"joe", store.Which{At: "/workspace/x", Find: []string{"backup"}}, []int64{inside, root}},
+		"everywhere":                            {"joe", store.Which{At: "/", Find: []string{"backup"}}, []int64{elsewhere, inside, root}},
+		"in what one wrote":                     {"joe", store.Which{By: "ann", Find: []string{"backup"}}, []int64{elsewhere, root}},
+		"in what one wrote, by a reader of all": {"eve", store.Which{By: "ann", Find: []string{"backup"}}, []int64{private, elsewhere, root}},
+		"in what was sent to one":               {"eve", store.Which{With: "eve", Find: []string{"backup"}}, []int64{private}},
+		"not by one who cannot read it":         {"joe", store.Which{With: "eve", Find: []string{"backup"}}, nil},
+		"a sign that means more in a pattern":   {"joe", store.Which{At: "/", Find: []string{"0% o"}}, []int64{percent}},
+		"two such signs":                        {"joe", store.Which{At: "/", Find: []string{`_b\c`}}, []int64{percent}},
+		"such a sign, and nothing else":         {"joe", store.Which{At: "/workspace/x", Find: []string{"_"}}, []int64{percent}},
+		"what is nowhere":                       {"joe", store.Which{At: "/", Find: []string{"restore"}}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, err := c.List(t.Context(), c.id[b.reader], b.which, store.Page{})
@@ -167,7 +167,7 @@ func TestList_tooSlow(t *testing.T) {
 		with recursive n(i) as (select 1 union all select i + 1 from n where i < 5000)
 		select i, i, ?, '/workspace/x', 't', hex(randomblob(500)), 1, 1 from n`, c.id["ann"])
 	store.SearchLasts(t, 2*time.Millisecond)
-	at := store.Which{At: "/workspace", Find: "word"}
+	at := store.Which{At: "/workspace", Find: []string{"word"}}
 	_, err := c.List(t.Context(), c.id["eve"], at, store.Page{})
 	says(t, err, store.SearchTooSlow, store.Facts{})
 	gone, cancel := context.WithCancel(t.Context())
@@ -175,12 +175,12 @@ func TestList_tooSlow(t *testing.T) {
 	if _, err := c.List(gone, c.id["eve"], at, store.Page{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("whoever asked has gone: %v", err)
 	}
-	at.Find = ""
+	at.Find = nil
 	if l, err := c.List(t.Context(), c.id["eve"], at, store.Page{}); err != nil || l.Total != 5000 {
 		t.Errorf("a list: %d, %v", l.Total, err)
 	}
 	store.SearchLasts(t, 5*time.Second)
-	at.Find = "word"
+	at.Find = []string{"word"}
 	if l, err := c.List(t.Context(), c.id["eve"], at, store.Page{}); err != nil || l.Total != 0 {
 		t.Errorf("in time: %d, %v", l.Total, err)
 	}
@@ -202,7 +202,7 @@ func TestList_since(t *testing.T) {
 		"sent to one":           {store.Which{With: "eve"}, []int64{letter}},
 		"written by one":        {store.Which{By: "eve"}, []int64{answer}},
 		"written, and answered": {store.Which{By: "ann"}, []int64{late, letter, spoken}},
-		"found":                 {store.Which{At: "/", Find: "e"}, []int64{answer, spoken}},
+		"found":                 {store.Which{At: "/", Find: []string{"e"}}, []int64{answer, spoken}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b.which.Since = since
@@ -223,7 +223,8 @@ func TestList_within(t *testing.T) {
 	answer := c.reply("eve", one, "yes").Item.ID
 	letter := c.post("ann", toEve, "").Item.ID
 	all := c.post("ann", store.Where{Everyone: true}, "").Item.ID
-	until := c.forward(time.Hour)
+	until := c.now()
+	c.forward(time.Hour)
 	late := c.post("eve", store.Where{Path: "/workspace/x/cmd"}, "").Item.ID
 	c.reply("ann", one, "and more")
 	c.post("eve", store.Where{Everyone: true}, "")
@@ -238,7 +239,7 @@ func TestList_within(t *testing.T) {
 		"to everyone until then":        {store.Which{Everyone: true}, until, []int64{all}},
 		"written until then":            {store.Which{By: "ann"}, until, []int64{all, letter, one}},
 		"one's own until then":          {store.Which{Mine: true}, until, []int64{answer}},
-		"found until then":              {store.Which{At: "/", Find: "e"}, until, []int64{answer, one}},
+		"found until then":              {store.Which{At: "/", Find: []string{"e"}}, until, []int64{answer, one}},
 		"by one at a path":              {store.Which{At: "/workspace/x", By: "eve"}, time.Time{}, []int64{late, answer}},
 		"by one at a path until then":   {store.Which{At: "/workspace/x", By: "eve"}, until, []int64{answer}},
 		"by one to everyone":            {store.Which{Everyone: true, By: "ann"}, time.Time{}, []int64{all}},
@@ -287,7 +288,7 @@ func TestList_refused(t *testing.T) {
 		code  errcode.Code
 		facts store.Facts
 	}{
-		"nothing asked for": {store.Which{Find: "x"}, store.Invalid, store.Facts{Field: "at", Problem: errcode.FieldRequired}},
+		"nothing asked for": {store.Which{Find: []string{"x"}}, store.Invalid, store.Facts{Field: "at", Problem: errcode.FieldRequired}},
 		"two at once":       {store.Which{At: "/", With: "ann"}, store.Invalid, store.Facts{Field: "with", Problem: errcode.FieldDuplicate}},
 		"one's own by one":  {store.Which{Mine: true, By: "ann"}, store.Invalid, store.Facts{Field: "mine", Problem: errcode.FieldDuplicate}},
 		"there by nobody":   {store.Which{At: "/", By: "nobody"}, store.NoAgent, store.Facts{Field: "by"}},

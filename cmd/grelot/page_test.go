@@ -94,6 +94,7 @@ func inFront(t *testing.T, s *server, instead func(f *front, w http.ResponseWrit
 	proxy.ModifyResponse = func(r *http.Response) error {
 		r.Header.Set("Wire-Version", f.version.Load().(string))
 		r.Header.Set("Grelot-Build", f.build.Load().(string))
+		r.Header.Del("Grelot-Paths")
 		return nil
 	}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

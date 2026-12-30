@@ -66,7 +66,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func serveUntilStopped(stderr io.Writer) int {
 	format, known := slogx.ParseFormat(envx.String(keyLogFormat), slogx.JSON)
-	slogx.Setup(slogx.Options{Output: stderr, Format: format})
+	level := slogx.Setup(slogx.Options{Output: stderr, Format: format})
 	if !known {
 		slog.Warn("config.log_format.unknown", "setting", keyLogFormat.String())
 	}
@@ -74,7 +74,7 @@ func serveUntilStopped(stderr io.Writer) int {
 	defer stop()
 	c, err := readConfig()
 	if err == nil {
-		err = serve(ctx, c, buildver.Build(version, debug.ReadBuildInfo))
+		err = serve(ctx, c, level, buildver.Build(version, debug.ReadBuildInfo))
 	}
 	if err != nil {
 		slog.Error("server.failed", "error", err.Error())

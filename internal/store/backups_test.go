@@ -77,6 +77,9 @@ func TestBackup_tables(t *testing.T) {
 	h.put("insert into repositories values('/workspace/x', 'example.org/x')")
 	h.put("insert into news(agent, item, why, wakes, printed_at, page) values(2, 1, 'named', 1, ?, 1)", at)
 	h.put("insert into storewire_answers values(zeroblob(32), ?, zeroblob(32), zeroblob(32), 200, 'c', 'r', 'json', 'e', 'l', 1, x'00')", at)
+	h.put("insert into settings_sections values('log', '{}', 't', 'w', 'm', 'user', ?, '{}')", at)
+	h.put("insert into settings_secrets values('log', 's', 1, 'sealed', ?)", at)
+	h.put("insert into settings_changes(at, who, section, fields) values(?, 'user', 'log', 'level')", at)
 	storetest.Backup(t, h.DB(), "testdata/backup.txt")
 }
 
@@ -135,7 +138,7 @@ func (h *home) again() string {
 	return clockRow.ReplaceAllString(h.dump(), "$1")
 }
 
-var clockRow = regexp.MustCompile(`(?m)^((?:clock|sqlitestore_\S+) \S*).*$|^storewire_answers.*\n`)
+var clockRow = regexp.MustCompile(`(?m)^((?:clock|sqlitestore_\S+|settings_unsaved) \S*).*$|^storewire_answers.*\n`)
 
 // lived is a store with something of everything in it.
 func lived(t *testing.T) *cast {
