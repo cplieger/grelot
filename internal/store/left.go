@@ -11,8 +11,8 @@ import (
 )
 
 // What is left of a root for [rule.LeftFor], each with left_over set: the lines, which are its finished work without
-// their text and its questions to the user; what the user said in such a question, as answers to it, or with its text where it is
-// a line of its own; and the root itself, which says where that was, who can read it and when all of it goes, and has no words
+// their text and its questions to the user; what the user said in such a question, as answers to it, and with its text also where
+// it is a line of its own; and the root itself, which says where that was, who can read it and when all of it goes, and has no words
 // unless it is a line too.
 
 // leave ends a root. What has to be left of it is left, and all else goes.
@@ -28,8 +28,9 @@ func (w work) leave(ctx context.Context, root int64) error {
 		err = r.Scan(&v.ID, &v.In)
 		return v, err
 	}, leftWords, root)
-	err = w.runIf(ctx, err, leaveWords, list(words), root, list(lines))
+	err = w.runIf(ctx, err, plainWords, list(words), list(lines))
 	err = w.runIf(ctx, err, leaveLines, root, list(lines), list(words))
+	err = w.runIf(ctx, err, leaveWords, list(words), root)
 	err = w.runIf(ctx, err, "update items set "+emptyShell+" where id = ?1 and left_over = 0", root)
 	err = w.runIf(ctx, err, "delete from items where root = ? and left_over = 0", root)
 	err = w.runIf(ctx, err, "update items set ends_at = ? where id = ?", w.now+millis(rule.LeftFor), root)
@@ -67,8 +68,8 @@ const (
 	inTree     = "parent = iif(id = ?1, null, ?1), depth = iif(id = ?1, 0, 1)"
 	leaveLines = `update items set left_over = 1, ` + inTree + `, answers = null, text = iif(asks = 1 or id in (select value ->> 'ID' from json_each(?3)), text, ''), first = 0, opened_at = null, called_at = null, user_at = null, kept = 0
 		where id in (select value from json_each(?2))`
-	leaveWords = `update items set left_over = 1, parent = v.value ->> 'In', answers = v.value ->> 'In', depth = iif(v.value ->> 'In' = ?2, 1, 2),
-			choices = iif(asks = 1, null, choices), ` + plain + ` from json_each(?1) v where items.id = v.value ->> 'ID' and items.id not in (select value from json_each(?3))`
+	leaveWords = `update items set left_over = 1, parent = v.value ->> 'In', answers = v.value ->> 'In', depth = iif(v.value ->> 'In' = ?2, 1, 2) from json_each(?1) v where items.id = v.value ->> 'ID'`
+	plainWords = "update items set choices = iif(asks = 1, null, choices), " + plain + ` where id in (select value ->> 'ID' from json_each(?1)) and id not in (select value from json_each(?2))`
 	// plain is what an item is that is no document, no work and no question.
 	plain = `document = 0, state = null, was = null, result = null, owner = null, begun_at = null, finished_at = null, rests_at = null, ready_at = null, free_at = null,
 		asks = 0, rows = null, closes_at = null, closes_after = null, closed_at = null, all_at = null, enough_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`

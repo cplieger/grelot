@@ -129,9 +129,10 @@ type ledger struct {
 	touched   map[int64]int64    // when somebody last said something in it, or moved, finished or dropped something
 	unheard   map[int64]bool     // the roots that somebody has still to read something in
 	over      map[int64]int64    // when a root ended
-	words     map[int64]string   // what the user wrote in questions to them, and did not take back
+	handed    map[int64]string   // what the user wrote, as they handed it in, and of a document who changed it last
+	words     map[int64]string   // what of that is in questions to them, and was not taken back
 	sentences map[int64][]string // what they closed a question with
-	changed   int64              // what somebody has rewritten just now
+	changed   int64              // what the user has rewritten just now
 	chosen    map[int64]string   // what the answers to a question come to, for one that is closed as it was then
 }
 
@@ -242,7 +243,9 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 			if want.parent = root.id; i.id == root.id {
 				want.parent = 0
 			}
-			if !i.asks && q == 0 {
+			if q != 0 {
+				want.parent, want.answers = q, q
+			} else if !i.asks {
 				want.text = ""
 			}
 		case q != 0:
@@ -322,7 +325,7 @@ func (l *ledger) notes(is rows) {
 		case i.back:
 			delete(l.words, id)
 		case known && id == l.changed, !known && is.said(i) != 0:
-			l.words[id] = i.text
+			l.words[id] = l.handed[id]
 		}
 		if _, known := l.chosen[id]; i.asks && (i.closed == 0 || !known) {
 			l.chosen[id] = is.counts(i)
@@ -447,7 +450,12 @@ func (p *everybody) step() string {
 		if new.Ask != nil {
 			what += fmt.Sprintf(" asking %+v", *new.Ask)
 		}
-		got, err = p.Post(ctx, new)
+		if got, err = p.Post(ctx, new); err == nil && who == "user" {
+			p.handed[got.Item.ID] = text
+			for i := range new.Inside {
+				p.handed[got.Numbers[new.Inside[i].Word]] = new.Inside[i].Text
+			}
+		}
 	case n < 38:
 		id = p.one(open)
 		if p.IntN(4) == 0 { // to an answer in it, or to something else there
@@ -464,6 +472,9 @@ func (p *everybody) step() string {
 			r.Choice = ""
 			got, err = p.Reply(ctx, r)
 		}
+		if err == nil && who == "user" {
+			p.handed[got.Item.ID] = strings.TrimSpace(r.Choice + "\n\n" + text) // "the text of the answer begins with it"
+		}
 		what = fmt.Sprintf("says %q to %d", strings.TrimSpace(r.Choice+" "+r.Text), id)
 	case n < 58:
 		id = p.one(unfinished)
@@ -479,6 +490,9 @@ func (p *everybody) step() string {
 		got, err = p.Done(ctx, store.Hand{By: by, Item: id, Result: "done " + text})
 		if err == nil && by.Agent == rule.User && p.was[id].asks {
 			p.sentences[id] = append(p.sentences[id], "done "+text)
+			if p.was[id].author != rule.User { // it is an answer of theirs then
+				p.handed[get[int64](p.home, "select max(id) from items")] = "done " + text
+			}
 		}
 	case n < 65:
 		if p.IntN(3) == 0 { // what somebody has written just now
@@ -510,16 +524,24 @@ func (p *everybody) step() string {
 		what = fmt.Sprintf("moves %d to %+v", id, e.To)
 		got, err = p.Change(ctx, e)
 	case n < 81:
-		if p.IntN(2) == 0 {
+		switch p.IntN(4) {
+		case 0:
 			id = p.all[len(p.all)-1-p.IntN(min(3, len(p.all)))]
+		case 1: // what the user wrote, which is work since or a document
+			id = p.one(func(i row) bool { return i.author == rule.User && (i.unfinished() || i.document) && p.was.said(i) != 0 })
 		}
-		by.Agent, p.changed = p.was[id].author, id
+		if p.IntN(3) > 0 {
+			by.Agent = p.was[id].author
+		}
 		new := "in other words, " + text
 		if begins(p.was[id].text) != "" { // only a choice reads as one
 			new = "no\n\n" + new
 		}
 		what = fmt.Sprintf("writes %q in %d", new, id)
 		got, err = p.Change(ctx, store.Edit{By: by, Item: id, Text: &new})
+		if err == nil && (by.Agent == rule.User || p.was[id].document) {
+			p.handed[id], p.changed = new, id
+		}
 	case n < 83:
 		id = p.one(func(i row) bool { return i.answers != 0 && i.state == "" && !i.back && !i.left })
 		by.Agent = p.was[id].author
@@ -674,7 +696,7 @@ func TestLeft_random(t *testing.T) {
 				t.Skip("the time for this test is over")
 			}
 			p := &everybody{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 2)), ledger: &ledger{
-				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, words: map[int64]string{}, sentences: map[int64][]string{}, chosen: map[int64]string{},
+				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, handed: map[int64]string{}, words: map[int64]string{}, sentences: map[int64][]string{}, chosen: map[int64]string{},
 			}}
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
 			p.all = []int64{p.task("ann", atX), p.post("ann", toEve, "text").Item.ID}

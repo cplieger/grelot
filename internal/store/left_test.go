@@ -24,8 +24,8 @@ func (c *cast) passes(d time.Duration) []int64 {
 }
 
 // "its finished and dropped work keeps number, title, sentence, owner and day, and loses its text; a question to the user keeps
-// its text and everything the user wrote in it", also what is work. They hang from the root directly, or a reply from its
-// question. "The root stays as an empty shell with its place and its readers", unless it is work itself.
+// its text and everything the user wrote in it", also what is work. They hang from the root directly, or what the user wrote from
+// its question. "The root stays as an empty shell with its place and its readers", unless it is work itself.
 func TestLeft(t *testing.T) {
 	t.Parallel()
 	for name, root := range map[string]func(c *cast) int64{
@@ -91,7 +91,7 @@ func TestLeft(t *testing.T) {
 				yes:    {parent: q, answers: q, text: "yes", ends: ends},
 				more:   {parent: q, answers: q, text: "those too", ends: ends},
 				theirs: {parent: id, title: "a question", text: "why?", ends: ends},
-				first:  {parent: id, title: "the old ones", text: "begin with those", result: "it works", state: rule.StateDone, owner: "eve", by: "eve", finished: said, ends: ends},
+				first:  {parent: theirs, answers: theirs, title: "the old ones", text: "begin with those", result: "it works", state: rule.StateDone, owner: "eve", by: "eve", finished: said, ends: ends},
 				id:     {ends: ends},
 			}
 			if name == "in work" {
@@ -111,6 +111,9 @@ func TestLeft(t *testing.T) {
 			}
 			if u := c.show("ann", q).Item.Question; u.Closed.IsZero() || !slices.Equal(u.Asked[0].Chosen, []string{"yes"}) {
 				t.Errorf("of the question is left %+v", u)
+			}
+			if in := c.show("eve", theirs).Inside; len(in) != 1 || in[0].ID != first {
+				t.Errorf("in the question that the user wrote work into lies %+v", in)
 			}
 			for _, words := range []string{"the words of the root", "a design", "I would", "not asked", "the user has decided"} {
 				if n := get[int](c.home, "select count(*) from items where instr(title || text || coalesce(result, ''), ?) > 0", words); n != 0 {
