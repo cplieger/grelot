@@ -107,7 +107,7 @@ func TestServe_ops(t *testing.T) {
 	command := func(env string, args ...string) (int, string) {
 		t.Helper()
 		c := exec.Command(program, args...)
-		c.Env = []string{env}
+		c.Env = []string{env, "DATA_DIR=" + t.TempDir()} // never the /data of whoever runs the test
 		out, err := c.CombinedOutput()
 		exit, failed := errors.AsType[*exec.ExitError](err)
 		if err != nil && !failed {
