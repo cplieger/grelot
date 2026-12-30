@@ -24,7 +24,7 @@ const (
 	NoItem          errcode.Code = "no_item"         // there is no such item, or none that the caller can read
 	NotFollowed     errcode.Code = "not_followed"    // the agent does not follow this
 	NotYours        errcode.Code = "not_yours"       // Name has it, or wrote it
-	UsersWords      errcode.Code = "users_words"     // the user wrote it, and only they say it in other words
+	UsersWords      errcode.Code = "users_words"     // the user wrote what it says, and only they say it in other words
 	NotTaken        errcode.Code = "not_taken"       // nobody has it
 	HasOwner        errcode.Code = "someone_has_it"  // Name does, Since then. No message can wake it since Idle
 	CannotRead      errcode.Code = "cannot_read"     // the agent it names could not read it: Field

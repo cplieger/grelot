@@ -322,6 +322,9 @@ func (w work) write(ctx context.Context, n *node, was rule.Item, by rule.Who, ha
 	if err == nil && was.Document && now != had {
 		err = w.setAside(ctx, n.id, had.text)
 	}
+	if now != had {
+		err = w.runIf(ctx, err, wipes, w.now)
+	}
 	return w.runIf(ctx, err, `update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep),
 		saved_at = iif(?6, ?7, saved_at), saved_by = iif(?6, ?8, saved_by) where id = ?1`, n.id, now.title, now.text, n.Document, orNull(n.Owner), now != had, w.now, by.Agent)
 }
@@ -476,7 +479,7 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	}
 	err = w.runIf(ctx, err, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
 	if err == nil && n.Asks {
-		err = w.note(ctx, n.id, by, "dropped", reason)
+		err = w.note(ctx, n.id, by, noteDropped, reason)
 		if err == nil {
 			err = w.runIf(ctx, w.closes(ctx, v, n.id), "update items set result = ? where id = ?", orNull(reason), n.id)
 		}
@@ -508,7 +511,7 @@ func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason stri
 	err := w.run(ctx, "update items set state = 'dropped', result = ?6, finished_at = ?2, owner = null, free_at = null, "+changedNow+" where id = ?1",
 		n.id, w.now, by.Agent, nil, nil, orNull(reason))
 	if err == nil {
-		err = w.note(ctx, n.id, by, "dropped", reason)
+		err = w.note(ctx, n.id, by, noteDropped, reason)
 	}
 	if err == nil {
 		err = w.word(ctx, n.root)
@@ -530,8 +533,18 @@ func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason stri
 	return w.tell(ctx, &wave{by: by}, n.id, n.root, append(owner, news...), people{})
 }
 
-// note writes down what somebody did with an item, or nobody when it came by itself.
+// note writes down what somebody did with an item, or nobody when it came by itself. Whoever finishes it anew takes back what they
+// said when they did it before.
 func (w work) note(ctx context.Context, item int64, by rule.Who, what, words string) error {
+	if what == noteDone || what == noteDropped {
+		_, found, err := one[int64](ctx, w, "update moves set words = '' where item = ? and who = ? and what in ('done', 'dropped') and words <> '' returning id", item, by.Agent)
+		if err == nil && found {
+			err = w.run(ctx, wipes, w.now)
+		}
+		if err != nil {
+			return err
+		}
+	}
 	return w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", item, w.now, orNull(by.Agent), what, words)
 }
 

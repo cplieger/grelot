@@ -50,7 +50,7 @@ func (w work) move(ctx context.Context, by int64) error {
 		`update items set free_at = free_at + ?1, ready_at = ready_at + ?1, called_at = called_at + ?1 where free_at is not null or ready_at is not null or called_at is not null`,
 		`update agents set ends_at = ends_at + ?1, turn_ends_at = turn_ends_at + ?1`,
 		`update versions set aside_at = aside_at + ?1`,
-		`update clock set thinned_at = thinned_at + ?1 where thinned_at is not null`,
+		`update clock set thinned_at = thinned_at + ?1, wiped_at = wiped_at + ?1, wiped_last_at = wiped_last_at + ?1`,
 		`update names set until_at = until_at + ?1 where until_at is not null`,
 	} {
 		if err := w.run(ctx, query, by); err != nil {

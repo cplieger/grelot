@@ -293,7 +293,7 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 }
 
 func (w work) done(ctx context.Context, n *node, h Hand) (Posted, error) {
-	err := w.note(ctx, n.id, h.By, "done", h.Result)
+	err := w.note(ctx, n.id, h.By, noteDone, h.Result)
 	if err == nil {
 		err = w.run(ctx, "update items set owner = coalesce(owner, ?2), result = ?3 where id = ?1", n.id, h.By.Agent, h.Result)
 	}
@@ -326,7 +326,7 @@ func (w work) dropWork(ctx context.Context, n node, by rule.Who, reason string) 
 	v := &wave{by: by}
 	for _, p := range all {
 		if err == nil {
-			err = w.note(ctx, p.id, by, "dropped", reason)
+			err = w.note(ctx, p.id, by, noteDropped, reason)
 		}
 		if err == nil {
 			_, err = w.hears(ctx, v, p.id, p.owner, rule.Dropped)

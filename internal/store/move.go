@@ -182,7 +182,7 @@ const (
 			up(id, parent) as (select p.id, p.parent from items i cross join items p on p.id = i.parent where i.id = ?1 union all select p.id, p.parent from up cross join items p on p.id = up.parent)
 		select exists(select 1 from tree cross join items i on i.id = tree.id cross join items q on q.id = i.answers where q.asks = 1 and q.id not in (select id from tree) and q.id not in (select value from json_each(?2)))
 			or exists(select 1 from up cross join items p on p.id = up.id where p.asks = 1 and ` + toUserIn + ` and p.id not in (select value from json_each(?2)))
-				and exists(select 1 from tree cross join items i on i.id = tree.id where i.author = 1 and not tree.goes)`
+				and exists(select 1 from tree cross join items i on i.id = tree.id where ` + ofUser + ` and not tree.goes)`
 	toUserIn = "exists(select 1 from asked a where a.item = p.id and a.who = 1)"
 	// inThis are the item ?1 and all that lies in it.
 	inThis = ` recursive tree(id) as (select ?1 union all select c.id from tree cross join items c on c.parent = tree.id)`

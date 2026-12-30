@@ -61,7 +61,7 @@ func Lists() map[string]Query {
 		"what lies in a root":         {insideRoot, append(items, "receivers")},
 		"what lies in an item":        {insideItem, append(items, "receivers")},
 		"who has it":                  {readersOf, news},
-		"who takes no part in it":     {takesNoPart, append(items, "places", "asked")},
+		"who takes no part in it":     {takesNoPart, append(items, "places", "asked", "news")},
 		"the versions of a document":  {versionsOf, []string{"versions"}},
 		"the version of a time":       {versionAt, []string{"versions"}},
 		"the versions that are over":  {oldVersions, []string{"versions"}},

@@ -353,7 +353,7 @@ func (w work) closed(ctx context.Context, n *node, h Hand) (Posted, error) {
 		v.posted.also(p)
 		result = ""
 	}
-	err := w.runIf(ctx, w.note(ctx, n.id, h.By, "done", h.Result), "update items set result = coalesce(?, result) where id = ?", orNull(result), n.id)
+	err := w.runIf(ctx, w.note(ctx, n.id, h.By, noteDone, h.Result), "update items set result = coalesce(?, result) where id = ?", orNull(result), n.id)
 	if err == nil && !n.Ended {
 		err = w.closes(ctx, v, n.id)
 	}

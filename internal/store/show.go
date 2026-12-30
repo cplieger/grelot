@@ -342,13 +342,13 @@ func (w work) show(ctx context.Context, by rule.Who, id int64, p Part, opens boo
 }
 
 // unheardIn says whether an agent neither follows an item, or one it lies in, nor has written, has or was asked anything in the
-// root.
+// root. Whoever had the item in the inbox hears what its author adds to it.
 func (w work) unheardIn(ctx context.Context, agent int64, n *node) (bool, error) {
 	_, ids, err := w.above(ctx, n.id)
 	if err != nil {
 		return false, err
 	}
-	out, _, err := one[bool](ctx, w, takesNoPart, n.root, agent, list(ids))
+	out, _, err := one[bool](ctx, w, takesNoPart, n.root, agent, list(ids), n.id)
 	return out, err
 }
 
@@ -408,7 +408,8 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 const (
 	takesNoPart = `select not exists(select 1 from items indexed by items_root where root = ?1 and (author = ?2 or owner = ?2))
 		and not exists(select 1 from places where agent = ?2 and item in (select value from json_each(?3)))
-		and not exists(select 1 from items q indexed by items_asks cross join asked a on a.item = q.id where q.root = ?1 and q.asks = 1 and a.who = ?2)`
+		and not exists(select 1 from items q indexed by items_asks cross join asked a on a.item = q.id where q.root = ?1 and q.asks = 1 and a.who = ?2)
+		and not exists(select 1 from news where item = ?4 and agent = ?2)`
 	readersOf = `select a.name, n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
 	neededBy  = "select i.id from needs n cross join items i on i.id = n.item cross join items r on r.id = i.root where n.needed = ?2 and i.state in ('idea', 'open') and " + readable + " order by i.id limit 1000"
 )

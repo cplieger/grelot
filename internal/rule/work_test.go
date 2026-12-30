@@ -47,8 +47,12 @@ func TestItem_whatTheUserWrote(t *testing.T) {
 		"a document that the agent has": {rule.Item{Document: true, Owner: eve}, byEve, "", ""},
 		"a message":                     {rule.Item{}, byEve, rule.NotYours, rule.NotYours},
 		"work of somebody else":         {rule.Item{State: rule.StateOpen, Owner: ann}, byEve, rule.NotYours, rule.NotYours},
+		"in the agent's own work":       {rule.Item{Author: byEve, State: rule.StateOpen, Owner: eve}, byEve, rule.UsersWords, ""},
 	} {
-		c.item.Author, c.item.Created = byUser, now
+		if c.item.Author.Agent == 0 {
+			c.item.Author = byUser
+		}
+		c.item.Writer, c.item.Created = rule.User, now
 		if got := c.item.Change(c.by, now); got != c.change {
 			t.Errorf("%s: other words are %q, want %q", name, got, c.change)
 		}

@@ -6,6 +6,7 @@ import "time"
 type Item struct {
 	Created   time.Time
 	Author    Who
+	Writer    int64   // who wrote the title and text it has now: its author, or who changed them since
 	Busy      []int64 // who has begun it or work in it
 	State     State   // of work, as it is stored
 	Owner     int64   // of work or a document, 0 while nobody has it
@@ -28,7 +29,7 @@ type No string
 // The reasons.
 const (
 	NotYours     No = "not_yours"      // somebody else wrote it, or has it
-	UsersWords   No = "users_words"    // the user wrote it, and only they say it in other words
+	UsersWords   No = "users_words"    // the user wrote what it says, and only they say it in other words
 	NotTaken     No = "not_taken"      // nobody has it: whoever takes it first can do it
 	HasOwner     No = "someone_has_it" // somebody else has it
 	AnIdea       No = "idea"           // nobody should take it yet
@@ -49,8 +50,8 @@ const (
 )
 
 // Change says whether by can change title and text now: of a document its owner and the user, of work
-// everybody it belongs to, both at any time, of a message and a question its author for [ChangeWithin]. What the user wrote
-// only they can, but for a document, which has its older versions.
+// everybody it belongs to, both at any time, of a message and a question its author for [ChangeWithin]. What the user wrote,
+// in whatever item, only they can, but for a document, which has its older versions.
 func (i Item) Change(by Who, now time.Time) No {
 	no := i.still(by, now)
 	switch {
@@ -58,7 +59,7 @@ func (i Item) Change(by Who, now time.Time) No {
 		return no
 	case i.Voted:
 		return Voted
-	case i.Author.Agent == User && by.Agent != User && !i.Document:
+	case i.Writer == User && by.Agent != User && !i.Document:
 		return UsersWords
 	}
 	return no

@@ -210,6 +210,156 @@ func TestVersions_endWithIt(t *testing.T) {
 	}
 }
 
+// "Everything the user wrote in it" stays with a question to them, whoever has changed it since and however long the plan around it
+// was open, and stands under their name. What they have deleted themselves does not come back.
+func TestVersions_ofTheUserInAQuestion(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	w := c.task("ann", atX)
+	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
+	theirs, anns, gone := c.document("user", in(q), "v1 of the user").ID, c.document("ann", in(q), "v1 of ann").ID, c.document("user", in(q), "sentinel").ID
+	outside := c.document("user", in(w), "v1 of the user").ID
+	c.edit("user", store.Edit{Item: theirs, Title: new("the title of the user"), Text: new("v2 of the user")})
+	c.save("user", anns, "of the user")
+	task := c.task("ann", in(q))
+	c.edit("user", store.Edit{Item: task, Text: new("do it so")})
+	for _, d := range []int64{theirs, anns, gone, outside} {
+		c.forward(time.Minute)
+		c.hand("user", d, "eve")
+		c.edit("eve", store.Edit{Item: d, Title: new("the title of eve"), Text: new("of eve")})
+	}
+	c.edit("user", store.Edit{Item: gone, Forget: true})
+	for range 45 { // the plan goes on, and every night the older versions are looked through
+		c.forward(day)
+		c.put("update agents set ends_at = ? where ended_at is null", c.now().Add(1000*day).UnixMilli())
+		_, err := c.Night(t.Context())
+		ok(t, err)
+	}
+	if n := len(c.versions("eve", outside)); n != 0 {
+		t.Errorf("outside of a question %d versions are left after 45 days", n)
+	}
+	c.done("eve", task)
+	c.done("ann", q)
+	c.done("ann", w)
+	if ended := c.passes(14 * day); len(ended) != 1 {
+		t.Fatalf("%v ended", ended)
+	}
+	for id, want := range map[int64]string{
+		theirs: "the title of the user: v2 of the user, user", anns: "a plan: of the user, user", task: "a task: do it so, ann",
+	} {
+		i := c.show("ann", id).Item
+		if got := i.Title + ": " + i.Text + ", " + i.Author; got != want || i.Parent != q || !i.Left {
+			t.Errorf("of %d is left %q in %d, want %q in the question", id, got, i.Parent, want)
+		}
+	}
+	for _, id := range []int64{gone, outside} {
+		_, err := c.Show(t.Context(), c.by("ann"), id, store.Part{})
+		refused(t, err, store.NoItem)
+	}
+}
+
+// "Whoever says a sentence anew empties their earlier one", and all that takes the place of words has the file written anew:
+// title and text of a message, of work and of a question, what came of work or a question, and why something was dropped.
+func TestNight_wordsThatWereReplaced(t *testing.T) {
+	t.Parallel()
+	const key = "sentinel-0123456789-of-ann"
+	text, title := new("it is "+key), new("a title with "+key)
+	for name, do := range map[string]func(c *cast){
+		"the text of a message": func(c *cast) {
+			id := c.post("ann", atX, *text).Item.ID
+			c.edit("ann", store.Edit{Item: id, Text: new("without")})
+		},
+		"the title of work": func(c *cast) {
+			id := c.task("ann", atX)
+			c.edit("ann", store.Edit{Item: id, Title: title})
+			c.edit("ann", store.Edit{Item: id, Title: new("without")})
+		},
+		"the text of a question": func(c *cast) {
+			id := c.ask("ann", atX, store.Ask{Who: []string{"eve"}}).ID
+			c.edit("ann", store.Edit{Item: id, Text: text})
+			c.edit("ann", store.Edit{Item: id, Text: new("without")})
+		},
+		"the title of a document": func(c *cast) {
+			id := c.document("ann", atX, "text").ID
+			c.edit("ann", store.Edit{Item: id, Title: title})
+			c.edit("ann", store.Edit{Item: id, Title: new("without"), Forget: true})
+		},
+		"what came of work": func(c *cast) {
+			id := c.task("ann", atX)
+			_, err := c.Done(t.Context(), store.Hand{By: c.by("ann"), Item: id, Result: *text})
+			ok(t, err)
+			c.done("ann", id)
+		},
+		"what came of a question": func(c *cast) {
+			id := c.ask("ann", atX, store.Ask{Who: []string{"eve"}}).ID
+			_, err := c.Done(t.Context(), store.Hand{By: c.by("ann"), Item: id, Result: *text})
+			ok(t, err)
+			c.done("ann", id)
+		},
+		"why work and all in it was dropped": func(c *cast) {
+			id := c.task("ann", atX)
+			c.task("ann", in(id))
+			for _, why := range []string{*text, "no longer needed"} {
+				_, err := c.Drop(t.Context(), c.by("ann"), id, why)
+				ok(t, err)
+				c.take("ann", id)
+			}
+		},
+		"why a document was dropped": func(c *cast) {
+			id := c.document("ann", atX, "text").ID
+			for _, why := range []string{*text, "no longer needed"} {
+				_, err := c.Drop(t.Context(), c.by("ann"), id, why)
+				ok(t, err)
+				c.take("ann", id)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCast(t)
+			do(c)
+			if strings.Contains(c.dump(), key) {
+				t.Error("it still stands in a table")
+			}
+			c.forward(day)
+			if did, err := c.Night(t.Context()); err != nil || !did {
+				t.Errorf("Night() = %t, %v, want the file written anew", did, err)
+			}
+			if c.inFile(key) {
+				t.Error("it is still in the file")
+			}
+			if did, err := c.Night(t.Context()); err != nil || did {
+				t.Errorf("a second Night() = %t, %v, want nothing to do", did, err)
+			}
+		})
+	}
+}
+
+// inFile says whether this stands anywhere in the raw file. A short text that is packed stands in it as it is.
+func (c *cast) inFile(what string) bool {
+	c.t.Helper()
+	c.stop()
+	defer c.open()
+	data, err := os.ReadFile(filepath.Join(c.dir, "sqlite-live", "app.db"))
+	ok(c.t, err)
+	return bytes.Contains(data, []byte(what))
+}
+
+// A version that was saved while the clock was wrong is found by the time that the list gives it.
+func TestVersions_wrongClock(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	d := c.document("ann", atX, "v1").ID
+	c.clock.forward(30 * day)
+	c.save("ann", d, "a month ahead")
+	c.clock.forward(time.Hour - 30*day)
+	c.save("ann", d, "v3")
+	for _, v := range c.versions("eve", d) {
+		if i, got := c.then("eve", d, v.Saved); got != v {
+			t.Errorf("the version of %v is given as the one of %v, %q", v.Saved, got.Saved, i.Text)
+		}
+	}
+}
+
 // "Two saves at once, a save sent again after a lost answer: one version each, none doubled." An old one brought back over a
 // newer state is refused like any other save.
 func TestVersions_Concurrent(t *testing.T) {
@@ -277,19 +427,11 @@ func TestVersions_forget(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	const key, theirs = "sentinel-of-ann-0123456789", "sentinel-of-the-user-0123456789"
-	in := func(what string) bool { // the raw file, packed or not
-		t.Helper()
-		c.stop()
-		defer c.open()
-		data, err := os.ReadFile(filepath.Join(c.dir, "sqlite-live", "app.db"))
-		ok(t, err)
-		return bytes.Contains(data, []byte(what))
-	}
 	d := c.document("ann", atX, "the key is "+key).ID
 	c.save("user", d, theirs)
 	c.save("ann", d, "the key is not here")
 	c.hand("user", d, "ann")
-	if !in(key) { // a short text is packed as it is
+	if !c.inFile(key) {
 		t.Fatal("the version is not found in the file, so this test cannot see whether it goes")
 	}
 	p := c.edit("ann", store.Edit{Item: d, Text: new("nor here"), Forget: true})
@@ -300,7 +442,7 @@ func TestVersions_forget(t *testing.T) {
 	if did, err := c.Night(t.Context()); err != nil || !did {
 		t.Fatalf("Night() = %t, %v", did, err)
 	}
-	if in(key) {
+	if c.inFile(key) {
 		t.Error("it is still in the file")
 	}
 	if p = c.edit("user", store.Edit{Item: d, Forget: true}); len(c.versions("ann", d)) != 0 || p.Versions != 0 {
@@ -308,7 +450,7 @@ func TestVersions_forget(t *testing.T) {
 	}
 	c.forward(day)
 	_, err := c.Night(t.Context())
-	if ok(t, err); in(theirs) {
+	if ok(t, err); c.inFile(theirs) {
 		t.Error("what the user wrote is still in the file")
 	}
 	if i, v := c.then("ann", d, c.now().Add(-9*day)); i.Text != "nor here" || !v.Current {

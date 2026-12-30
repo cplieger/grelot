@@ -80,9 +80,13 @@ func (all rows) above(i row, is func(row) bool) bool {
 	return false
 }
 
-// said is the question to the user that they have said this in, 0 for anything else: "everything the user wrote in it".
-func (all rows) said(i row) (in int64) {
-	if i.author == rule.User && !i.back {
+// said is the question to the user in which they have written this, 0 for anything else: "everything the user wrote in it",
+// whoever made the item: the one that it answers, or else the nearest one that it lies in.
+func (l *ledger) said(all rows, i row) (in int64) {
+	if _, wrote := l.handed[i.id]; wrote && !i.back {
+		if q := all[i.answers]; q.asks && q.toUser && q.root == i.root {
+			return q.id
+		}
 		all.above(i, func(q row) bool {
 			if q.asks && q.toUser {
 				in = q.id
@@ -129,10 +133,11 @@ type ledger struct {
 	touched   map[int64]int64    // when somebody last said something in it, or moved, finished or dropped something
 	unheard   map[int64]bool     // the roots that somebody has still to read something in
 	over      map[int64]int64    // when a root ended
-	handed    map[int64]string   // what the user wrote, as they handed it in, and of a document who changed it last
+	handed    map[int64]string   // what the user wrote in an item, as they handed it in last
 	words     map[int64]string   // what of that is in questions to them, and was not taken back
 	sentences map[int64][]string // what they closed a question with
 	changed   int64              // what the user has rewritten just now
+	older     func(int64) bool   // whether an older version of a document says what the user handed in last
 	chosen    map[int64]string   // what the answers to a question come to, for one that is closed as it was then
 }
 
@@ -237,19 +242,19 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 		is, there := l.is[i.id]
 		want := i
 		want.left, want.answers, want.keep = true, 0, 0
-		switch q := l.was.said(i); {
+		switch q := l.said(l.was, i); {
 		case i.line():
 			lines++
 			if want.parent = root.id; i.id == root.id {
 				want.parent = 0
 			}
 			if q != 0 {
-				want.parent, want.answers = q, q
+				want.parent, want.answers, want.text = q, q, l.handed[i.id]
 			} else if !i.asks {
 				want.text = ""
 			}
 		case q != 0:
-			want.parent, want.answers, want.by, want.chosen = q, q, 0, ""
+			want.parent, want.answers, want.by, want.chosen, want.author, want.text = q, q, 0, "", rule.User, l.handed[i.id]
 			want.document, want.asks, want.state, want.result, want.owner, want.finished, want.closed = false, false, "", "", 0, 0, 0
 			is.by = 0
 		case i.id != root.id:
@@ -291,8 +296,13 @@ func (l *ledger) ofTheUser(says func(row, string, ...any)) {
 	for id, text := range l.words {
 		if ended := l.over[l.was[id].root]; ended != 0 && l.at >= ended+365*inDays {
 			delete(l.words, id)
-		} else if l.is[id].text != text {
+		} else if i := l.is[id]; i.text != text && (!i.document || !l.older(id)) {
 			says(l.was[id], "the user wrote %q in a question to them, and there is %q", text, l.is[id].text)
+		}
+	}
+	for id, text := range l.handed {
+		if i, there := l.is[id]; there && !i.left && !i.back && !i.document && i.text != text {
+			says(i, "the user wrote %q in it last, and there is %q", text, i.text)
 		}
 	}
 	all := slices.Collect(maps.Values(l.is))
@@ -324,7 +334,7 @@ func (l *ledger) notes(is rows) {
 		case i.left:
 		case i.back:
 			delete(l.words, id)
-		case known && id == l.changed, !known && is.said(i) != 0:
+		case known && id == l.changed, !known && l.said(is, i) != 0:
 			l.words[id] = l.handed[id]
 		}
 		if _, known := l.chosen[id]; i.asks && (i.closed == 0 || !known) {
@@ -505,6 +515,11 @@ func (p *everybody) step() string {
 		said = p.was[id].owner != by.Agent || p.was[id].state.Finished()
 		what = fmt.Sprintf("takes %d", id)
 		got, err = p.Take(ctx, store.Hand{By: by, Item: id})
+	case n < 72: // the user gives on what is theirs
+		id = p.one(func(i row) bool { return i.document && i.owner == rule.User })
+		said, by.Agent = p.was[id].owner != p.id[names[1]], rule.User
+		what = fmt.Sprintf("gives %d to %s", id, names[1])
+		got, err = p.Give(ctx, store.Hand{By: by, Item: id, To: names[1]})
 	case n < 76:
 		switch p.IntN(4) {
 		case 0, 1: // an answer, or what lies in a question
@@ -527,10 +542,20 @@ func (p *everybody) step() string {
 		switch p.IntN(4) {
 		case 0:
 			id = p.all[len(p.all)-1-p.IntN(min(3, len(p.all)))]
-		case 1: // what the user wrote, which is work since or a document
-			id = p.one(func(i row) bool { return i.author == rule.User && (i.unfinished() || i.document) && p.was.said(i) != 0 })
+		case 1, 2: // what the user wrote, which is work or a document
+			id = p.one(func(i row) bool {
+				_, wrote := p.handed[i.id]
+				return wrote && (i.unfinished() || i.document && i.state == "") && (p.IntN(2) == 0 || p.said(p.was, i) != 0)
+			})
+		default: // the same of anybody
+			id = p.one(func(i row) bool { return i.unfinished() || i.document })
 		}
-		if p.IntN(3) > 0 {
+		switch p.IntN(4) {
+		case 0:
+			by.Agent = rule.User
+		case 1:
+			by.Agent = p.was[id].owner
+		case 2:
 			by.Agent = p.was[id].author
 		}
 		new := "in other words, " + text
@@ -539,7 +564,7 @@ func (p *everybody) step() string {
 		}
 		what = fmt.Sprintf("writes %q in %d", new, id)
 		got, err = p.Change(ctx, store.Edit{By: by, Item: id, Text: &new})
-		if err == nil && (by.Agent == rule.User || p.was[id].document) {
+		if err == nil && by.Agent == rule.User {
 			p.handed[id], p.changed = new, id
 		}
 	case n < 83:
@@ -699,7 +724,20 @@ func TestLeft_random(t *testing.T) {
 				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, handed: map[int64]string{}, words: map[int64]string{}, sentences: map[int64][]string{}, chosen: map[int64]string{},
 			}}
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
-			p.all = []int64{p.task("ann", atX), p.post("ann", toEve, "text").Item.ID}
+			p.older = func(id int64) bool {
+				return slices.ContainsFunc(p.versions("user", id), func(v store.Version) bool {
+					s, err := p.Look(t.Context(), p.by("user"), id, store.Part{Then: v.Saved}) // to open it would move the end
+					ok(t, err)
+					return s.Item.Text == p.handed[id]
+				})
+			}
+			// The user has written a document into a question to them, and eve has it now.
+			root := p.task("ann", atX)
+			q := p.ask("ann", in(root), store.Ask{Who: []string{"user"}}).ID
+			d := p.document("user", in(q), "text of the user").ID
+			p.hand("user", d, "eve")
+			p.handed[d], p.words[d] = "text of the user", "text of the user"
+			p.all = []int64{root, q, d, p.post("ann", toEve, "text").Item.ID}
 			p.is = p.rows()
 			for n := range 120 {
 				p.log = append(p.log, p.step())

@@ -571,6 +571,20 @@ func TestChange_whatTheUserWrote(t *testing.T) {
 		}
 	}
 	c.drop("eve", free)
+	// Who made the item does not count, only who wrote what it says now.
+	mine := c.task("ann", atX)
+	c.edit("ann", store.Edit{Item: mine, Text: new("as ann sees it")})
+	c.edit("user", store.Edit{Item: mine, Text: new("in my words")})
+	c.edit("ann", store.Edit{Item: mine, Needs: whole()})
+	for _, e := range []store.Edit{{Text: new("as ann sees it")}, {Title: new("another title")}} {
+		e.By, e.Item = c.by("ann"), mine
+		_, err := c.Change(t.Context(), e)
+		refused(t, err, store.UsersWords)
+	}
+	if got := c.show("eve", mine).Item.Text; got != "in my words" {
+		t.Errorf("the user has reworded the task of ann, and it says %q", got)
+	}
+	c.edit("user", store.Edit{Item: mine, Text: new("once more")})
 	d := c.document("user", atX, "a design").ID
 	c.hand("user", d, "eve")
 	c.save("eve", d, "a better design")

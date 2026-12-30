@@ -11,8 +11,12 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// noteOpened is what is written down when something is open again.
-const noteOpened = "opened"
+// What is written down when something is open again, done or dropped.
+const (
+	noteOpened  = "opened"
+	noteDone    = "done"
+	noteDropped = "dropped"
+)
 
 // wave is what follows from one thing that somebody did, or the clock with nobody: work that is
 // finished or open again because of it, work that can start now, and who hears of all this.
