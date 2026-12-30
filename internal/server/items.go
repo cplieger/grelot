@@ -119,7 +119,7 @@ func itemRows() []row {
 		once(row{
 			helpers: true,
 			Name:    "items.done", Method: http.MethodPost, Path: pathItems + "/{id}/done", Summary: "Finish work, or close a question",
-			Description: explained("Closes a question, by the one who asked or the user: answers do not count any more, work that needs it goes on, and all who were asked find it in their inbox. One that is over gets its sentence with it. Finishes work, by its owner. Whoever finishes what nobody has is its owner from then on. Who has something that needed it hears of it. Work with other work in it is finished by itself with the last of that, and this gives it its sentence. The `tag` stays. Send it with an Idempotency-Key.",
+			Description: explained("Closes a question, by the one who asked or the user: answers do not count any more, work that needs it goes on, and all who were asked find it in their inbox. One that is over gets its sentence with it. What the user says to the question of an agent is an answer of theirs, and no such sentence. Finishes work, by its owner. Whoever finishes what nobody has is its owner from then on. Who has something that needed it hears of it. Work with other work in it is finished by itself with the last of that, and this gives it its sentence. The `tag` stays. Send it with an Idempotency-Key.",
 				"`result`: what came of it, in one line of at most 280 characters.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoWork, store.StillOpen, store.Dropped, store.TakenBack, store.Over},

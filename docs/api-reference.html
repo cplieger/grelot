@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="b1c1a8fd496b61f4">
+<meta name="document-digest" content="a41544f153aa1f53">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1139,7 +1139,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opItemsDone"><code>POST /api/items/{id}/done</code> items.done</h3>
 <p>Finish work, or close a question</p>
-<p>Closes a question, by the one who asked or the user: answers do not count any more, work that needs it goes on, and all who were asked find it in their inbox. One that is over gets its sentence with it. Finishes work, by its owner. Whoever finishes what nobody has is its owner from then on. Who has something that needed it hears of it. Work with other work in it is finished by itself with the last of that, and this gives it its sentence. The <code>tag</code> stays. Send it with an Idempotency-Key.</p>
+<p>Closes a question, by the one who asked or the user: answers do not count any more, work that needs it goes on, and all who were asked find it in their inbox. One that is over gets its sentence with it. What the user says to the question of an agent is an answer of theirs, and no such sentence. Finishes work, by its owner. Whoever finishes what nobody has is its owner from then on. Who has something that needed it hears of it. Work with other work in it is finished by itself with the last of that, and this gives it its sentence. The <code>tag</code> stays. Send it with an Idempotency-Key.</p>
 <ul>
 <li><code>result</code>: what came of it, in one line of at most 280 characters.</li>
 </ul>
