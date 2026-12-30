@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -150,6 +151,45 @@ func TestCommands_areParseSafe(t *testing.T) {
 		}
 		checkSafe(t, name, spans(string(b)))
 	}
+	pages := []string{"../../README.md"}
+	for _, where := range []string{"../../docs/*.md", "../../docs/hosts/*.md"} {
+		more, _ := filepath.Glob(where)
+		pages = append(pages, more...)
+	}
+	n = 0
+	for _, name := range pages {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commands := inPage(string(b))
+		n += len(commands)
+		checkSafe(t, name, commands)
+	}
+	if n < 30 {
+		t.Errorf("found %d commands in the docs", n)
+	}
+}
+
+// inPage are the commands in a page: those between ticks in a line, but for two in one, and those in a block of code.
+func inPage(page string) (all []string) {
+	block := false
+	for l := range strings.Lines(page) {
+		l = strings.TrimSpace(l)
+		switch _, piped, is := strings.Cut(l, "| grelot "); {
+		case strings.HasPrefix(l, "```"):
+			block = !block
+		case !block:
+			line := strings.NewReplacer("[", "", "]", "", `\\|`, " ").Replace(l)
+			all = append(all, slices.DeleteFunc(spans(line), func(c string) bool { return strings.Contains(c, "&&") })...)
+		case strings.HasPrefix(l, "grelot "):
+			l, _, _ = strings.Cut(l, "  #")
+			all = append(all, l)
+		case is:
+			all = append(all, "grelot "+piped)
+		}
+	}
+	return all
 }
 
 // What stands in a printed command is what bash reads there, and PowerShell and the check in

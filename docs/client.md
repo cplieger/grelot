@@ -77,8 +77,10 @@ cosign verify-blob \
 With Go 1.27.3 or later:
 
 ```sh
-go install github.com/cplieger/grelot/cmd/grelot@v1.2.3
+go install github.com/cplieger/grelot/cmd/grelot@main
 ```
+
+In place of `main` you can name a commit. A version number works only for version 1, because the module path of version 2 does not carry its number.
 
 The client is the program `cmd/grelot` of the module. The other one, `grelotd`, is the server, which runs only in the image. A version from before the two were split installs from `github.com/cplieger/grelot@<version>` instead. This puts `grelot` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is unset. Make sure that folder is on the `PATH` your coding tool's shell gets.
 
