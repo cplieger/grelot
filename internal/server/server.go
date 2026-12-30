@@ -17,11 +17,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/docs"

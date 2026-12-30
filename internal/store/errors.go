@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 )
 
 // Why a call is refused, each with the facts that come with it. Any error without such a

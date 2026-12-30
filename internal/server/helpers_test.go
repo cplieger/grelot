@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )

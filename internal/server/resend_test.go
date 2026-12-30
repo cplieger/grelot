@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )

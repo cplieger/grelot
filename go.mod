@@ -3,30 +3,21 @@ module github.com/cplieger/grelot
 go 1.27.5
 
 require (
-	github.com/cplieger/go/envx/v3 v3.0.0-dev.25
-	github.com/cplieger/go/errcode v1.0.0-dev.10
-	github.com/cplieger/go/health/v2 v2.1.0-dev.18
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.43
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.86
-	github.com/cplieger/go/httpwire v1.0.0-dev.116
-	github.com/cplieger/go/masked v1.1.0-dev.5
+	github.com/cplieger/go/core v1.0.0-dev.4
+	github.com/cplieger/go/health/v2 v2.1.0-dev.19
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.45
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.89
+	github.com/cplieger/go/httpwire v1.0.0-dev.120
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.7
-	github.com/cplieger/go/sealed/v2 v2.0.0-dev.21
-	github.com/cplieger/go/slogx v1.2.0-dev.8
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.11
-	github.com/cplieger/go/storewire v1.0.0-dev.5
-	github.com/cplieger/go/textsafe v1.2.0-dev.4
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.101
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.14
+	github.com/cplieger/go/storewire v1.0.0-dev.7.0.20261230010951-5097c0b683c7
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.103.0.20261230010951-5097c0b683c7
 )
 
 require (
-	github.com/cplieger/go/filesafe v1.3.0-dev.24 // indirect
-	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.3 // indirect
-	github.com/cplieger/go/pathinside v1.2.0-dev.4 // indirect
-	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.49 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.25 // indirect
-	github.com/cplieger/go/urlform v1.3.0-dev.6 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.52 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.27 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

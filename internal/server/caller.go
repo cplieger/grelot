@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
