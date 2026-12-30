@@ -285,7 +285,7 @@ func (w work) numbers(ctx context.Context, query string, reader int64, p Page, a
 }
 
 func (w work) items(ctx context.Context, query string, args ...any) ([]Item, error) {
-	return sqlitestore.All(ctx, w, func(r *sql.Rows) (Item, error) { return scanItem(r) }, query, args...)
+	return sqlitestore.All(ctx, w, func(r *sql.Rows) (Item, error) { return w.scanItem(r) }, query, args...)
 }
 
 // Shown is an opened item.

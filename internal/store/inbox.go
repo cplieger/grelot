@@ -118,7 +118,7 @@ func (s *Store) Again(ctx context.Context, agent int64) (Inbox, error) {
 			return Inbox{}, err
 		}
 		page, err := sqlitestore.All(ctx, w, func(r *sql.Rows) (Entry, error) {
-			e, _, err := scanEntry(r)
+			e, _, err := w.scanEntry(r)
 			return e, err
 		}, lastEntries, agent, whole)
 		if err != nil {
@@ -153,7 +153,7 @@ func (w work) page(ctx context.Context, agent int64, bytes int) (in Inbox, err e
 	}
 	defer rows.Close()
 	for rows.Next() {
-		e, id, err := scanEntry(rows)
+		e, id, err := w.scanEntry(rows)
 		if err != nil {
 			return in, err
 		}
@@ -173,8 +173,8 @@ func (w work) page(ctx context.Context, agent int64, bytes int) (in Inbox, err e
 	return in, rows.Err()
 }
 
-func scanEntry(r *sql.Rows) (e Entry, news int64, err error) {
-	e.Item, err = scanItem(r, &e.Why, &e.Wakes, &news)
+func (w work) scanEntry(r *sql.Rows) (e Entry, news int64, err error) {
+	e.Item, err = w.scanItem(r, &e.Why, &e.Wakes, &news)
 	return e, news, err
 }
 

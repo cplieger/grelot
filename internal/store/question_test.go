@@ -734,7 +734,14 @@ func TestQuestion_isOver(t *testing.T) {
 	}
 	c := newCast(t)
 	q := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: 30 * time.Minute}).ID
-	c.forward(30 * time.Minute)
+	c.forward(30*time.Minute - time.Millisecond)
+	if i := c.show("eve", q).Item; !i.Question.Closed.IsZero() || !i.Can(c.by("ann"), c.now()).Closes {
+		t.Errorf("before its time it is %+v", i.Question)
+	}
+	c.forward(time.Millisecond)
+	if i := c.show("eve", q).Item; !i.Question.Closed.Equal(c.now()) || i.Question.Asked[0].Waits || i.Can(c.by("ann"), c.now()).Closes || i.Can(c.by("ann"), c.now()).Drop == nil {
+		t.Errorf("its time is over, and it is %+v", i.Question)
+	}
 	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: q, Ask: &store.Ask{Closes: day}})
 	refused(t, err, store.WasClosed)
 	_, err = c.Drop(t.Context(), c.by("ann"), q, "")
@@ -742,6 +749,23 @@ func TestQuestion_isOver(t *testing.T) {
 	c.news("ann")
 	if p := c.done("ann", q); p.Item.Result != "it works" || len(c.news("ann")) != 0 {
 		t.Errorf("it is %+v, and ann hears of it", p.Item)
+	}
+}
+
+// The one who asked has heard that all have answered, an hour before the end. A clock that is put back by that hour takes both
+// along, so the end is told all the same.
+func TestQuestion_clockIsPutBack(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	q := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: time.Hour}).ID
+	c.reply("eve", q, "so")
+	c.news("ann")
+	c.clock.forward(-time.Hour)
+	ok(t, c.Beat(t.Context()))
+	c.forward(time.Hour)
+	ok(t, c.Due(t.Context()))
+	if got := c.news("ann"); !slices.Equal(got, []string{fmt.Sprintf("ended %d", q)}) {
+		t.Errorf("ann hears %q, want that it has ended", got)
 	}
 }
 

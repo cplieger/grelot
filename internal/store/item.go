@@ -136,7 +136,7 @@ const (
 	whole = 1 << 30
 )
 
-func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
+func (w work) scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var said int64
 	var ends, last maybe
 	var to, needs, question string
@@ -146,7 +146,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line, &question,
 	}, into, more)...)
 	if err == nil {
-		err = errors.Join(json.Unmarshal([]byte(to), &i.At.To), i.read(needs), i.asked(question), done())
+		err = errors.Join(json.Unmarshal([]byte(to), &i.At.To), i.read(needs), i.asked(question, w.now), done())
 	}
 	i.Said, i.Ends, i.Last.Created = at(said), ends.Time, last.Time
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")

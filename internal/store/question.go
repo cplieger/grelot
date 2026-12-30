@@ -421,8 +421,8 @@ const (
 			'Asked', json((select json_group_array(json_object('Name', g.name, 'At', q.answered_at, 'Waits', q.waits, 'Chosen', json(q.choice)) order by g.name) from asked q cross join agents g on g.id = q.who where q.item = i.id))))`
 )
 
-// asked takes a question as the query gives it.
-func (i *Item) asked(question string) error {
+// asked takes a question as the query gives it. One whose time is over is closed, also before the clock has come by.
+func (i *Item) asked(question string, now int64) error {
 	if question == "" {
 		return nil
 	}
@@ -438,6 +438,9 @@ func (i *Item) asked(question string) error {
 		Rows, Enough int
 	}
 	err := json.Unmarshal([]byte(question), &q)
+	if q.Closed == nil && q.Closes != nil && *q.Closes <= now {
+		q.Closed, i.facts.Ended = q.Closes, true
+	}
 	i.Question = &Question{Closes: when(q.Closes), Closed: when(q.Closed), Choices: q.Choices, Rows: q.Rows, Enough: q.Enough}
 	for _, a := range q.Asked {
 		i.Question.Asked = append(i.Question.Asked, Asked{At: when(a.At), Name: a.Name, Chosen: a.Chosen, Waits: a.Waits == 1 && q.Closed == nil})
