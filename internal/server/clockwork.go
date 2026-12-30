@@ -19,8 +19,8 @@ const beat = time.Minute
 func (s *Server) Healthz() http.Handler {
 	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
 	return health.CheckHandler(
-		health.Check{Signal: s.clock, Reason: "the store does not take what is new"},
-		health.Check{Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
+		health.Check{Name: "store", Signal: s.clock, Reason: "the store does not take what is new"},
+		health.Check{Name: "clock", Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
 	)
 }
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="f22ea56f5dc48597">
+<meta name="document-digest" content="7ec54c920c5bfc05">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -83,60 +83,60 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaAgents">Area <code>agents</code></a>
 <ul>
-<li><a href="#opAgentsList"><code>GET /api/agents</code> agents.list</a></li>
-<li><a href="#opAgentsRegister"><code>POST /api/register</code> agents.register</a></li>
+<li><a href="#opAgentsList"><code>GET /api/agents</code> agents.list</a> - List the agents</li>
+<li><a href="#opAgentsRegister"><code>POST /api/register</code> agents.register</a> - Make a session known under a name</li>
 </ul>
 </li>
 <li><a href="#areaDocument">Area <code>document</code></a>
 <ul>
-<li><a href="#opDocumentApiCatalog"><code>GET /.well-known/api-catalog</code> document.api_catalog</a></li>
-<li><a href="#opDocumentGet"><code>GET /api/openapi.json</code> document.get</a></li>
-<li><a href="#opDocumentReference"><code>GET /api/reference</code> document.reference</a></li>
-<li><a href="#opDocumentVersion"><code>GET /api/version</code> document.version</a></li>
+<li><a href="#opDocumentApiCatalog"><code>GET /.well-known/api-catalog</code> document.api_catalog</a> - Read the API catalog</li>
+<li><a href="#opDocumentGet"><code>GET /api/openapi.json</code> document.get</a> - Read the API document</li>
+<li><a href="#opDocumentReference"><code>GET /api/reference</code> document.reference</a> - Read the API reference</li>
+<li><a href="#opDocumentVersion"><code>GET /api/version</code> document.version</a> - Read the API version</li>
 </ul>
 </li>
 <li><a href="#areaEvents">Area <code>events</code></a>
 <ul>
-<li><a href="#opEventsHold"><code>POST /api/events/hold</code> events.hold</a></li>
-<li><a href="#opEventsWait"><code>POST /api/events/wait</code> events.wait</a></li>
+<li><a href="#opEventsHold"><code>POST /api/events/hold</code> events.hold</a> - Ask whether a turn can end</li>
+<li><a href="#opEventsWait"><code>POST /api/events/wait</code> events.wait</a> - Wait until the agent has to be woken</li>
 </ul>
 </li>
 <li><a href="#areaFollows">Area <code>follows</code></a>
 <ul>
-<li><a href="#opFollowsAdd"><code>POST /api/follows/add</code> follows.add</a></li>
-<li><a href="#opFollowsDelete"><code>DELETE /api/follows</code> follows.delete</a></li>
+<li><a href="#opFollowsAdd"><code>POST /api/follows/add</code> follows.add</a> - Follow a path or an item</li>
+<li><a href="#opFollowsDelete"><code>DELETE /api/follows</code> follows.delete</a> - Stop following</li>
 </ul>
 </li>
 <li><a href="#areaInbox">Area <code>inbox</code></a>
 <ul>
-<li><a href="#opInboxGet"><code>GET /api/inbox</code> inbox.get</a></li>
-<li><a href="#opInboxRead"><code>POST /api/inbox/read</code> inbox.read</a></li>
+<li><a href="#opInboxGet"><code>GET /api/inbox</code> inbox.get</a> - Read what is new</li>
+<li><a href="#opInboxRead"><code>POST /api/inbox/read</code> inbox.read</a> - Confirm a page of the inbox</li>
 </ul>
 </li>
 <li><a href="#areaItems">Area <code>items</code></a>
 <ul>
-<li><a href="#opItemsCreate"><code>POST /api/items</code> items.create</a></li>
-<li><a href="#opItemsDone"><code>POST /api/items/{id}/done</code> items.done</a></li>
-<li><a href="#opItemsDrop"><code>POST /api/items/{id}/drop</code> items.drop</a></li>
-<li><a href="#opItemsFreeTake"><code>POST /api/items/take</code> items.free.take</a></li>
-<li><a href="#opItemsGet"><code>GET /api/items/{id}</code> items.get</a></li>
-<li><a href="#opItemsGive"><code>POST /api/items/{id}/give</code> items.give</a></li>
-<li><a href="#opItemsList"><code>GET /api/items</code> items.list</a></li>
-<li><a href="#opItemsSave"><code>PUT /api/items/{id}</code> items.save</a></li>
-<li><a href="#opItemsTake"><code>POST /api/items/{id}/take</code> items.take</a></li>
-<li><a href="#opItemsVersions"><code>GET /api/items/{id}/versions</code> items.versions</a></li>
+<li><a href="#opItemsCreate"><code>POST /api/items</code> items.create</a> - Post something new, or answer</li>
+<li><a href="#opItemsDone"><code>POST /api/items/{id}/done</code> items.done</a> - Finish work, or close a question</li>
+<li><a href="#opItemsDrop"><code>POST /api/items/{id}/drop</code> items.drop</a> - Take an item back</li>
+<li><a href="#opItemsFreeTake"><code>POST /api/items/take</code> items.free.take</a> - Take the next free task</li>
+<li><a href="#opItemsGet"><code>GET /api/items/{id}</code> items.get</a> - Open an item</li>
+<li><a href="#opItemsGive"><code>POST /api/items/{id}/give</code> items.give</a> - Give work or a document to somebody</li>
+<li><a href="#opItemsList"><code>GET /api/items</code> items.list</a> - List items, or search</li>
+<li><a href="#opItemsSave"><code>PUT /api/items/{id}</code> items.save</a> - Change an item</li>
+<li><a href="#opItemsTake"><code>POST /api/items/{id}/take</code> items.take</a> - Take work, or a document</li>
+<li><a href="#opItemsVersions"><code>GET /api/items/{id}/versions</code> items.versions</a> - List the older versions of a document or work</li>
 </ul>
 </li>
 <li><a href="#areaLifecycle">Area <code>lifecycle</code></a>
 <ul>
-<li><a href="#opLifecycleReport"><code>POST /api/lifecycle/report</code> lifecycle.report</a></li>
+<li><a href="#opLifecycleReport"><code>POST /api/lifecycle/report</code> lifecycle.report</a> - Say what has happened to a session</li>
 </ul>
 </li>
 <li><a href="#areaMe">Area <code>me</code></a>
 <ul>
-<li><a href="#opMeChange"><code>POST /api/me/change</code> me.change</a></li>
-<li><a href="#opMeGet"><code>GET /api/me</code> me.get</a></li>
-<li><a href="#opMeLeave"><code>POST /api/me/leave</code> me.leave</a></li>
+<li><a href="#opMeChange"><code>POST /api/me/change</code> me.change</a> - Change what one says about oneself</li>
+<li><a href="#opMeGet"><code>GET /api/me</code> me.get</a> - Read who one is</li>
+<li><a href="#opMeLeave"><code>POST /api/me/leave</code> me.leave</a> - End one&#39;s name</li>
 </ul>
 </li>
 <li><a href="#errors">Errors</a></li>
@@ -318,7 +318,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>A List row&#39;s query takes <code>cursor</code> (at most 1,416 bytes) and <code>limit</code> (1 to 200, 50 when absent). Its answer is:</p>
 <pre><code>{&#34;items&#34;: [{&#34;id&#34;: &#34;j1&#34;}, {&#34;id&#34;: &#34;j2&#34;}], &#34;offset&#34;: 2, &#34;total&#34;: 5, &#34;next_cursor&#34;: &#34;...&#34;, &#34;prev_cursor&#34;: &#34;...&#34;}</code></pre>
 <p><code>offset</code> is the count of items before the page&#39;s first and <code>total</code> the count matching the query at this read, at most 999,999,999,999,999. <code>prev_cursor</code> is absent exactly when <code>offset</code> is 0, and <code>next_cursor</code> exactly when the page ends at <code>total</code>. A <code>prev_cursor</code> answers the <code>limit</code> items before the page in list order, or the first page when fewer precede it. The server refuses, as <code>internal_error</code>, a page that breaks these rules, a page holding more items than the request&#39;s <code>limit</code>, and a page with no items that names a <code>next_cursor</code>, which a client following cursors would read forever.</p>
-<p>A cursor is a <a href="https://github.com/cplieger/go/tree/dev/core/sealed">go/sealed</a> value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most <code>sealed.ExpiringLen(1 &#43; 1,024)</code>, 1,416 bytes. Its purpose binds it to the row&#39;s name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row&#39;s path wildcards as routed, the query parameters other than the page&#39;s as <code>url.ParseQuery</code> gives them, before they convert to the row&#39;s fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not <code>Public</code> the owner <code>WithCursorOwner</code> names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers <code>cursor_invalid</code>, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key (<a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer"><code>WithSealer</code></a>). A sealer that holds no key, such as the <code>Sealer</code> of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks <code>sealing_key_unavailable</code> (503) before its handler runs and before the cursor&#39;s length is checked. When the key is lost after that check, <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor"><code>OpenCursor</code></a> answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is <code>no_effect</code> and <code>pre_lookup</code>, and every <code>List</code> row&#39;s union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes <code>SealNext</code> and <code>SealPrev</code> return an error. A handler that returns it answers <code>internal_error</code> unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a <code>cursor_invalid</code> or <code>sealing_key_unavailable</code> that <code>OpenCursor</code> did not issue, answers <code>internal_error</code>.</p>
+<p>A cursor is a <a href="https://github.com/cplieger/go/tree/dev/core/sealed">go/sealed</a> value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most <code>sealed.ExpiringLen(1 &#43; 1,024)</code>, 1,416 bytes. Its purpose binds it to the row&#39;s name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row&#39;s path wildcards as routed, the query parameters other than the page&#39;s and <code>counts</code> as <code>url.ParseQuery</code> gives them, before they convert to the row&#39;s fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not <code>Public</code> the owner <code>WithCursorOwner</code> names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers <code>cursor_invalid</code>, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key (<a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer"><code>WithSealer</code></a>). A sealer that holds no key, such as the <code>Sealer</code> of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks <code>sealing_key_unavailable</code> (503) before its handler runs and before the cursor&#39;s length is checked. When the key is lost after that check, <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor"><code>OpenCursor</code></a> answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is <code>no_effect</code> and <code>pre_lookup</code>, and every <code>List</code> row&#39;s union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes <code>SealNext</code> and <code>SealPrev</code> return an error. A handler that returns it answers <code>internal_error</code> unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a <code>cursor_invalid</code> or <code>sealing_key_unavailable</code> that <code>OpenCursor</code> did not issue, answers <code>internal_error</code>.</p>
 <p><a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal"><code>Seal</code></a> and <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Open"><code>Open</code></a> use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl <code>Seal</code> was given.</p>
 <h3 id="conceptIdempotency">Idempotency keys</h3>
 <p>A <code>Keyed</code> row requires one <code>Idempotency-Key</code> field line holding one quoted string of 22 to 255 base64url characters (<a href="https://www.rfc-editor.org/rfc/rfc4648">RFC 4648</a> section 5; a UUID passes), with any spaces or tabs around it. The server checks the key&#39;s spelling and length alone. It checks the key after the path&#39;s empty and dot-segment values, the media type, the body&#39;s size and JSON form and <code>If-Match</code>, so a request one of those refuses gets that refusal first, or <code>wire_mismatch</code> when this API does not serve the version it names, and before any lookup. The path, query, headers and body are read into the row&#39;s types only once the lookup lets the request run. A missing key answers <code>idempotency_key_required</code>. A key outside that grammar, or more than one <code>Idempotency-Key</code> field line, answers <code>idempotency_key_invalid</code>. Any other row refuses the header with <code>idempotency_key_unsupported</code>, but for a row with <code>x-admitted-by</code>, which gives a resend no protection and may ignore the header. A key is held per row and key, and its record carries a digest of the admitting principal&#39;s kind and credential, which every lookup compares, so one principal never replays another&#39;s answer.</p>

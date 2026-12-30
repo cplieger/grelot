@@ -15,39 +15,39 @@ Version\: `1.0`
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `agents`](#area-agents)
-  - [`GET /api/agents` agents.list](#get-apiagents-agentslist)
-  - [`POST /api/register` agents.register](#post-apiregister-agentsregister)
+  - [`GET /api/agents` agents.list](#get-apiagents-agentslist) - List the agents
+  - [`POST /api/register` agents.register](#post-apiregister-agentsregister) - Make a session known under a name
 - [Area `document`](#area-document)
-  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
-  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget)
-  - [`GET /api/reference` document.reference](#get-apireference-documentreference)
-  - [`GET /api/version` document.version](#get-apiversion-documentversion)
+  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog) - Read the API catalog
+  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
+  - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
+  - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
 - [Area `events`](#area-events)
-  - [`POST /api/events/hold` events.hold](#post-apieventshold-eventshold)
-  - [`POST /api/events/wait` events.wait](#post-apieventswait-eventswait)
+  - [`POST /api/events/hold` events.hold](#post-apieventshold-eventshold) - Ask whether a turn can end
+  - [`POST /api/events/wait` events.wait](#post-apieventswait-eventswait) - Wait until the agent has to be woken
 - [Area `follows`](#area-follows)
-  - [`POST /api/follows/add` follows.add](#post-apifollowsadd-followsadd)
-  - [`DELETE /api/follows` follows.delete](#delete-apifollows-followsdelete)
+  - [`POST /api/follows/add` follows.add](#post-apifollowsadd-followsadd) - Follow a path or an item
+  - [`DELETE /api/follows` follows.delete](#delete-apifollows-followsdelete) - Stop following
 - [Area `inbox`](#area-inbox)
-  - [`GET /api/inbox` inbox.get](#get-apiinbox-inboxget)
-  - [`POST /api/inbox/read` inbox.read](#post-apiinboxread-inboxread)
+  - [`GET /api/inbox` inbox.get](#get-apiinbox-inboxget) - Read what is new
+  - [`POST /api/inbox/read` inbox.read](#post-apiinboxread-inboxread) - Confirm a page of the inbox
 - [Area `items`](#area-items)
-  - [`POST /api/items` items.create](#post-apiitems-itemscreate)
-  - [`POST /api/items/{id}/done` items.done](#post-apiitemsiddone-itemsdone)
-  - [`POST /api/items/{id}/drop` items.drop](#post-apiitemsiddrop-itemsdrop)
-  - [`POST /api/items/take` items.free.take](#post-apiitemstake-itemsfreetake)
-  - [`GET /api/items/{id}` items.get](#get-apiitemsid-itemsget)
-  - [`POST /api/items/{id}/give` items.give](#post-apiitemsidgive-itemsgive)
-  - [`GET /api/items` items.list](#get-apiitems-itemslist)
-  - [`PUT /api/items/{id}` items.save](#put-apiitemsid-itemssave)
-  - [`POST /api/items/{id}/take` items.take](#post-apiitemsidtake-itemstake)
-  - [`GET /api/items/{id}/versions` items.versions](#get-apiitemsidversions-itemsversions)
+  - [`POST /api/items` items.create](#post-apiitems-itemscreate) - Post something new, or answer
+  - [`POST /api/items/{id}/done` items.done](#post-apiitemsiddone-itemsdone) - Finish work, or close a question
+  - [`POST /api/items/{id}/drop` items.drop](#post-apiitemsiddrop-itemsdrop) - Take an item back
+  - [`POST /api/items/take` items.free.take](#post-apiitemstake-itemsfreetake) - Take the next free task
+  - [`GET /api/items/{id}` items.get](#get-apiitemsid-itemsget) - Open an item
+  - [`POST /api/items/{id}/give` items.give](#post-apiitemsidgive-itemsgive) - Give work or a document to somebody
+  - [`GET /api/items` items.list](#get-apiitems-itemslist) - List items, or search
+  - [`PUT /api/items/{id}` items.save](#put-apiitemsid-itemssave) - Change an item
+  - [`POST /api/items/{id}/take` items.take](#post-apiitemsidtake-itemstake) - Take work, or a document
+  - [`GET /api/items/{id}/versions` items.versions](#get-apiitemsidversions-itemsversions) - List the older versions of a document or work
 - [Area `lifecycle`](#area-lifecycle)
-  - [`POST /api/lifecycle/report` lifecycle.report](#post-apilifecyclereport-lifecyclereport)
+  - [`POST /api/lifecycle/report` lifecycle.report](#post-apilifecyclereport-lifecyclereport) - Say what has happened to a session
 - [Area `me`](#area-me)
-  - [`POST /api/me/change` me.change](#post-apimechange-mechange)
-  - [`GET /api/me` me.get](#get-apime-meget)
-  - [`POST /api/me/leave` me.leave](#post-apimeleave-meleave)
+  - [`POST /api/me/change` me.change](#post-apimechange-mechange) - Change what one says about oneself
+  - [`GET /api/me` me.get](#get-apime-meget) - Read who one is
+  - [`POST /api/me/leave` me.leave](#post-apimeleave-meleave) - End one's name
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `Agent`](#shape-agent)
@@ -243,7 +243,7 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 
 `offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.
 
-A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
+A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's and `counts` as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
 
