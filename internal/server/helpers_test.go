@@ -24,11 +24,35 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
+// output is the log of a lab. The test reads and empties it while the server runs.
+type output struct {
+	buf bytes.Buffer
+	mu  sync.Mutex
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buf.Write(p)
+}
+
+func (o *output) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buf.String()
+}
+
+func (o *output) Reset() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.buf.Reset()
+}
+
 // lab is a server without a network, on a store of its own.
 type lab struct {
 	*Server
 	t        *testing.T
-	log      *bytes.Buffer
+	log      *output
 	end      func()
 	over     chan struct{} // closed when it ends
 	began    time.Time     // when the watcher of eve started
@@ -42,7 +66,7 @@ func newLab(t *testing.T) *lab { t.Helper(); return newLabIn(t, t.TempDir(), fal
 // newLabIn has its data in a folder, and makes backups if it should.
 func newLabIn(t *testing.T, dir string, backups bool) *lab {
 	t.Helper()
-	log := &bytes.Buffer{}
+	log := &output{}
 	logger := slog.New(slog.NewJSONHandler(log, nil))
 	c := store.Config{Dir: dir, Version: "test", Logger: logger, Disk: func(string) (int64, int64, error) { return 1 << 40, 1 << 41, nil }}
 	st, err := store.Open(t.Context(), c)
