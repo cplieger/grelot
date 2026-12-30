@@ -76,7 +76,7 @@ func onLine(t *testing.T, name string, test func(*line)) {
 			l.t.Error(err)
 		}
 		<-served
-		time.Sleep(time.Second) // a call that was given up holds its line for half of that
+		time.Sleep(Longest) // the client reads on in the body of a call that was given up, for as long as one piece of it takes
 	})
 }
 
