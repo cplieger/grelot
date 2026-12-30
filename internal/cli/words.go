@@ -348,12 +348,17 @@ func (r *run) whom(no *client.RefusedError) string {
 	return r.asked.name
 }
 
-const aPath = "the path"
+const (
+	aPath       = "the path"
+	fieldTitle  = "title"
+	fieldResult = "result"
+	fieldWhy    = "why"
+)
 
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
-	"description": "what you do (--desc)", "name": "the name", "title": "the title", "text": "the text",
-	"keep_ms": "--keep", "why": "the reason", "result": "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"description": "what you do (--desc)", "name": "the name", fieldTitle: "the title", "text": "the text",
+	"keep_ms": "--keep", fieldWhy: "the reason", fieldResult: "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 	"ask": "--ask", "choices": "--choices", "rows": "--rows", "closes_ms": "--closes", "closes_after": "--closes", "choice": "--choice",
 }
 
@@ -386,7 +391,7 @@ func (r *run) wrongFields(no *client.RefusedError) string {
 		switch {
 		case unfit[root+" "+f.Code] != "":
 			what = unfit[root+" "+f.Code]
-		case root == "title" && f.Code == "required" && r.command == cmdChange:
+		case root == fieldTitle && f.Code == "required" && r.command == cmdChange:
 			what = "work and a document have a title: give one with --title='<title>'"
 		case f.Code == "required":
 			what += " is missing"

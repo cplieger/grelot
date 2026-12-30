@@ -365,6 +365,7 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 		return &got, err
 	}
 	r.out.say("%s", done(&got))
+	r.secret(&got)
 	switch {
 	case got.Again:
 		r.out.say("Just this was saved already, by a try before.")
@@ -372,6 +373,9 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 		r.hearers(&got)
 	}
 	r.follows(&got)
+	if got.Unheard {
+		r.out.say("What others put at %s does not reach you: %s wakes you for it.", shownPath(got.Item.Path), r.toRun("`grelot follow` with that path", "follow", quoted(got.Item.Path)))
+	}
 	if res, err := r.paths(); err == nil {
 		if f, found := res.ScanLocal(ctx, text); found {
 			instead := "put into the text what stands there, or push it"
@@ -382,6 +386,36 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 		}
 	}
 	return &got, nil
+}
+
+// secret says where something that went out looks like a password or a key, and how to take it back: a message goes altogether,
+// all else gets other words.
+func (r *run) secret(p *wire.Posted) {
+	s := p.Secret
+	if s == nil {
+		return
+	}
+	id, field, back := digits(int64(s.Item)), s.Field[strings.LastIndex(s.Field, ".")+1:], "tell the user"
+	where := options[field]
+	if field == "text" {
+		where = fmt.Sprintf("line %d of the text", s.Line)
+	}
+	switch {
+	case field == fieldWhy && p.Item.State != "":
+		back = r.toRun("", cmdTake, id) + " brings it back, to be dropped with other words"
+	case field == fieldWhy:
+	case field == fieldResult:
+		back = r.toRun("", cmdDone, id, quoted("<what came of it>")) + " puts other words in its place"
+	case int64(s.Item) == int64(p.Item.ID) && p.Item.State == "" && !p.Item.Document && p.Item.Question == nil:
+		back = r.toRun("", "drop", id) + " takes it back, for one hour"
+	case field == fieldTitle:
+		back = r.toRun("", cmdChange, id, "--title='<title>'") + " gives it another one"
+	case p.Item.Document:
+		back = "take it out of the file that " + r.toRun("", "show", id, "--to='<folder>'") + " writes, and save that"
+	default:
+		back = r.toRun("", cmdChange, id, "--file='<file>'") + " puts another text in its place"
+	}
+	r.out.say("It looks as if a password or a key stands in %s (%s). If so, %s.", where, s.Kind, back)
 }
 
 func (r *run) hearers(p *wire.Posted) {

@@ -57,6 +57,7 @@ type Posted struct {
 	Missing []string // who is called, or would have heard of it, and is not there any more
 	Item    Item     // as it is now
 	Again   bool     // this change was saved before, and nothing happened now
+	Unheard bool     // it is the first at a path that its author neither follows nor works at: they hear of nothing new there
 
 	Numbers  map[string]int64 // of the parts that came with it, by their words
 	Finished []int64          // work that was finished with the last work in it
@@ -149,6 +150,9 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 	v := &wave{by: n.By}
 	news, cannot := fresh.event.Heard()
 	p, err := w.told(ctx, fresh.id, news, cannot, calls)
+	if err == nil && n.Where.Path != "" {
+		p.Unheard, err = w.unheardAt(ctx, &fresh.event, n.Where.Path, fresh.id)
+	}
 	if err != nil {
 		return p, err
 	}
@@ -170,6 +174,17 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 		p.Item, err = w.as(ctx, fresh.id)
 	}
 	return p, err
+}
+
+// unheardAt says whether this is the first item that an agent has put at a path which it neither follows nor works at. A helper
+// follows nothing: what is for it goes to its agent.
+func (w work) unheardAt(ctx context.Context, e *rule.Event, path string, id int64) (first bool, err error) {
+	me := e.By.Agent
+	if me == rule.User || e.By.Helper != "" || slices.Contains(e.Follow, me) || slices.Contains(e.Paths, me) {
+		return false, nil
+	}
+	first, _, err = one[bool](ctx, w, firstAt, me, path, id)
+	return first, err
 }
 
 // Reply says something to an item. An answer to an answer lies beside it.
@@ -425,6 +440,7 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (planted, 
 }
 
 const (
+	firstAt      = "select not exists(select 1 from items indexed by items_author where author = ?1 and path = ?2 and id <> ?3)"
 	placesAround = `select distinct p.agent from places p join agents a on a.id = p.agent
 		where p.path in (select value from json_each(?)) and p.wakes = ? and a.ended_at is null order by a.name`
 	followersOf = `select distinct p.agent from places p join agents a on a.id = p.agent

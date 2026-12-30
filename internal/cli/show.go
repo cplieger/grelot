@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/grelot/internal/hook"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -196,6 +197,9 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 	r.inside(got, room)
 	r.sayAll("Needed by %s.", each(got.NeededBy, func(n wire.Number) string { return digits(int64(n)) }))
 	r.readers(got.Readers)
+	if got.Unheard && hook.NewMarks(r.ConfigDir, r.Now).First(hook.MarkFollow, r.session+" "+digits(int64(got.Item.ID))) {
+		r.out.say("What is said in it next does not reach you: %s wakes you for it.", r.toRun("", "follow", digits(int64(got.Item.ID))))
+	}
 }
 
 func (r *run) inside(got *wire.Shown, room int) {

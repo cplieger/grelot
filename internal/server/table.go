@@ -189,6 +189,8 @@ var areas = []httpwire.Area{
 		"`stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.",
 		"`parts`: what came with a new item, the number (`id`) of each `word`.",
 		"`at_work`: who else has begun something at the place of what was taken, each with its `name` and the `item`.",
+		"`unheard`: true when this is the first item that the agent has put at a path which it neither follows nor has among its own: what others put there does not reach it.",
+		"`secret`: something that an agent wrote with this call looks like a password or a key. It went out all the same. `kind` is the name of the gitleaks rule that found it, `field` the text it stands in, `line` the line in that, and `item` what has that text now. Take it back, or change it.",
 	)},
 	{Name: "inbox", Description: explained("What is new for the agent that calls. `why` says what an item is to it:",
 		"`sent`: it was sent to the agent.",

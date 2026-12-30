@@ -24,6 +24,10 @@ const (
 	pathItems = "/items"
 	fieldTask = "task"
 	fieldIdea = "idea"
+
+	fieldTitle  = "title"
+	fieldText   = "text"
+	fieldResult = "result"
 )
 
 // bodyMost lets a document of 2 MiB through however it is written in JSON.
@@ -73,6 +77,7 @@ func itemRows() []row {
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.",
 				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.",
+				"`unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.",
 				"`needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
 			),
 			Codes: []errcode.Code{store.NoItem},
@@ -138,8 +143,15 @@ func itemRows() []row {
 // post keeps its answer in the save that makes the item, so that both are there or none.
 func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.NewItem]) (out httpwire.Status[wire.Posted], err error) {
 	b := c.Body
+	all := make([]written, 2, 2+3*len(b.Inside))
+	all[0], all[1] = written{field: fieldTitle, text: string(b.Title)}, written{field: fieldText, text: string(b.Text)}
+	for i := range b.Inside {
+		p, in := &b.Inside[i], fmt.Sprintf("inside[%d].", i)
+		all = append(all, written{in + fieldTitle, string(p.Title), string(p.Word)}, written{in + fieldText, string(p.Text), string(p.Word)}, written{in + fieldResult, string(p.Result), string(p.Word)})
+	}
+	warned := me.secret(all...)
 	last := func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
-		out = httpwire.Status[wire.Posted]{Body: postedOf(p), Location: fmt.Sprintf("%s/items/%d", prefix, p.Item.ID)}
+		out = httpwire.Status[wire.Posted]{Body: postedOf(p, warned), Location: fmt.Sprintf("%s/items/%d", prefix, p.Item.ID)}
 		out.Body.Say(me.stands(st))
 		return storewire.Keep(ctx, tx, out, nil)
 	}
@@ -255,18 +267,20 @@ func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, no
 	if err != nil {
 		return wire.Posted{}, err
 	}
+	warned := me.secret(written{field: fieldTitle, text: deref(c.Body.Title)}, written{field: fieldText, text: deref(c.Body.Text)})
 	p, err := s.store.Change(ctx, store.Edit{
 		State: state, First: c.Body.First, Needs: needsOf(c.Body.Needs),
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
 		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document, To: store.Spot{Path: string(c.Body.Path), Item: int64(c.Body.In)},
 		Keep: time.Duration(c.Body.KeepMS) * time.Millisecond, Ask: askOf(&c.Body.Asking),
 	})
-	return postedOf(p), err
+	return postedOf(p, warned), err
 }
 
 func (s *Server) drop(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.DropItem]) (wire.Posted, error) {
+	warned := me.secret(written{field: "why", text: string(c.Body.Why)})
 	p, err := s.store.Drop(ctx, me.who(), int64(c.Params.ID), string(c.Body.Why))
-	return postedOf(p), err
+	return postedOf(p, warned), err
 }
 
 func (s *Server) take(ctx context.Context, me *caller, c call[wire.ItemRef, none, none]) (wire.Posted, error) {
@@ -285,7 +299,7 @@ func (s *Server) takeFree(ctx context.Context, me *caller, c call[none, none, wi
 	last := func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
 		out = wire.Taken{AtWork: workersOf(p.AtWork), Waiting: itemsOf(p.Waiting)}
 		if p.Item.ID != 0 {
-			out.Item = new(postedOf(p).Item)
+			out.Item = new(postedOf(p, secret{}).Item)
 		}
 		out.Say(me.stands(st))
 		return storewire.Keep(ctx, tx, out, nil)
@@ -297,8 +311,9 @@ func (s *Server) takeFree(ctx context.Context, me *caller, c call[none, none, wi
 // handed keeps its answer in the save that gives something another owner, or finishes it.
 func handed(ctx context.Context, me *caller, h store.Hand, do func(context.Context, store.Hand) (store.Posted, error)) (out wire.Posted, err error) {
 	h.By = me.who()
+	warned := me.secret(written{field: fieldResult, text: h.Result})
 	h.Last = func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
-		out = postedOf(p)
+		out = postedOf(p, warned)
 		out.Say(me.stands(st))
 		return storewire.Keep(ctx, tx, out, nil)
 	}
@@ -327,6 +342,7 @@ type (
 		Readers []wire.Reader `json:"readers,omitempty"`
 
 		NeededBy []wire.Number `json:"needed_by,omitempty"`
+		Unheard  bool          `json:"unheard,omitempty"`
 	}
 )
 
@@ -372,7 +388,7 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if err != nil {
 		return shown{}, err
 	}
-	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy)}
+	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy), Unheard: got.Unheard}
 	out.Item.Item = itemOf(&got.Item)
 	if out.Item.Offers, err = s.offers(ctx, me, &got.Item); err != nil {
 		return shown{}, err
@@ -424,9 +440,9 @@ func itemOf(i *store.Item) wire.Item {
 }
 
 // postedOf says what became of an item, without the words of it: who wrote them has
-// them.
-func postedOf(p store.Posted) wire.Posted {
-	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
+// them. secret is what they were warned of.
+func postedOf(p store.Posted, warned secret) wire.Posted {
+	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Unheard: p.Unheard, Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	out.Finished, out.Starts, out.AtWork = numbersOf(p.Finished), numbersOf(p.Starts), workersOf(p.AtWork)
 	out.StuckCount = wire.Count(p.StuckAll)
@@ -437,6 +453,7 @@ func postedOf(p store.Posted) wire.Posted {
 		out.Parts = append(out.Parts, wire.Planted{Word: word, ID: wire.Number(id)})
 	}
 	slices.SortFunc(out.Parts, func(a, b wire.Planted) int { return cmp.Compare(a.ID, b.ID) })
+	out.Secret = warned.of(&p)
 	for _, t := range p.Woken {
 		switch {
 		case !t.Ended.IsZero():

@@ -80,6 +80,13 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	r.agent(&got.Agent, true)
 	if r.command == cmdRegister {
 		r.out.say("The manual is `grelot help`, if you have not read it.")
+		if len(got.Agent.Follows) == 0 {
+			path := "<path>"
+			if len(got.Agent.Paths) > 0 {
+				path = got.Agent.Paths[0]
+			}
+			r.out.say("You follow nothing yet, so nothing new at a path wakes you: %s changes that.", r.toRun("`grelot follow` with a path", "follow", quoted(path)))
+		}
 	}
 	return nil
 }

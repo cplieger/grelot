@@ -674,6 +674,22 @@ type Posted struct {
 	StuckCount Count   `json:"stuck_count,omitempty"`
 	// AtWork are others who have begun something at the place of what was taken.
 	AtWork []Worker `json:"at_work,omitempty"`
+	// Unheard says that it is the first thing the agent has put at a path that it neither follows nor has among its
+	// own, so that what others put there does not reach it.
+	Unheard bool `json:"unheard,omitempty"`
+	// Secret says that something in it looks like a password or a key. It went out all the same.
+	Secret *Secret `json:"secret,omitempty"`
+}
+
+// Secret is where something looks like a password or a key.
+type Secret struct {
+	// Kind is the name of the gitleaks rule that found it.
+	Kind string `json:"kind"`
+	// Field is the text it stands in, and Line which line of that, from 1.
+	Field string `json:"field"`
+	Line  Count  `json:"line"`
+	// Item is what has that text now.
+	Item Number `json:"item"`
 }
 
 // Idle is an agent that no message can wake.
@@ -710,6 +726,8 @@ type Shown struct {
 	Readers []Reader `json:"readers,omitempty"`
 	// NeededBy is the unfinished work that needs it.
 	NeededBy []Number `json:"needed_by,omitempty"`
+	// Unheard says that others have said something in it, and that what they say next does not reach the agent.
+	Unheard bool `json:"unheard,omitempty"`
 }
 
 // Reader is an agent that has an item in its inbox, or had.

@@ -296,6 +296,7 @@ type Shown struct {
 	NeededBy []int64
 	Item     Item
 	More     bool // more follows after Inside
+	Unheard  bool // others have said something in it, and its reader hears of nothing they say next
 }
 
 // Reader is one who has an item in its inbox, or had.
@@ -330,7 +331,22 @@ func (w work) show(ctx context.Context, by rule.Who, id int64, p Part, opens boo
 	if err != nil {
 		return s, err
 	}
-	return w.shown(ctx, by.Agent, n, p)
+	s, err = w.shown(ctx, by.Agent, n, p)
+	if err == nil && p.After == 0 && s.Item.Count > 0 && !n.Left && by.Agent != rule.User && by.Helper == "" {
+		s.Unheard, err = w.unheardIn(ctx, by.Agent, &n)
+	}
+	return s, err
+}
+
+// unheardIn says whether an agent neither follows an item, or one it lies in, nor has written, has or was asked anything in the
+// root.
+func (w work) unheardIn(ctx context.Context, agent int64, n *node) (bool, error) {
+	_, ids, err := w.above(ctx, n.id)
+	if err != nil {
+		return false, err
+	}
+	out, _, err := one[bool](ctx, w, takesNoPart, n.root, agent, list(ids))
+	return out, err
 }
 
 func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown, err error) {
@@ -370,6 +386,9 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 }
 
 const (
+	takesNoPart = `select not exists(select 1 from items indexed by items_root where root = ?1 and (author = ?2 or owner = ?2))
+		and not exists(select 1 from places where agent = ?2 and item in (select value from json_each(?3)))
+		and not exists(select 1 from items q indexed by items_asks cross join asked a on a.item = q.id where q.root = ?1 and q.asks = 1 and a.who = ?2)`
 	readersOf = `select a.name, n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
 	neededBy  = "select i.id from needs n cross join items i on i.id = n.item cross join items r on r.id = i.root where n.needed = ?2 and i.state in ('idea', 'open') and " + readable + " order by i.id limit 1000"
 )

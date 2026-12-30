@@ -21,6 +21,8 @@ const (
 	MarkSessionHooked = "hooked"
 	// MarkParent holds, for the session of a helper, the one of the agent it helps.
 	MarkParent = "parent"
+	// MarkFollow is said for an item that a session was told how to follow, keyed by both.
+	MarkFollow = "follow"
 )
 
 // markLife is how long a mark is kept after it was last set; a session
