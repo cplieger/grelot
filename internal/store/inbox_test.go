@@ -18,7 +18,7 @@ const plenty = 1 << 20
 // give is a page of an inbox that nobody has printed yet.
 func (c *cast) give(name string, bytes int) store.Inbox {
 	c.t.Helper()
-	in, err := c.Inbox(c.t.Context(), c.id[name], bytes)
+	in, err := c.Inbox(c.t.Context(), c.id[name], store.Most{Bytes: bytes})
 	if err != nil {
 		c.t.Fatalf("the inbox of %s: %v", name, err)
 	}
@@ -129,6 +129,16 @@ func TestInbox_pages(t *testing.T) {
 		}
 		if left := c.unread("eve"); in.Left != left {
 			t.Errorf("page %d says %+v is left, and %+v is", i+1, in.Left, left)
+		}
+	}
+	for i := range 3 {
+		ids[i] = c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
+	}
+	for _, want := range [][]int64{ids[:2], ids[2:3]} {
+		in, err := c.Inbox(t.Context(), c.id["eve"], store.Most{Bytes: plenty, Items: 2})
+		ok(t, err)
+		if c.printed("eve", in.Given); !slices.Equal(numbers(in), want) || in.Left != c.unread("eve") {
+			t.Errorf("a page of two holds %v, want %v, and %+v is left", numbers(in), want, in.Left)
 		}
 	}
 	if in := c.inbox("eve", plenty); in.Left.Waking != 0 {
@@ -282,7 +292,7 @@ func TestAgain(t *testing.T) {
 func TestInbox_ofNobody(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
-	_, err := c.Inbox(t.Context(), 99, plenty)
+	_, err := c.Inbox(t.Context(), 99, store.Most{Bytes: plenty})
 	refused(t, err, store.NotRegistered)
 	_, err = c.Unread(t.Context(), 99)
 	refused(t, err, store.NotRegistered)

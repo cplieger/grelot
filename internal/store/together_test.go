@@ -32,7 +32,7 @@ func TestTogether_Concurrent(t *testing.T) {
 	readers := []string{"eve", "joe", "works", "follows", "works-above"}
 	given := make([][]int64, len(readers))
 	read := func(i int) {
-		in, err := c.Inbox(t.Context(), c.id[readers[i]], 500)
+		in, err := c.Inbox(t.Context(), c.id[readers[i]], store.Most{Bytes: 500})
 		if n, err := c.Unread(t.Context(), c.id[readers[i]]); err != nil || n.Waking+n.Quiet < len(in.Entries) {
 			t.Errorf("%d are unread before the page with %d is printed, %v", n.Waking+n.Quiet, len(in.Entries), err)
 		}

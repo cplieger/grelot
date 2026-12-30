@@ -28,6 +28,7 @@ type asked struct {
 	paths []placement // where one works
 	spot  string      // what is followed
 	then  string      // of what time a document is shown
+	limit string      // how many items of the inbox at once
 	doubt string      // where one sees whether a call was done of which nobody knows it
 }
 

@@ -24,6 +24,15 @@ type Unread struct {
 	Until time.Time // when the agent can no longer come back, zero while it is there
 }
 
+// Wait has the names that have ended wait so much longer for their agents.
+func (r *Root) Wait(by time.Duration) {
+	for i := range r.Unread {
+		if u := &r.Unread[i]; !u.Until.IsZero() {
+			u.Until = u.Until.Add(by)
+		}
+	}
+}
+
 // From is when the time of a root began that runs until its end.
 func (r Root) From() time.Time {
 	if r.Finished.IsZero() {

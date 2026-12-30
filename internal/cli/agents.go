@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
@@ -155,16 +156,18 @@ func (r *run) who(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	c := get("/api/agents")
+	c, word := get("/api/agents"), ""
 	if len(rest) > 0 {
-		at, wrong := r.spotOf(ctx, rest[0], wordHere)
+		at, wrong := r.spotOf(ctx, rest[0], wordHere, anyWord)
 		switch {
 		case wrong != nil:
 			return wrong
 		case at.item != 0 || len(at.to) > 1:
-			return usagef("`grelot who` takes a path, one agent as '@<name>', or here")
-		case at.word != "":
+			return usagef("`grelot who` takes a path, one agent as '@<name>', here, or a word")
+		case at.word == wordHere:
 			c.Query.Set(wordHere, "true")
+		case at.word != "":
+			word = at.word
 		case len(at.to) == 1:
 			c.Query.Set("name", at.to[0])
 		default:
@@ -175,6 +178,12 @@ func (r *run) who(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	there := len(all.Items)
+	all.Items = slices.DeleteFunc(all.Items, func(a wire.Agent) bool {
+		return !has(word, append([]string{a.Name, a.Description, a.Machine}, a.Paths...)...)
+	})
+	all.Ended = slices.DeleteFunc(all.Ended, func(name string) bool { return !has(word, name) })
+	all.Total = int64(len(all.Items))
 	if r.asJSON {
 		return r.outJSON(all)
 	}
@@ -186,11 +195,37 @@ func (r *run) who(ctx context.Context, args []string) error {
 		a := &all.Items[i]
 		r.agent(a, a.Name == myself(all.Status))
 	}
-	if len(all.Items) == 0 {
+	switch {
+	case len(all.Items) > 0:
+	case word != "":
+		r.out.say("Nobody fits %q, of %s: %s lists all.", word, count(there, "agent"), r.toRun("", "who"))
+	default:
 		r.out.say("Nobody is there%s.", map[bool]string{true: " by that name", false: ""}[c.Query.Has("name")])
 	}
-	r.sayAll("Names that have ended in the last three days: %s.", each(all.Ended, func(name string) string { return "@" + name }))
+	r.sayAll("Names that have ended and can still come back: %s.", each(all.Ended, func(name string) string { return "@" + name }))
 	return nil
+}
+
+// has says that each word of what somebody looks for stands in one of these texts, whatever its case and its accents.
+func has(words string, texts ...string) bool {
+	in := plain(strings.Join(texts, "\n"))
+	return !slices.ContainsFunc(strings.Fields(plain(words)), func(w string) bool { return !strings.Contains(in, w) })
+}
+
+// accented are the letters that carry something, behind the one that they are without it. The standard library cannot take it off.
+const accented = "aàáâãäåāăą cçćĉċč dďđð eèéêëēĕėęě gĝğġģ hĥħ iìíîïĩīĭįı jĵ kķ lĺļľł nñńņň oòóôõöøōŏő rŕŗř sśŝşšș tţťŧț uùúûüũūŭůűų wŵ yýÿŷ zźżž"
+
+func plain(text string) string {
+	return strings.Map(func(r rune) rune {
+		r = unicode.ToLower(r)
+		switch at := strings.IndexRune(accented, r); {
+		case unicode.Is(unicode.Mn, r):
+			return -1
+		case r > unicode.MaxASCII && at > 0:
+			return rune(accented[strings.LastIndexByte(accented[:at], ' ')+1])
+		}
+		return r
+	}, text)
 }
 
 type page[T any] struct {

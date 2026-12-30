@@ -30,6 +30,7 @@ const (
 	codeEndsRecord   errcode.Code = "ends_record"
 	codeEndsVersions errcode.Code = "ends_versions"
 	codeEndsNames    errcode.Code = "ends_names"
+	codeEndsWaiting  errcode.Code = "ends_names_waiting"
 )
 
 func init() {
@@ -37,6 +38,7 @@ func init() {
 	for code, what := range map[errcode.Code]string{
 		codeEndsMessages: "Messages are over by this time. ", codeEndsEveryone: "Messages to everybody are over by this time. ", codeEndsWork: "Finished work is over by this time, and keeps a line of its own. ",
 		codeEndsRecord: "Lines of finished work and questions to the user are over by this time. ", codeEndsVersions: "Older versions of documents and work are over by this time. ", codeEndsNames: "Names of agents are over by this time, and their work belongs to nobody then. ",
+		codeEndsWaiting: "Names that have ended are over by this time, and their agents cannot come back to them then. ",
 	} {
 		specs[code] = httpwire.Spec{Status: http.StatusUnprocessableEntity, NoEffect: true, Remediation: what + day}
 	}
@@ -75,7 +77,7 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 			&settingsapi.Section[store.General, settingsapi.NoSecrets]{Section: sections.General, Title: "General"},
 			&settingsapi.Section[store.Keeping, settingsapi.NoSecrets]{
 				Section: sections.Keeping, Title: "How long things stay", Rule: rules.keeping,
-				Codes: []errcode.Code{codePersonOnly}, Warns: []errcode.Code{codeEndsMessages, codeEndsEveryone, codeEndsWork, codeEndsRecord, codeEndsVersions, codeEndsNames},
+				Codes: []errcode.Code{codePersonOnly}, Warns: []errcode.Code{codeEndsMessages, codeEndsEveryone, codeEndsWork, codeEndsRecord, codeEndsVersions, codeEndsNames, codeEndsWaiting},
 				Saved: func(ctx context.Context, tx *sqlitestore.Tx, st settings.Stored[store.Keeping]) error {
 					if len(st.Changed) == 0 {
 						return nil
@@ -112,6 +114,7 @@ func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *se
 	less(ctx, f, "record_days", rule.Less(is.Left, was.Left))
 	less(ctx, f, "version_days", rule.Less(is.Version, was.Version))
 	less(ctx, f, "name_hours", rule.Less(is.Name, was.Name))
+	less(ctx, f, "name_waits_days", rule.Less(is.Waits, was.Waits))
 	n, err := r.s.store.Ending(ctx, q, r.s.store.Settings().Rule(now))
 	if err != nil {
 		return err
@@ -122,6 +125,7 @@ func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *se
 	f.WarnCount(codeEndsRecord, n.Left)
 	f.WarnCount(codeEndsVersions, n.Version)
 	f.WarnCount(codeEndsNames, n.Name)
+	f.WarnCount(codeEndsWaiting, n.Waits)
 	return nil
 }
 
@@ -162,8 +166,9 @@ var settingsSay = map[string]string{
 		"`record_days`: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.",
 		"`version_days`: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.",
 		"`name_hours`: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.",
+		"`name_waits_days`: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.",
 	),
-	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first."),
+	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first."),
 	"settings.backups.save": explained(" Only a person keeps fewer. They are:",
 		"`hour`: the hour of the backup of the night, 2 at first.",
 		"`nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",

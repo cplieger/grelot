@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/grelot/internal/canon"
@@ -35,6 +36,9 @@ func (s *spot) String() string {
 	return s.path
 }
 
+// anyWord takes what is nothing else.
+const anyWord = "<word>"
+
 // spotOf reads a word that says where. words are those that can stand there beside a path,
 // a number and agents.
 func (r *run) spotOf(ctx context.Context, arg string, words ...string) (spot, error) {
@@ -61,6 +65,9 @@ func (r *run) spotOf(ctx context.Context, arg string, words ...string) (spot, er
 		return spot{}, err
 	}
 	loc, err := res.Target(ctx, arg)
+	if errors.Is(err, canon.ErrStray) && arg != "" && slices.Contains(words, anyWord) {
+		return spot{word: arg}, nil
+	}
 	if errors.Is(err, canon.ErrStray) {
 		return spot{}, usagef("%q is no place that grelot knows. Write a path whole, as %s/<repository>, an agent as '@<name>'%s, or the number of an item", arg, r.root(), orOne(words))
 	}

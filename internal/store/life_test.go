@@ -236,7 +236,7 @@ func TestNobody(t *testing.T) {
 		"At":       func() error { _, err := c.List(t.Context(), 0, store.Which{At: "/"}, store.Page{}); return err },
 		"With":     func() error { _, err := c.List(t.Context(), 0, store.Which{With: "eve"}, store.Page{}); return err },
 		"By":       func() error { _, err := c.List(t.Context(), 0, store.Which{By: "eve"}, store.Page{}); return err },
-		"Inbox":    func() error { _, err := c.Inbox(t.Context(), 0, plenty); return err },
+		"Inbox":    func() error { _, err := c.Inbox(t.Context(), 0, store.Most{Bytes: plenty}); return err },
 		"Again":    func() error { _, err := c.Again(t.Context(), 0); return err },
 		"Unread":   func() error { _, err := c.Unread(t.Context(), 0); return err },
 		"Set":      func() error { _, err := c.Set(t.Context(), 0, store.Details{Description: "x"}); return err },

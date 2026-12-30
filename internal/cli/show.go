@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -18,6 +19,7 @@ func (r *run) show(ctx context.Context, args []string) error {
 	opts := r.flags()
 	since, find := opts.String("since", "", ""), opts.String("find", "", "")
 	until, by, limit := opts.String("until", "", ""), opts.String("by", "", ""), opts.Int("limit", listed, "")
+	full := opts.Bool("full", false, "")
 	folder, more := opts.String("to", "", ""), opts.String("more", "", "")
 	opts.StringVar(&r.asked.then, "at", "", "")
 	rest, err := r.parse(opts, args, 1)
@@ -38,7 +40,7 @@ func (r *run) show(ctx context.Context, args []string) error {
 		if *folder != "" {
 			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
 		}
-		l := listing{find: *find, more: *more, by: strings.TrimPrefix(*by, "@"), limit: *limit}
+		l := listing{find: *find, more: *more, by: strings.TrimPrefix(*by, "@"), limit: *limit, room: map[bool]int{true: r.room()}[*full]}
 		if l.since, err = r.moment("since", *since); err == nil {
 			l.until, err = r.moment("until", *until)
 		}
@@ -48,8 +50,8 @@ func (r *run) show(ctx context.Context, args []string) error {
 		return r.showList(ctx, at, l)
 	}
 	switch {
-	case *find != "" || *since != "" || *until != "" || *by != "" || *limit != listed:
-		return usagef("--find, --since, --until, --by and --limit look through a list: a path, '@<name>', everyone or mine")
+	case cmp.Or(*find, *since, *until, *by) != "" || *limit != listed || *full:
+		return usagef("--find, --since, --until, --by, --limit and --full look through a list: a path, '@<name>', everyone or mine")
 	case *folder != "":
 		return r.writeOut(ctx, at.item, *folder)
 	}
@@ -98,6 +100,7 @@ type listing struct {
 	find, since, more string
 	until, by         string
 	limit             int
+	room              int // for the whole texts, 0 for a line of each item
 }
 
 func (l listing) of(which, what, is string) listing {
@@ -124,8 +127,13 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 		if going && which != l.which {
 			continue
 		}
+		l.room /= len(all)
 		var got page[wire.Item]
-		body, err := r.ask(ctx, get("/api/items", l.which, l.what, "q", l.find, "said_from", l.since, "created_to", before(l.until), "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit)), &got)
+		c := get("/api/items", l.which, l.what, "q", l.find, "said_from", l.since, "created_to", before(l.until), "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit))
+		body, err := r.ask(ctx, c, &got)
+		if err == nil && l.room > 0 {
+			body, err = r.inFull(ctx, c, &got, l.room)
+		}
 		if err != nil {
 			return err
 		}
@@ -144,6 +152,31 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 		return nil
 	}
 	return r.outJSON(bodies)
+}
+
+// inFull puts the whole texts into a page, as many as have room, and ends it there.
+func (r *run) inFull(ctx context.Context, list *client.Call, p *page[wire.Item], room int) ([]byte, error) {
+	for n := range p.Items {
+		if i := &p.Items[n]; int(i.TextBytes) > len(i.Text) {
+			c, got := get(itemPath(int64(i.ID)), "limit", "1"), wire.Shown{}
+			c.Passive = true
+			if _, err := r.ask(ctx, c, &got); err != nil {
+				return nil, err
+			}
+			i.Text = got.Item.Text
+		}
+		if room -= r.length(func(r *run) { r.whole(&p.Items[n], "", 0, r.room()) }); room < 0 && n > 0 {
+			list.Query.Set("limit", strconv.Itoa(n)) // which says where the rest begins
+			fit := p.Items[:n]
+			p.Items = nil
+			if _, err := r.ask(ctx, list, p); err != nil {
+				return nil, err
+			}
+			p.Items = fit
+			break
+		}
+	}
+	return json.Marshal(p)
 }
 
 func (r *run) listed(l listing, p *page[wire.Item]) {
@@ -171,13 +204,13 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	}
 	r.out.say("%d %s, %s:", p.Total, is, order)
 	for i := range p.Items {
-		r.oneLine(&p.Items[i], map[bool]string{true: l.what}[l.which == "at"])
+		r.oneLine(&p.Items[i], map[bool]string{true: l.what}[l.which == "at"], l.room)
 	}
 	if p.NextCursor == "" {
 		return
 	}
 	place := map[string]string{"at": l.what, "by": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone, wordMine: wordMine}[l.which]
-	by, limit := "", ""
+	by, limit, full := "", "", map[bool]string{true: "--full"}[l.room > 0]
 	if l.by != "" {
 		by = opt("by", "@"+l.by)
 	}
@@ -185,8 +218,8 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 		limit = opt("limit", strconv.Itoa(l.limit))
 	}
 	since, until, more := opt("since", l.since), opt("until", l.until), opt("more", l.which+"."+p.NextCursor)
-	otherwise := strings.Join(strings.Fields(strings.Join([]string{"this command once more, with", since, until, more}, " ")), " ")
-	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, until, by, limit, more))
+	otherwise := strings.Join(strings.Fields(strings.Join([]string{"this command once more, with", since, until, full, more}, " ")), " ")
+	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, until, by, limit, full, more))
 }
 
 // showItem shows an item, what lies in it and who has read it. more is where to go on: at a

@@ -52,15 +52,18 @@ const (
 	lastEntries = entryFields + " and n.page = (select page from agents where id = ?1) order by n.wakes desc, n.id"
 )
 
-// Inbox gives out what is new for an agent, up to this many bytes and at least one
+// Most is how much of an inbox is given out at once. Without a number of items the bytes count alone.
+type Most struct{ Bytes, Items int }
+
+// Inbox gives out what is new for an agent, up to this much and at least one
 // item, and arms the next wake. It gives the same again until [Store.Printed] says
 // that the agent has it.
-func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error) {
+func (s *Store) Inbox(ctx context.Context, agent int64, most Most) (Inbox, error) {
 	return left(ctx, s, func(ctx context.Context, w work, leave bool) (Inbox, error) {
 		if err := w.armed(ctx, agent, leave); err != nil {
 			return Inbox{}, err
 		}
-		in, err := w.page(ctx, agent, bytes)
+		in, err := w.page(ctx, agent, most)
 		in.Given.Agent, in.Unarmed = agent, !leave
 		if err == nil {
 			_, err = scanned(ctx, w, []any{&in.Given.Mark, &in.Given.Page}, "select (select mark from clock), page from agents where id = ?", agent)
@@ -144,15 +147,15 @@ func (w work) unread(ctx context.Context, agent int64) (n Unread, err error) {
 	return n, err
 }
 
-// page reads what is new until the bytes are used up. It keeps the order, so a
+// page reads what is new until that much is used up. It keeps the order, so a
 // large item is not passed over.
-func (w work) page(ctx context.Context, agent int64, bytes int) (in Inbox, err error) {
+func (w work) page(ctx context.Context, agent int64, most Most) (in Inbox, err error) {
 	rows, err := w.QueryContext(ctx, newEntries, agent, whole)
 	if err != nil {
 		return in, err
 	}
 	defer rows.Close()
-	for rows.Next() {
+	for bytes := most.Bytes; (most.Items == 0 || len(in.Entries) < most.Items) && rows.Next(); {
 		e, id, err := w.scanEntry(rows)
 		if err != nil {
 			return in, err

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="b0407184a48e9e62">
+<meta name="document-digest" content="1f367346665fae78">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -473,7 +473,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>name</code>: the one agent that has it, or had it until a while ago.</li>
 <li><code>path</code>: those that work there or follow it, or something above or below it.</li>
 <li><code>here</code>: those on the same machine.</li>
-<li><code>ended</code>: the names that have ended in the last three days and that their agents can come back to, in a list of all.</li>
+<li><code>ended</code>: the names that have ended and that their agents can still come back to, in a list of all.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -527,7 +527,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opAgentsRegister"><code>POST /api/register</code> agents.register</h3>
 <p>Make a session known under a name</p>
-<p>The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back within three days, on its machine. Sent twice it changes nothing more.</p>
+<p>The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back on its machine, for as long as the settings of the server say. Sent twice it changes nothing more.</p>
 <ul>
 <li><code>name</code>: a new one, or the one to come back to.</li>
 <li><code>description</code>: what the agent does, in one line of at most 280 characters. Only a new name needs it.</li>
@@ -1001,6 +1001,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>wait_ms</code>: how long to hold the call open, at most 55 seconds.</li>
 <li><code>bytes</code>: how much to give at most, 24,000 when it is left out. One item comes whole, however long it is.</li>
+<li><code>limit</code>: how many items to give at most, 1 to 100. The bytes count as well.</li>
 <li><code>again</code>: true for the last page that was confirmed, once more.</li>
 <li><code>news</code>: each <code>item</code>, <code>why</code> it came and whether it <code>woke</code> the agent.</li>
 <li><code>page</code>: what to confirm it with, left out when nothing is new or with <code>again</code>.</li>
@@ -1020,6 +1021,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>wait_ms</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>55000</code></td><td></td></tr>
 <tr><td><code>bytes</code></td><td>query</td><td>no</td><td>integer</td><td><code>1000</code> to <code>1048576</code></td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>100</code></td><td></td></tr>
 <tr><td><code>again</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>Grelot-Machine</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>128</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The name of the machine that calls, the same in every call from it.</td></tr>
 <tr><td><code>Grelot-Session</code></td><td>header</td><td>yes</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[^:]&#43;:.&#43;$&#34;</code></td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
@@ -1986,7 +1988,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opMeLeave"><code>POST /api/me/leave</code> me.leave</h3>
 <p>End one&#39;s name</p>
-<p>Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.</p>
+<p>Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back for as long as the settings of the server say. Without a name it does nothing. Send it with an Idempotency-Key.</p>
 <ul>
 <li><code>name</code>, <code>until</code>: the name, left out without one, and until when its agent can come back to it.</li>
 <li><code>free</code>: the open work and the documents that nobody has now.</li>
@@ -2625,6 +2627,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>record_days</code>: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.</li>
 <li><code>version_days</code>: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.</li>
 <li><code>name_hours</code>: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.</li>
+<li><code>name_waits_days</code>: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -2636,7 +2639,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsKeepingSaveCheck"><code>settings.keeping.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>ends_finished_work</code>, <code>ends_messages</code>, <code>ends_messages_to_everyone</code>, <code>ends_names</code>, <code>ends_record</code>, <code>ends_versions</code></dd>
+<dd><a href="#opSettingsKeepingSaveCheck"><code>settings.keeping.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>ends_finished_work</code>, <code>ends_messages</code>, <code>ends_messages_to_everyone</code>, <code>ends_names</code>, <code>ends_names_waiting</code>, <code>ends_record</code>, <code>ends_versions</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveKeepingNoSecrets"><code>Save_Keeping_NoSecrets</code></a></dd>
 </dl>
@@ -3203,7 +3206,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Save the settings The size of the store</p>
 <p>Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one:</p>
 <ul>
-<li><code>max_mb</code>: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first.</li>
+<li><code>max_mb</code>: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -4715,6 +4718,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>everyone_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>message_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>name_hours</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>name_waits_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>record_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>version_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>work_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
@@ -4731,6 +4735,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>everyone_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>message_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>name_hours</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>name_waits_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>record_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>version_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>work_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>

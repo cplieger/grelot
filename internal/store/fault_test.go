@@ -147,7 +147,7 @@ func TestRefusedSaves_read(t *testing.T) {
 			if n, err := c.Machine(t.Context(), "one"); err != nil || n != 1 {
 				t.Errorf("Machine() = %d, %v", n, err)
 			}
-			if in, err := c.Inbox(t.Context(), c.id["eve"], plenty); err != nil || !slices.Equal(numbers(in), []int64{id}) || in.Given.Waking == 0 {
+			if in, err := c.Inbox(t.Context(), c.id["eve"], store.Most{Bytes: plenty}); err != nil || !slices.Equal(numbers(in), []int64{id}) || in.Given.Waking == 0 {
 				t.Errorf("Inbox() = %+v, %v", in, err)
 			}
 			if _, err := c.Again(t.Context(), c.id["eve"]); err != nil {

@@ -13,7 +13,7 @@ const (
 	// NameLasts is how long a name outlives the last sign of its agent, or of a
 	// way to wake it.
 	NameLasts = 24 * time.Hour
-	// NameWaits is how long a name that has ended waits for its agent.
+	// NameWaits is how long a name that has ended waits for its agent, with all that is for it.
 	NameWaits = 3 * 24 * time.Hour
 	// OldNameLeads is how long the name an agent had before leads to it.
 	OldNameLeads = 24 * time.Hour

@@ -441,7 +441,7 @@ Lists the agents that are there, by name. One asked for by name is given also wh
 - `name`\: the one agent that has it, or had it until a while ago.
 - `path`\: those that work there or follow it, or something above or below it.
 - `here`\: those on the same machine.
-- `ended`\: the names that have ended in the last three days and that their agents can come back to, in a list of all.
+- `ended`\: the names that have ended and that their agents can still come back to, in a list of all.
 
 Access\: an API key
 
@@ -486,7 +486,7 @@ Errors of agents.list
 
 Make a session known under a name
 
-The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back within three days, on its machine. Sent twice it changes nothing more.
+The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back on its machine, for as long as the settings of the server say. Sent twice it changes nothing more.
 
 - `name`\: a new one, or the one to come back to.
 - `description`\: what the agent does, in one line of at most 280 characters. Only a new name needs it.
@@ -893,6 +893,7 @@ Gives what is new for the agent, what woke it first. It counts as read when the 
 
 - `wait_ms`\: how long to hold the call open, at most 55 seconds.
 - `bytes`\: how much to give at most, 24,000 when it is left out. One item comes whole, however long it is.
+- `limit`\: how many items to give at most, 1 to 100. The bytes count as well.
 - `again`\: true for the last page that was confirmed, once more.
 - `news`\: each `item`, `why` it came and whether it `woke` the agent.
 - `page`\: what to confirm it with, left out when nothing is new or with `again`.
@@ -908,6 +909,7 @@ Parameters of inbox.get
 | --- | --- | --- | --- | --- | --- |
 | `wait_ms` | query | no | integer | `1` to `55000` | |
 | `bytes` | query | no | integer | `1000` to `1048576` | |
+| `limit` | query | no | integer | `1` to `100` | |
 | `again` | query | no | boolean | | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
 | `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
@@ -1744,7 +1746,7 @@ Errors of me.get
 
 End one's name
 
-Ends the name of the agent at once, as a long time without a sign of life does\: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.
+Ends the name of the agent at once, as a long time without a sign of life does\: nobody has its work any more, its watcher stops, and it can come back for as long as the settings of the server say. Without a name it does nothing. Send it with an Idempotency-Key.
 
 - `name`, `until`\: the name, left out without one, and until when its agent can come back to it.
 - `free`\: the open work and the documents that nobody has now.
@@ -2292,6 +2294,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 - `record_days`\: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.
 - `version_days`\: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.
 - `name_hours`\: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.
+- `name_waits_days`\: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.
 
 Access\: an API key
 
@@ -2301,7 +2304,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.keeping.save.check`](#post-apisettingskeepingcheck-settingskeepingsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `ends_finished_work`, `ends_messages`, `ends_messages_to_everyone`, `ends_names`, `ends_record`, `ends_versions`
+Check\: [`settings.keeping.save.check`](#post-apisettingskeepingcheck-settingskeepingsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `ends_finished_work`, `ends_messages`, `ends_messages_to_everyone`, `ends_names`, `ends_names_waiting`, `ends_record`, `ends_versions`
 
 Request body\: JSON [`Save_Keeping_NoSecrets`](#shape-save_keeping_nosecrets)
 
@@ -2787,7 +2790,7 @@ Save the settings The size of the store
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one\:
 
-- `max_mb`\: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first.
+- `max_mb`\: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first.
 
 Access\: an API key
 
@@ -4209,6 +4212,7 @@ Members of Keeping
 | `everyone_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `message_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `name_hours` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `name_waits_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `record_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `version_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `work_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
@@ -4224,6 +4228,7 @@ Members of KeepingInput
 | `everyone_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `message_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `name_hours` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `name_waits_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `record_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `version_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
 | `work_days` | integer | yes | `-9007199254740991` to `9007199254740991` |

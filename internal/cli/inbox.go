@@ -32,8 +32,12 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	var wait span
 	fs.Var(&wait, "wait", "")
 	again := fs.Bool("again", false, "")
+	fs.StringVar(&r.asked.limit, "limit", "", "")
 	if _, err := r.parse(fs, args, 0); err != nil {
 		return err
+	}
+	if *again && r.asked.limit != "" {
+		return usagef("--again prints the last page as it was, without --limit")
 	}
 	if _, err := r.calls(); err != nil {
 		return err
@@ -67,7 +71,7 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 // printed confirms a page, or remembers that it was cut off.
 func (r *run) printed(ctx context.Context, in *wire.Inbox, wait span) error {
 	if err := r.out.lost(); err != nil {
-		again := []string{cmdInbox}
+		again := []string{cmdInbox, opt("limit", r.asked.limit)}
 		if wait > 0 {
 			again = append(again, strings.Replace("--wait="+wait.String(), "m0s", "m", 1))
 		}
@@ -138,7 +142,7 @@ func (r *run) cutPage(s *wire.Status) string {
 // refused, for it would count as read.
 func (r *run) fits(ctx context.Context, in *wire.Inbox, show func(*run)) error {
 	for bytes := pageBytes / 2; len(in.News) > 1 && r.length(show) > r.room() && bytes >= pageLeast; bytes /= 2 {
-		c := get("/api/inbox", "bytes", strconv.Itoa(bytes))
+		c := get("/api/inbox", "bytes", strconv.Itoa(bytes), "limit", r.asked.limit)
 		*in = wire.Inbox{}
 		if _, err := r.ask(ctx, c, in); err != nil {
 			return err
@@ -154,7 +158,7 @@ func (r *run) fits(ctx context.Context, in *wire.Inbox, show func(*run)) error {
 // waited asks for the inbox until something is new that wakes, or the time is over.
 func (r *run) waited(ctx context.Context, until time.Time, again bool) (*wire.Inbox, error) {
 	for {
-		c := get("/api/inbox")
+		c := get("/api/inbox", "limit", r.asked.limit)
 		if again {
 			c.Query.Set("again", "true")
 		}
@@ -212,7 +216,7 @@ func (r *run) showInbox(in *wire.Inbox, again bool) {
 		r.whole(&n.Item, reason(n), 0, room)
 	}
 	if in.Left.New > 0 {
-		r.out.say("There is more, %s: %s", fresh(&wire.Status{New: in.Left.New, Waking: in.Left.Waking}), r.toRun("", cmdInbox))
+		r.out.say("There is more, %s: %s", fresh(&wire.Status{New: in.Left.New, Waking: in.Left.Waking}), r.toRun("", cmdInbox, opt("limit", r.asked.limit)))
 	}
 }
 

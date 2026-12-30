@@ -3008,6 +3008,11 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "name_waits_days": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "record_days": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -3030,7 +3035,8 @@
           "work_days",
           "record_days",
           "version_days",
-          "name_hours"
+          "name_hours",
+          "name_waits_days"
         ],
         "type": "object"
       },
@@ -3052,6 +3058,11 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "name_waits_days": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "record_days": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -3074,7 +3085,8 @@
           "work_days",
           "record_days",
           "version_days",
-          "name_hours"
+          "name_hours",
+          "name_waits_days"
         ],
         "type": "object"
       },
@@ -5650,7 +5662,7 @@
     },
     "/api/agents": {
       "get": {
-        "description": "Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back. A session without a name can ask too.\n\n- `name`: the one agent that has it, or had it until a while ago.\n- `path`: those that work there or follow it, or something above or below it.\n- `here`: those on the same machine.\n- `ended`: the names that have ended in the last three days and that their agents can come back to, in a list of all.",
+        "description": "Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back. A session without a name can ask too.\n\n- `name`: the one agent that has it, or had it until a while ago.\n- `path`: those that work there or follow it, or something above or below it.\n- `here`: those on the same machine.\n- `ended`: the names that have ended and that their agents can still come back to, in a list of all.",
         "operationId": "agents.list",
         "parameters": [
           {
@@ -7884,7 +7896,7 @@
     },
     "/api/inbox": {
       "get": {
-        "description": "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.\n\n- `wait_ms`: how long to hold the call open, at most 55 seconds.\n- `bytes`: how much to give at most, 24,000 when it is left out. One item comes whole, however long it is.\n- `again`: true for the last page that was confirmed, once more.\n- `news`: each `item`, `why` it came and whether it `woke` the agent.\n- `page`: what to confirm it with, left out when nothing is new or with `again`.\n- `left`: how much the page had no room for (`new`), and how much of that wakes (`waking`).",
+        "description": "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.\n\n- `wait_ms`: how long to hold the call open, at most 55 seconds.\n- `bytes`: how much to give at most, 24,000 when it is left out. One item comes whole, however long it is.\n- `limit`: how many items to give at most, 1 to 100. The bytes count as well.\n- `again`: true for the last page that was confirmed, once more.\n- `news`: each `item`, `why` it came and whether it `woke` the agent.\n- `page`: what to confirm it with, left out when nothing is new or with `again`.\n- `left`: how much the page had no room for (`new`), and how much of that wakes (`waking`).",
         "operationId": "inbox.get",
         "parameters": [
           {
@@ -7904,6 +7916,16 @@
             "schema": {
               "maximum": 1048576,
               "minimum": 1000,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -15311,7 +15333,7 @@
     },
     "/api/me/leave": {
       "post": {
-        "description": "Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.\n\n- `name`, `until`: the name, left out without one, and until when its agent can come back to it.\n- `free`: the open work and the documents that nobody has now.",
+        "description": "Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back for as long as the settings of the server say. Without a name it does nothing. Send it with an Idempotency-Key.\n\n- `name`, `until`: the name, left out without one, and until when its agent can come back to it.\n- `free`: the open work and the documents that nobody has now.",
         "operationId": "me.leave",
         "parameters": [
           {
@@ -16093,7 +16115,7 @@
     },
     "/api/register": {
       "post": {
-        "description": "The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back within three days, on its machine. Sent twice it changes nothing more.\n\n- `name`: a new one, or the one to come back to.\n- `description`: what the agent does, in one line of at most 280 characters. Only a new name needs it.\n- `environment`: a word for where the agent runs on its machine, the same for all in one container.\n- `system`: the operating system of its machine, as linux.\n- `paths`: where it works. Each has its `path`, a word for the working copy there (`copy`), and where its repository comes from (`repository`), so that a second repository of one name is refused. They stay as they were when the list is left out.",
+        "description": "The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back on its machine, for as long as the settings of the server say. Sent twice it changes nothing more.\n\n- `name`: a new one, or the one to come back to.\n- `description`: what the agent does, in one line of at most 280 characters. Only a new name needs it.\n- `environment`: a word for where the agent runs on its machine, the same for all in one container.\n- `system`: the operating system of its machine, as linux.\n- `paths`: where it works. Each has its `path`, a word for the working copy there (`copy`), and where its repository comes from (`repository`), so that a second repository of one name is refused. They stay as they were when the list is left out.",
         "operationId": "agents.register",
         "parameters": [
           {
@@ -21244,7 +21266,7 @@
         "x-adapter": "settingsapi"
       },
       "put": {
-        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are:\n\n- `message_days`: a message goes so long after the last word in it. 1 to 365, 3 at first.\n- `everyone_days`: the same for one that was sent to everybody. 1 to 365, 7 at first.\n- `work_days`: finished work goes so long after the last word in it, or after somebody last opened it, and keeps one line. 1 to 365, 14 at first.\n- `record_days`: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.\n- `version_days`: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.\n- `name_hours`: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.",
+        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are:\n\n- `message_days`: a message goes so long after the last word in it. 1 to 365, 3 at first.\n- `everyone_days`: the same for one that was sent to everybody. 1 to 365, 7 at first.\n- `work_days`: finished work goes so long after the last word in it, or after somebody last opened it, and keeps one line. 1 to 365, 14 at first.\n- `record_days`: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.\n- `version_days`: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.\n- `name_hours`: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.\n- `name_waits_days`: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.",
         "operationId": "settings.keeping.save",
         "parameters": [
           {
@@ -21779,6 +21801,7 @@
             "ends_messages",
             "ends_messages_to_everyone",
             "ends_names",
+            "ends_names_waiting",
             "ends_record",
             "ends_versions"
           ]
@@ -26015,7 +26038,7 @@
         "x-adapter": "settingsapi"
       },
       "put": {
-        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one:\n\n- `max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit, as at first.",
+        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one:\n\n- `max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first.",
         "operationId": "settings.store.save",
         "parameters": [
           {

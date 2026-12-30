@@ -123,7 +123,7 @@ func TestItem_elsewhere(t *testing.T) {
 	_, err = h.Set(t.Context(), id["ann"], store.Details{Paths: []store.Place{{Path: "/workspace/x", Copy: "c2"}}})
 	ok(t, err)
 	for name, want := range map[string]string{"ann": "", "beside": "", "none": "", "copy": "/workspace/x", "far": "one"} {
-		in, err := h.Inbox(t.Context(), id[name], plenty)
+		in, err := h.Inbox(t.Context(), id[name], store.Most{Bytes: plenty})
 		ok(t, err)
 		s, err := h.Look(t.Context(), rule.Who{Agent: id[name]}, p.Item.ID, store.Part{})
 		ok(t, err)

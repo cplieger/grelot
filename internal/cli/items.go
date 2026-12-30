@@ -211,18 +211,28 @@ func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
 	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author+sat(i), stamp(i.CreatedAt), known), short(first, most), i.Result, last, short(i.RootTitle, 80)), all
 }
 
-func (r *run) oneLine(i *wire.Item, path string) {
+// within says how much lies in an item.
+func within(i *wire.Item) string {
+	switch {
+	case i.Count == 0:
+		return ""
+	case i.Open == 0:
+		return fmt.Sprintf(" · %d in it", i.Count)
+	}
+	return fmt.Sprintf(" · %d in it, %d of them unfinished work", i.Count, i.Open)
+}
+
+// oneLine is an item of a list, whole when there is room for that.
+func (r *run) oneLine(i *wire.Item, path string, room int) {
+	if room > 0 {
+		r.whole(i, strings.TrimPrefix(within(i), " · "), 0, room)
+		return
+	}
 	known := ""
 	if i.In != 0 || i.Path != path {
 		known += " · " + lies(i)
 	}
-	if i.Count > 0 {
-		known += fmt.Sprintf(" · %d in it", i.Count)
-		if i.Open > 0 {
-			known += fmt.Sprintf(", %d of them unfinished work", i.Open)
-		}
-	}
-	known += whose(i)
+	known += within(i) + whose(i)
 	if i.Left {
 		known += " · all that is left of it"
 	}

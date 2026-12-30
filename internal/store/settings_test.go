@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -167,7 +168,9 @@ func TestKeeping_noLongerTaken(t *testing.T) {
 	c.forward(time.Minute)
 	c.save("ann", d, "two")
 	c.put("update agents set ends_at = ? where ended_at is null", c.now().Add(day).UnixMilli())
-	c.put(`update settings_sections set body = '{"message_days":9999,"everyone_days":0,"work_days":0,"record_days":3,"version_days":-1,"name_hours":1}' where name = 'keeping'`)
+	_, err := c.leave(c.session("joe"))
+	ok(t, err)
+	c.put(`update settings_sections set body = '{"message_days":9999,"everyone_days":0,"work_days":0,"record_days":3,"version_days":-1,"name_hours":1,"name_waits_days":31}' where name = 'keeping'`)
 	c.stop()
 	c.open()
 	c.forward(5000 * day)
@@ -178,7 +181,10 @@ func TestKeeping_noLongerTaken(t *testing.T) {
 	if gone, err := c.EndNames(t.Context()); err != nil || len(gone) != 0 {
 		t.Errorf("%v ended, %v", gone, err)
 	}
-	_, err := c.Night(t.Context())
+	if names, err := c.Waiting(t.Context()); err != nil || !slices.Equal(names, []string{"joe"}) {
+		t.Errorf("%v can come back, %v", names, err)
+	}
+	_, err = c.Night(t.Context())
 	ok(t, err)
 	if n := len(c.versions("ann", d)); n != 1 {
 		t.Errorf("%d versions are left", n)
@@ -189,8 +195,61 @@ func TestKeeping_noLongerTaken(t *testing.T) {
 			t.Errorf("saved again, %d ends at %v, want a day from %v", id, got, c.now())
 		}
 	}
-	if got := c.who("eve").Ends.Sub(c.now()); got != day {
-		t.Errorf("saved again, the name ends in %v", got)
+	for _, name := range []string{"eve", "joe"} {
+		if got := c.who(name).Ends.Sub(c.now()); got != day {
+			t.Errorf("saved again, @%s ends in %v", name, got)
+		}
+	}
+}
+
+// How long an ended name keeps what is for it, and can come back: a longer time counts for one that waits already, a shorter
+// one from a day after the save, and the check says how many that is.
+func TestKeeping_waits(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	_, err := c.leave(c.session("eve"))
+	ok(t, err)
+	over := c.now()
+	c.forward(day)
+	private := c.post("ann", toEve, "").Item.ID
+	k := store.NewSettings().Keeping.Default()
+	waits := func(until time.Duration) {
+		t.Helper()
+		_, err := c.Register(t.Context(), c.on("two", "another"), store.Details{Name: "eve", Description: "is not she"})
+		says(t, err, store.NameWaits, store.Facts{Until: over.Add(until)})
+		if a, b := c.who("eve").Ends, c.ends(private); !a.Equal(over.Add(until)) || !b.Equal(over.Add(max(until, 4*day))) {
+			t.Errorf("she can come back until %v, and what is for her stays until %v", a.Sub(over), b.Sub(over))
+		}
+	}
+	waits(3 * day)
+	k.NameWaits = 30
+	c.keeps(k)
+	waits(30 * day)
+	c.forward(9 * day)
+	k.NameWaits = 1
+	var n store.Fewer
+	ok(t, c.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		n, err = c.Ending(ctx, tx, k.Rule(nil))
+		return err
+	}))
+	if n != (store.Fewer{Message: 1, Waits: 1}) {
+		t.Errorf("the check says %+v", n)
+	}
+	c.keeps(k)
+	waits(11 * day)
+	c.forward(day)
+	if gone := c.sweep(); !slices.Equal(gone, []int64{private}) {
+		t.Errorf("%v ended with her", gone)
+	}
+	_, err = c.Register(t.Context(), c.on("two", "another"), store.Details{Name: "eve", Description: "is not she"})
+	ok(t, err)
+	k.NameWaits = 30
+	_, err = c.leave(c.session("joe"))
+	ok(t, err)
+	c.forward(day)
+	c.keeps(k)
+	if names, err := c.Waiting(t.Context()); err != nil || len(names) != 0 {
+		t.Errorf("a longer time brings back %v, %v", names, err)
 	}
 }
 
@@ -215,7 +274,7 @@ func TestSettings_checks(t *testing.T) {
 		return h.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error { return do(ctx, tx, h.Settings()) })
 	}
 	k := store.NewSettings().Keeping.Default()
-	k.MessageDays, k.EveryoneDays, k.WorkDays, k.RecordDays, k.VersionDays, k.NameHours = 0, 366, -1, 29, 9999, 1
+	k.MessageDays, k.EveryoneDays, k.WorkDays, k.RecordDays, k.VersionDays, k.NameHours, k.NameWaits = 0, 366, -1, 29, 9999, 1, 0
 	for name, c := range map[string]struct {
 		do     func(context.Context, *sqlitestore.Tx, *store.Settings) error
 		fields int
@@ -223,7 +282,7 @@ func TestSettings_checks(t *testing.T) {
 		"numbers": {func(ctx context.Context, tx *sqlitestore.Tx, s *store.Settings) error {
 			_, err := s.Keeping.Change(ctx, tx, "user", func(v *store.Keeping) error { *v = k; return nil })
 			return err
-		}, 6},
+		}, 7},
 		"a time zone": {func(ctx context.Context, tx *sqlitestore.Tx, s *store.Settings) error {
 			_, err := s.General.Change(ctx, tx, "user", func(v *store.General) error { v.TimeZone = "Mars/Base"; return nil })
 			return err
@@ -246,7 +305,7 @@ func TestSettings_checks(t *testing.T) {
 		}
 	}
 	now, err := h.Now(t.Context())
-	if err != nil || now.Keeping != rule.Default || now.Root != "/workspace" || now.Zone != time.UTC || now.Level != "info" || now.MaxMB != 0 || now.Backups.Hour != 2 {
+	if err != nil || now.Keeping != rule.Default || now.Root != "/workspace" || now.Zone != time.UTC || now.Level != "info" || now.MaxMB != 2048 || now.Backups.Hour != 2 {
 		t.Errorf("Now() = %+v, %v", now, err)
 	}
 }

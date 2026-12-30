@@ -104,6 +104,68 @@ func TestPost(t *testing.T) {
 	})
 }
 
+// "`--limit`: at most so many items", and the command for the rest carries it.
+func TestInbox_limit(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	for i := range 5 {
+		ann.post("@eve", fmt.Sprintf("letter %d.", i), "text")
+	}
+	for limit, says := range map[string]string{"0": "--limit", "101": "--limit", "many": "--limit"} {
+		eve.run("", "inbox", "--limit="+limit).ends(1).says(says)
+	}
+	eve.run("", "inbox", "--again", "--limit=2").ends(2).says("without --limit")
+	eve.intoClosed("inbox", "--limit=2").says("run `grelot inbox --limit=2` again")
+	r := eve.ok("", "inbox", "--limit=2", "--wait=1m").says("letter 0.", "letter 1.").silent("letter 2.")
+	eve.shell(r.id("There is more, 3 new, .*: `([^`]+)`")).ends(0).says("letter 2.", "letter 3.").silent("letter 1.", "letter 4.")
+	eve.ok("", "inbox").says("letter 4.").silent("letter 3.", "There is more")
+}
+
+// "The last posts at a place with their whole text", until the page is full, then the command for the rest.
+func TestShow_full(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	var ids []string
+	text := func(i int) string {
+		return strings.Repeat(fmt.Sprintf("a line of number %d\n", i), 500) + fmt.Sprintf("the end of %d.", i)
+	}
+	for i := range 6 {
+		ids = append(ids, ann.post("/workspace/x", fmt.Sprintf("number %d.", i), text(i)))
+	}
+	last := ann.post("/workspace/x", "a short one", "in two\nlines")
+	eve.ok("fine", "reply", last)
+	eve.ok("not this", "post", "/workspace/x", "of eve", "--desc=no change")
+
+	r := eve.ok("", "show", "/workspace/x", "--by=@ann", "--full").says("7 at /workspace/x, by @ann", last+" from @ann at /workspace/x", "1 in it", "  | # a short one", "  | in two\n  | lines", "the end of 5.").silent("not this", "more: ", "the end of 0.")
+	pages, all := 1, r.out
+	for strings.Contains(r.out, "Older ones: ") {
+		r = eve.shell(r.id("Older ones: `([^`]+)`")).ends(0)
+		if pages, all = pages+1, all+r.out; strings.Contains(all, "more: ") {
+			t.Fatalf("a text is cut:\n%s", r.out)
+		}
+	}
+	for i := range 6 {
+		if n := strings.Count(all, fmt.Sprintf("the end of %d.", i)); n != 1 {
+			t.Errorf("number %d is there %d times in %d pages", i, n, pages)
+		}
+	}
+	if pages < 3 {
+		t.Errorf("60,000 characters are in %d pages", pages)
+	}
+	eve.ok("", "show", "/workspace/x", "--full", "--limit=2").says("  | not this", "  | lines", "--limit=2 --full --more=").silent("the end of 5.")
+	eve.ok("", "show", "/workspace/x", "--full", "--find=number 5").says("the end of 5.").silent("a short one", "Older ones")
+	eve.ok("", "show", "@ann", "--full").says("7 written by @ann", "the end of 5.", "Nothing is sent to @ann")
+	eve.run("", "show", ids[0], "--full").ends(2).says("--full")
+
+	var got struct {
+		Items []struct{ Text string }
+		Next  string `json:"next_cursor"`
+	}
+	if err := json.Unmarshal([]byte(eve.ok("", "show", "/workspace/x", "--by=@ann", "--full", "--json").out), &got); err != nil || len(got.Items) < 2 || strings.TrimSpace(got.Items[1].Text) != text(5) || got.Next == "" {
+		t.Errorf("as JSON: %d items, %v", len(got.Items), err)
+	}
+}
+
 // "inbox prints what woke first, then confirms exactly what it printed. What was not confirmed
 // comes again, --again shows the last page once more."
 func TestInbox(t *testing.T) {

@@ -3,8 +3,10 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -70,8 +72,37 @@ func TestWho(t *testing.T) {
 	ann.with("CLAUDE_CODE_SESSION_ID", "without-a-name").ok("", "who", "here").says("@ann", "@eve", "@joe").silent("@far", "in another container")
 	ann.ok("", "who", "@nobody").says("Nobody is there by that name")
 	far.ok("", "who", "@joe").silent("on your machine")
-	ann.run("", "who", "12").ends(2).says("takes a path, one agent as '@<name>', or here")
+	ann.run("", "who", "12").ends(2).says("takes a path, one agent as '@<name>', here, or a word")
 	ann.helper("scout").ok("", "who", "@ann").says("grelot: @ann/scout", "that is you")
+}
+
+// "A word finds agents by name, description, machine and paths", without case and accents.
+func TestWho_word(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	agent := func(name, desc, path string) agent {
+		a := s.on("", "s-"+name)
+		a.ok("", "register", name, "--desc="+desc, "--paths="+path)
+		return a
+	}
+	ann := agent("ann-proxy", "Changes the Caddy rules", "/workspace/web")
+	eve := agent("eve", "keeps the cafe\u0301 and the CR\u00c8ME", "/workspace/homelab")
+	agent("joe", "writes, with the proxy", "/workspace/tools/homelab").ok("", "bye")
+	for word, want := range map[string][]string{"caddy": {"ann-proxy"}, "PROXY": {"ann-proxy"}, "homelab": {"eve"}, "caf\u00e9": {"eve"}, "creme": {"eve"}, "lab cafe": {"eve"}, ann.machine(): {"ann-proxy"}} {
+		r := ann.ok("", "who", word)
+		for _, name := range []string{"ann-proxy", "eve"} {
+			if there := strings.Contains(r.out, "@"+name+" on "); there != slices.Contains(want, name) {
+				t.Errorf("who %q names @%s: %t\n%s", word, name, there, r.out)
+			}
+		}
+	}
+	eve.ok("", "who", "sqlite").says("Nobody fits \"sqlite\", of 2 agents: `grelot who` lists all.").silent("have ended")
+	eve.ok("", "who", "jo").says("Nobody fits", "Names that have ended and can still come back: @joe.")
+	eve.ok("", "who", "/workspace/web").says("@ann-proxy").silent("@eve on")
+	var got struct{ Items []struct{ Name string } }
+	if err := json.Unmarshal([]byte(eve.ok("", "who", "caddy", "--json").out), &got); err != nil || len(got.Items) != 1 {
+		t.Errorf("as JSON: %+v, %v", got, err)
+	}
 }
 
 // "`grelot bye` ends one's name at once, and says which work becomes free by it. It is refused for nothing." And "`who` works
@@ -88,7 +119,7 @@ func TestBye(t *testing.T) {
 	eve.ok("", "bye", "--json").says("{}")
 	eve.claude("stop", "stop-first").nothing() // it is asked for no name
 	r := eve.ok("", "who").says("@ann on ", "@far on ").silent("@eve on ", "that is you", "on your machine")
-	if !strings.HasSuffix(r.out, "Names that have ended in the last three days: @eve.\n") {
+	if !strings.HasSuffix(r.out, "Names that have ended and can still come back: @eve.\n") {
 		t.Errorf("who ends with\n%s", r.out)
 	}
 	s.on("", "s-nobody").ok("", "who", "@joe").says("@joe on ").silent("have ended")

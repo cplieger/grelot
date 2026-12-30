@@ -82,7 +82,7 @@ func (l *lab) settingsCases() (all []httpwiretest.Case) {
 			httpwiretest.Case{Row: row + ".save.check", Request: l.request("ann", "POST", "/api/settings/"+name+"/check", sent[any]{v})}, httpwiretest.Case{Row: row + ".save", Request: r})
 	}
 	put("general", store.General{TimeZone: "Europe/Paris"})
-	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2})
+	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2, NameWaits: 1})
 	put("store", store.Size{MaxMB: 1000})
 	put("backups", backupapi.Settings{Hour: 4, Nightly: 1})
 	put("paths", store.Paths{Root: "/git"})

@@ -146,6 +146,12 @@ type PageBytes int
 // Range is what can be asked for.
 func (PageBytes) Range() (lo, hi int64) { return 1_000, 1 << 20 }
 
+// NewsLimit is how many items of an inbox are given out at once.
+type NewsLimit int
+
+// Range is what can be asked for.
+func (NewsLimit) Range() (lo, hi int64) { return 1, 100 }
+
 // Limit is how many of the items in an item are given at once.
 type Limit int
 
@@ -833,6 +839,8 @@ type InboxQuery struct {
 	// Bytes is how much to give at most, 24,000 when it is left out. One item comes
 	// whole, however long it is.
 	Bytes PageBytes `json:"bytes,omitempty"`
+	// Limit is how many items to give at most. The bytes count as well.
+	Limit NewsLimit `json:"limit,omitempty"`
 	// Again gives the last page that was confirmed once more.
 	Again bool `json:"again,omitempty"`
 }

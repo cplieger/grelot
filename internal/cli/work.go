@@ -114,7 +114,7 @@ func (r *run) nothingFree(below string, got *wire.Taken) {
 	r.ofOthers(myself(got.Status), got.Waiting)
 	r.out.say("What is not begun%s:", where)
 	for i := range got.Waiting {
-		r.oneLine(&got.Waiting[i], below)
+		r.oneLine(&got.Waiting[i], below, 0)
 	}
 }
 

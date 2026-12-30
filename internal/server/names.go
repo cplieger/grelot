@@ -21,7 +21,7 @@ func nameRows() []row {
 		answers(row{
 			session: true,
 			Name:    "agents.register", Method: http.MethodPost, Path: "/register", Summary: "Make a session known under a name",
-			Description: explained("The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back within three days, on its machine. Sent twice it changes nothing more.",
+			Description: explained("The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back on its machine, for as long as the settings of the server say. Sent twice it changes nothing more.",
 				"`name`: a new one, or the one to come back to.",
 				"`description`: what the agent does, in one line of at most 280 characters. Only a new name needs it.",
 				"`environment`: a word for where the agent runs on its machine, the same for all in one container.",
@@ -46,7 +46,7 @@ func nameRows() []row {
 		once(row{
 			nameless: true,
 			Name:     "me.leave", Method: http.MethodPost, Path: "/me/leave", Summary: "End one's name",
-			Description: explained("Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing. Send it with an Idempotency-Key.",
+			Description: explained("Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back for as long as the settings of the server say. Without a name it does nothing. Send it with an Idempotency-Key.",
 				"`name`, `until`: the name, left out without one, and until when its agent can come back to it.",
 				"`free`: the open work and the documents that nobody has now.",
 			),
@@ -58,7 +58,7 @@ func nameRows() []row {
 				"`name`: the one agent that has it, or had it until a while ago.",
 				"`path`: those that work there or follow it, or something above or below it.",
 				"`here`: those on the same machine.",
-				"`ended`: the names that have ended in the last three days and that their agents can come back to, in a list of all.",
+				"`ended`: the names that have ended and that their agents can still come back to, in a list of all.",
 			),
 			Codes: []errcode.Code{httpwire.CodeBadQuery},
 		}, (*Server).agents),

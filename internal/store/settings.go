@@ -33,6 +33,7 @@ type Keeping struct {
 	RecordDays   int64 `json:"record_days"` // 0 is for ever
 	VersionDays  int64 `json:"version_days"`
 	NameHours    int64 `json:"name_hours"`
+	NameWaits    int64 `json:"name_waits_days"`
 }
 
 // Size is how large the store may become.
@@ -90,7 +91,7 @@ func NewSettings() *Settings {
 			Name: "keeping",
 			Default: func() Keeping {
 				d, days := rule.Default, func(d time.Duration) int64 { return int64(d / (24 * time.Hour)) }
-				return Keeping{days(d.Message), days(d.Everyone), days(d.Work), days(d.Left), days(d.Version), int64(d.Name / time.Hour)}
+				return Keeping{days(d.Message), days(d.Everyone), days(d.Work), days(d.Left), days(d.Version), int64(d.Name / time.Hour), days(d.Waits)}
 			},
 			Check: func(f settings.Findings, k Keeping) {
 				span{"message_days", 1, year, false}.check(f, k.MessageDays)
@@ -99,10 +100,12 @@ func NewSettings() *Settings {
 				span{"record_days", 30, 10 * year, true}.check(f, k.RecordDays)
 				span{"version_days", 1, year, false}.check(f, k.VersionDays)
 				span{"name_hours", 2, 720, false}.check(f, k.NameHours)
+				span{"name_waits_days", 1, 30, false}.check(f, k.NameWaits)
 			},
 		},
 		Size: &settings.Section[Size]{
-			Name: "store", Check: func(f settings.Findings, s Size) { span{"max_mb", 100, 1_000_000, true}.check(f, s.MaxMB) },
+			Name: "store", Default: func() Size { return Size{MaxMB: 2048} },
+			Check: func(f settings.Findings, s Size) { span{"max_mb", 100, 1_000_000, true}.check(f, s.MaxMB) },
 		},
 		Backups: backupapi.Section(),
 		Paths: &settings.Section[Paths]{
@@ -143,6 +146,7 @@ func (k *Keeping) Rule(bad errcode.FieldErrors) rule.Keeping {
 	return rule.Keeping{
 		Message: of("message_days", k.MessageDays, day), Everyone: of("everyone_days", k.EveryoneDays, day), Work: of("work_days", k.WorkDays, day),
 		Left: of("record_days", k.RecordDays, day), Version: of("version_days", k.VersionDays, day), Name: of("name_hours", k.NameHours, time.Hour),
+		Waits: of("name_waits_days", k.NameWaits, day),
 	}
 }
 
@@ -240,12 +244,24 @@ func (w work) stillTaken(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, t := range [][2]*time.Duration{{&k.Message, &w.keep.Message}, {&k.Everyone, &w.keep.Everyone}, {&k.Work, &w.keep.Work}, {&k.Left, &w.keep.Left}, {&k.Version, &w.keep.Version}, {&k.Name, &w.keep.Name}} {
+	if w.keep.Waits == 0 {
+		err = w.moveWaits(ctx, w.keep.ForWaits()-k.ForWaits(), w.now+millis(w.keep.ForWaits()), 0)
+	}
+	for _, t := range [][2]*time.Duration{{&k.Message, &w.keep.Message}, {&k.Everyone, &w.keep.Everyone}, {&k.Work, &w.keep.Work}, {&k.Left, &w.keep.Left}, {&k.Version, &w.keep.Version}, {&k.Name, &w.keep.Name}, {&k.Waits, &w.keep.Waits}} {
 		if *t[1] == 0 {
 			*t[0] = 0
 		}
 	}
+	if err != nil {
+		return err
+	}
 	return w.apply(ctx, &k)
+}
+
+// moveWaits moves the ends of all names that wait for their agents, none beyond most nor before least.
+func (w work) moveWaits(ctx context.Context, by time.Duration, most, least int64) error {
+	err := w.run(ctx, "update agents set ends_at = max(min(ends_at + ?2, ?3), ?4) where ended_at is not null and ends_at > ?1", w.now, millis(by), most, least)
+	return w.runIf(ctx, err, "update names set until_at = a.ends_at from agents a where a.id = names.agent and a.name = names.name and a.ended_at is not null and a.ends_at > ?1", w.now)
 }
 
 // Resettle works out anew when everything ends, in the save that has changed how long things stay. When that makes one of the
@@ -264,9 +280,13 @@ func (s *Store) Resettle(ctx context.Context, tx *sqlitestore.Tx) error {
 		w.shortened, grace = w.now, w.now+millis(rule.Regret)
 		err = w.runIf(ctx, err, "update clock set shortened_at = ?, thinned_at = ?", w.now, grace)
 	}
-	names := millis(w.keep.ForNames())
-	most := max(w.now+names, w.shortened+millis(rule.Regret)) // no longer than from now on, but for a day that was promised
-	err = w.runIf(ctx, err, "update agents set ends_at = max(min(ends_at + ?1, ?2), ?3) where ended_at is null and id > 1", names-millis(was.ForNames()), most, grace)
+	most := func(d time.Duration) int64 { return max(w.now+millis(d), w.shortened+millis(rule.Regret)) } // no longer than from now on, but for a day that was promised
+	names := w.keep.ForNames()
+	err = w.runIf(ctx, err, "update agents set ends_at = max(min(ends_at + ?1, ?2), ?3) where ended_at is null and id > 1", millis(names-was.ForNames()), most(names), grace)
+	if err == nil {
+		waits := w.keep.ForWaits()
+		err = w.moveWaits(ctx, waits-was.ForWaits(), most(waits), grace)
+	}
 	err = w.runIf(ctx, err, endLeft, millis(w.keep.Left), w.shortened, millis(rule.Regret))
 	if err != nil {
 		return err
@@ -296,8 +316,8 @@ func (w work) roots(ctx context.Context, do func(*anEnding) error) error {
 }
 
 // Fewer is what would end a day after a save of these numbers, since the number for it is smaller: messages, messages to
-// everybody, finished work, lines of what is left, older versions and names.
-type Fewer struct{ Message, Everyone, Work, Left, Version, Name int }
+// everybody, finished work, lines of what is left, older versions, names, and names that wait for their agents.
+type Fewer struct{ Message, Everyone, Work, Left, Version, Name, Waits int }
 
 // Ending counts what a save of other numbers would end once its day of grace is over. It changes nothing.
 func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keeping) (n Fewer, err error) {
@@ -312,8 +332,9 @@ func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keepin
 	}
 	tomorrow := w.time().Add(rule.Regret)
 	err = w.roots(ctx, func(e *anEnding) error {
-		end, ends := e.Ends(&k)
 		before, ended := e.Ends(&was)
+		e.Wait(k.ForWaits() - was.ForWaits())
+		end, ends := e.Ends(&k)
 		switch {
 		case !ends || end.After(tomorrow) || ended && !end.Before(before):
 		case !e.Finished.IsZero():
@@ -341,6 +362,9 @@ func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keepin
 		if err == nil && c.smaller {
 			*c.n, _, err = one[int](ctx, w, c.query, tomorrow.UnixMilli(), millis(c.by))
 		}
+	}
+	if err == nil && rule.Less(k.Waits, was.Waits) {
+		n.Waits, _, err = one[int](ctx, w, "select count(*) from agents where ended_at is not null and ends_at > ?1 and ends_at + ?3 <= ?2", w.now, tomorrow.UnixMilli(), millis(k.ForWaits()-was.ForWaits()))
 	}
 	return n, err
 }

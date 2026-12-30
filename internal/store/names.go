@@ -59,7 +59,7 @@ func (s *Store) Machine(ctx context.Context, name string) (int64, error) {
 // again, with all that waits for it. So is another session on the same machine, once
 // nothing can wake the first and that, its last command and the start of the store
 // are [rule.SessionQuiet] ago. A name that
-// has ended waits for its machine for [rule.NameWaits].
+// has ended waits for its machine for as long as the settings say.
 func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, error) {
 	if err := d.check(); err != nil {
 		return Agent{}, err

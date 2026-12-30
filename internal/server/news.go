@@ -24,6 +24,7 @@ func newsRows() []row {
 			Description: explained("Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.",
 				"`wait_ms`: how long to hold the call open, at most 55 seconds.",
 				"`bytes`: how much to give at most, 24,000 when it is left out. One item comes whole, however long it is.",
+				"`limit`: how many items to give at most, 1 to 100. The bytes count as well.",
 				"`again`: true for the last page that was confirmed, once more.",
 				"`news`: each `item`, `why` it came and whether it `woke` the agent.",
 				"`page`: what to confirm it with, left out when nothing is new or with `again`.",
@@ -74,7 +75,7 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 		}
 	}
 	s.sessions.gave(me.on, true) // before the store lets the next wake go out
-	in, err := s.store.Inbox(ctx, me.as.ID, cmp.Or(int(q.Bytes), inboxBytes))
+	in, err := s.store.Inbox(ctx, me.as.ID, store.Most{Bytes: cmp.Or(int(q.Bytes), inboxBytes), Items: int(q.Limit)})
 	s.unarmed(me, &in)
 	out := inboxOf(&in)
 	if len(in.Entries) == 0 {

@@ -235,9 +235,9 @@ func TestVersion_howLongThingsStay(t *testing.T) {
 	t.Parallel()
 	s := start(t, "", "")
 	ann := s.on("", "s-ann")
-	ann.ok("", "version").says("There a message stays for 3 days after its last word, one to everyone for 7 days, finished work for 14 days and its line for 365 days, an older version for 30 days, and a name for 24 hours without a sign of its agent.")
-	s.set("keeping", `{"message_days": 9, "everyone_days": 9, "work_days": 99, "record_days": 0, "version_days": 99, "name_hours": 99}`)
-	ann.ok("", "version").says("a message stays for 9 days", "its line for ever")
+	ann.ok("", "version").says("There a message stays for 3 days after its last word, one to everyone for 7 days, finished work for 14 days and its line for 365 days, an older version for 30 days, and a name for 24 hours without a sign of its agent. One that has ended can come back for 3 days.")
+	s.set("keeping", `{"message_days": 9, "everyone_days": 9, "work_days": 99, "record_days": 0, "version_days": 99, "name_hours": 99, "name_waits_days": 30}`)
+	ann.ok("", "version").says("a message stays for 9 days", "its line for ever", "can come back for 30 days")
 	if got := ann.ok("", "version", "--json").out; !strings.Contains(got, `"message_days":9`) {
 		t.Errorf("as JSON it says %s", got)
 	}
