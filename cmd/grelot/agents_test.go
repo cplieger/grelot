@@ -16,7 +16,7 @@ func TestRegister(t *testing.T) {
 	ann := s.on(home, "s-ann")
 
 	t.Run("without a name every command says how to get one", func(t *testing.T) {
-		for _, args := range [][]string{{"inbox"}, {"who"}, {"show", "/workspace/x"}, {"set", "--desc", "x"}, {"follow", "/workspace/x"}} {
+		for _, args := range [][]string{{"inbox"}, {"show", "/workspace/x"}, {"set", "--desc", "x"}, {"follow", "/workspace/x"}} {
 			ann.run("", args...).ends(1).says("you have no name here yet", "`grelot register <repository>-<what you do> --desc='<what you do>' --paths='/workspace/<repository>'`")
 		}
 	})
@@ -70,6 +70,47 @@ func TestWho(t *testing.T) {
 	far.ok("", "who", "@joe").silent("on your machine")
 	ann.run("", "who", "12").ends(2).says("takes a path, one agent as '@<name>', or here")
 	ann.helper("scout").ok("", "who", "@ann").says("grelot: @ann/scout", "that is you")
+}
+
+// "`grelot bye` ends one's name at once, and says which work becomes free by it. It is refused for nothing." And "`who` works
+// without a name, and says in its last line which names have ended in the last three days."
+func TestBye(t *testing.T) {
+	t.Parallel()
+	s, ann, eve, _, _ := cast(t)
+	ann.ok("", "who").silent("have ended")
+	task := eve.post("/workspace/x", "a task", "text", "--task")
+	eve.ok("", "take", task)
+	ann.post("@eve", "unread", "text")
+	eve.ok("", "bye").says("Your name @eve has ended. Until ", "`grelot register eve` brings it back", "Nobody has this any more, and others can take it: "+task+".")
+	eve.ok("", "bye").says("You have no name here.")
+	eve.ok("", "bye", "--json").says("{}")
+	eve.claude("stop", "stop-first").nothing() // it is asked for no name
+	r := eve.ok("", "who").says("@ann on ", "@far on ").silent("@eve on ", "that is you", "on your machine")
+	if !strings.HasSuffix(r.out, "Names that have ended in the last three days: @eve.\n") {
+		t.Errorf("who ends with\n%s", r.out)
+	}
+	s.on("", "s-nobody").ok("", "who", "@joe").says("@joe on ").silent("have ended")
+	eve.run("", "inbox").ends(1).says("your name @eve has ended, with `grelot bye` or after 24 hours without a sign of you", "`grelot register eve`")
+	ann.ok("", "show", task).silent("yours")
+	ann.post("everyone", "the news", "text")
+	eve.ok("", "register", "eve")
+	eve.ok("", "inbox").says("# unread", "# the news")
+}
+
+// "An item whose author is on another machine or in another working copy says so in a few words. The answer to a post says how
+// many of those it goes to sit elsewhere."
+func TestElsewhere(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	home := t.TempDir()
+	mine, yours := clone(t, filepath.Join(home, "a", "x"), "git@github.com:acme/x.git"), clone(t, filepath.Join(home, "b", "x"), "git@github.com:acme/x.git")
+	ann, eve, far := s.on(home, "s-ann").in(mine).register("ann", "."), s.on(home, "s-eve").in(yours).register("eve", "."), s.on("", "s-far").register("far")
+	id := ann.ok("text", "post", "everyone", "a title", "--desc", "no change").says("On another machine or in another working copy: 2 of them. They see only what is pushed.").id(`Posted (\d+) `)
+	eve.ok("", "inbox").says("from @ann (in another copy of /workspace/x than yours) to everyone, ")
+	far.ok("", "inbox").says("from @ann (on another machine, " + ann.machine() + ") to everyone, ")
+	answer := far.reply(id, "seen")
+	ann.ok("", "show", id).says(id+" from @ann to everyone", "In it:", answer+" @far (on another machine, "+far.machine()+"), ").silent("@ann (")
+	ann.ok("text", "post", "@ann", "to myself", "--desc", "no change").silent("On another machine")
 }
 
 // "Names of clones": a file has one name on all machines, whatever the clone's folder.
@@ -153,7 +194,7 @@ func TestEveryCommand_byWhom(t *testing.T) {
 		own/* takes a number of its own */ bool
 	}{
 		{[]string{"set", "--desc", "x"}, noKey, noName, notIt, false},
-		{[]string{"who"}, noKey, noName, works, false},
+		{[]string{"who"}, noKey, works, works, false},
 		{[]string{"inbox"}, noKey, noName, notIt, false},
 		{[]string{"show", "/workspace/x"}, noKey, noName, works, false},
 		{[]string{"show", "mine"}, noKey, noName, works, false},
@@ -171,6 +212,7 @@ func TestEveryCommand_byWhom(t *testing.T) {
 		{[]string{"watch"}, noKey, noName, "a helper has no inbox of its own", false},
 		{[]string{"version"}, works, works, works, false},
 		{[]string{"help"}, works, works, works, false},
+		{[]string{"bye"}, noKey, works, notIt, false},
 		{[]string{"register", "bob", "--desc", "x"}, noKey, works, notIt, false},
 	} {
 		t.Run(strings.ReplaceAll(strings.Join(c.args, " "), "/", " "), func(t *testing.T) {

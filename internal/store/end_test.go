@@ -359,7 +359,7 @@ func TestSweep_waits(t *testing.T) {
 	t.Run("not at a path, nor with everyone", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", store.Where{Everyone: true}, "@eve").Item.ID
-		c.lasts(id, 3*day)
+		c.lasts(id, 7*day)
 	})
 }
 

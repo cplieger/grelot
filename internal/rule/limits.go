@@ -6,6 +6,8 @@ import "time"
 const (
 	// MessageLasts is how long a message stays after the last word in it.
 	MessageLasts = 3 * 24 * time.Hour
+	// EveryoneLasts is the same for one that was sent to everybody.
+	EveryoneLasts = 7 * 24 * time.Hour
 	// WorkLasts is how long finished work stays after it was last opened, or the last word was said in it.
 	WorkLasts = 14 * 24 * time.Hour
 	// NameLasts is how long a name outlives the last sign of its agent, or of a
@@ -41,6 +43,11 @@ const (
 	QuestionLasts = 3 * 24 * time.Hour
 	// SameMoment is how far apart two things are that somebody hears of once.
 	SameMoment = time.Minute
+	// ComesBack is how long after a start of the server a watcher of before can take to ask again.
+	ComesBack = 90 * time.Second
+	// OneByOne is how far apart the same text can be sent to one agent and to another for its author to hear of the way to
+	// send it once.
+	OneByOne = time.Hour
 	// ChangeWithin is how long a message can be changed or taken back.
 	ChangeWithin = time.Hour
 	// OffAfter is the gap between two beats of a running server from which on it

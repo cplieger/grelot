@@ -310,6 +310,7 @@ func newsOf(in wire.Inbox) []wire.Number {
 type page[T any] struct {
 	wire.Answer
 	httpwire.List[T]
+	Ended []string `json:"ended"`
 }
 
 // list asks for items.

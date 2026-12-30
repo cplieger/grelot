@@ -169,6 +169,28 @@ func TestWaking(t *testing.T) {
 			func(c *cast) store.Posted { return c.post("user", atX, "hello") },
 			heard{woken: following, quiet: atPath},
 		},
+		"@all wakes all at the path": {
+			func(c *cast) store.Posted { return c.post("works", atX, "for @all, and @nobody") },
+			heard{woken: why{"works-above": rule.Named, "follows": rule.Named, "follows-above": rule.Named}, quiet: why{}, missing: []string{"nobody"}},
+		},
+		"@all in the title": {
+			func(c *cast) store.Posted {
+				p, err := c.Post(c.t.Context(), store.New{By: c.by("ann"), Where: store.Where{Path: "/workspace/xyz"}, Title: "@all: it is out"})
+				ok(c.t, err)
+				return p
+			},
+			heard{woken: why{"far": rule.Named, "works-above": rule.Named, "follows-above": rule.Named}, quiet: why{}},
+		},
+		"@all among certain agents is those": {
+			func(c *cast) store.Posted {
+				return c.post("ann", store.Where{To: []string{"eve", "far"}}, "hello @all")
+			},
+			heard{woken: why{"eve": rule.Sent, "far": rule.Sent}, quiet: why{}},
+		},
+		"@all in an answer calls nobody": {
+			func(c *cast) store.Posted { return c.reply("eve", c.post("ann", atX, "").Item.ID, "@all") },
+			heard{woken: why{"ann": rule.Answered}, quiet: why{}, missing: []string{"all"}},
+		},
 		"to certain agents": {
 			func(c *cast) store.Posted { return c.post("ann", store.Where{To: []string{"eve", "far"}}, "hello") },
 			heard{woken: why{"eve": rule.Sent, "far": rule.Sent}, quiet: why{}},
@@ -495,7 +517,7 @@ func TestWaking(t *testing.T) {
 			func(c *cast) store.Posted { return c.save("ann", c.document("ann", toEve, "").ID, "for @joe") },
 			heard{woken: why{}, quiet: why{}, cannot: []string{"joe"}},
 		},
-		"one whose name has ended is not at the path any more, but gets what is for it": {
+		"those whose names have ended hear of a path of theirs too, while they can come back": {
 			func(c *cast) store.Posted {
 				item := c.post("eve", atX, "").Item.ID
 				c.forward(day)
@@ -506,7 +528,7 @@ func TestWaking(t *testing.T) {
 				c.reply("ann", item, "yes")
 				return c.post("ann", atX, "@eve")
 			},
-			heard{woken: why{"eve": rule.Named}, quiet: why{}},
+			heard{woken: with(following, why{"eve": rule.Named}), quiet: atPath},
 		},
 		"one that can no longer come back is told as gone": {
 			func(c *cast) store.Posted {

@@ -71,6 +71,7 @@ const (
 var commands = map[string]func(*run, context.Context, []string) error{
 	cmdRegister: (*run).register,
 	"set":       (*run).set,
+	"bye":       (*run).bye,
 	"who":       (*run).who,
 	cmdInbox:    (*run).inbox,
 	"show":      (*run).show,

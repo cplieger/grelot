@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/hook"
 	"github.com/cplieger/grelot/internal/where"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -91,6 +92,28 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	return nil
 }
 
+// bye ends one's name.
+func (r *run) bye(ctx context.Context, args []string) error {
+	if _, err := r.parse(r.flags(), args, 0); err != nil {
+		return err
+	}
+	c := post("/api/me/leave", nil)
+	c.Repeats = true
+	var got wire.Gone
+	err := r.answer(ctx, c, &got)
+	hook.NewMarks(r.ConfigDir, r.Now).First(markAsked, r.session) // the end of this turn asks for no name
+	switch {
+	case err != nil:
+		return err
+	case got.Name == "":
+		r.out.say("You have no name here.")
+		return nil
+	}
+	r.out.say("Your name @%s has ended. Until %s, %s brings it back.", got.Name, at(got.Until), r.toRun("", cmdRegister, quoted(got.Name)))
+	r.sayAll("Nobody has this any more, and others can take it: %s.", each(got.Free, func(n wire.Number) string { return digits(int64(n)) }))
+	return nil
+}
+
 func (r *run) who(ctx context.Context, args []string) error {
 	rest, err := r.parse(r.flags(), args, 1)
 	if err != nil {
@@ -130,15 +153,17 @@ func (r *run) who(ctx context.Context, args []string) error {
 	if len(all.Items) == 0 {
 		r.out.say("Nobody is there%s.", map[bool]string{true: " by that name", false: ""}[c.Query.Has("name")])
 	}
+	r.sayAll("Names that have ended in the last three days: %s.", each(all.Ended, func(name string) string { return "@" + name }))
 	return nil
 }
 
 type page[T any] struct {
 	wire.Answer
-	NextCursor string `json:"next_cursor,omitempty"`
-	Items      []T    `json:"items"`
-	Total      int64  `json:"total"`
-	Left       int    `json:"left,omitempty"` // of items: how many lines of ended work it does not list
+	NextCursor string   `json:"next_cursor,omitempty"`
+	Items      []T      `json:"items"`
+	Total      int64    `json:"total"`
+	Ended      []string `json:"ended,omitempty"` // of agents: names that can come back
+	Left       int      `json:"left,omitempty"`  // of items: how many lines of ended work it does not list
 }
 
 // pages reads all pages of a list.

@@ -16,7 +16,7 @@ func (w work) ending(ctx context.Context, root int64) (r rule.Root, found bool, 
 	var finished, opened maybe
 	var said, keep int64
 	var some bool
-	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &r.Dropped, &some}, endFacts, root)
+	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &r.Dropped, &r.Everyone, &some}, endFacts, root)
 	if err != nil || !found {
 		return r, found, err
 	}
@@ -61,7 +61,7 @@ const (
 				and not exists(with recursive up(id, parent, is_work) as (select u.id, u.parent, u.state is not null and u.document = 0 from items u where u.id = d.parent
 						union all select u.id, u.parent, u.state is not null and u.document = 0 from up cross join items u on u.id = up.parent where not up.is_work)
 					select 1 from up where is_work)),
-			exists(select 1 from items d indexed by items_work where d.root = r.id and d.state = 'dropped' and d.document = 1), r.path is null and r.everyone = 0
+			exists(select 1 from items d indexed by items_work where d.root = r.id and d.state = 'dropped' and d.document = 1), r.everyone, r.path is null and r.everyone = 0
 		from items r where r.id = ? and r.parent is null and r.left_over = 0`
 	// the news of one agent first: it has less to read than a root can hold
 	stillToRead = `select iif(a.ended_at is null, null, a.ends_at)

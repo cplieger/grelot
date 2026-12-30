@@ -12,6 +12,7 @@ type Root struct {
 	Said     time.Time // the last word in it. Posting, moving, answering, closing and dropping are words
 	Unread   []Unread  // those it is private to who have not read all of it
 	Keep     time.Duration
+	Everyone bool // it was sent to everybody
 	Document bool // it is one that was not dropped, or such a one lies in it and in no work
 	Dropped  bool // a document lies in it that was dropped
 	// Unfinished: open work or an open question lies in it.
@@ -31,7 +32,11 @@ func (r Root) Ends() (end time.Time, ends bool) {
 	case !r.Finished.IsZero():
 		return later(later(r.Finished, r.Opened), r.Said).Add(WorkLasts), true
 	}
-	end = r.Said.Add(cmp.Or(r.Keep, MessageLasts))
+	lasts := MessageLasts
+	if r.Everyone {
+		lasts = EveryoneLasts
+	}
+	end = r.Said.Add(cmp.Or(r.Keep, lasts))
 	if r.Dropped { // until then it can be brought back
 		end = later(end, r.Said.Add(MessageLasts))
 	}

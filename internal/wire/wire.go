@@ -845,6 +845,19 @@ type Read struct {
 type Following struct {
 	Answer
 	Follows []Spot `json:"follows,omitempty"`
+	// Paths are where it works: what is new there comes without waking it.
+	Paths []string `json:"paths,omitempty"`
+	// Nothing says that no item lies at the path or below it.
+	Nothing bool `json:"nothing,omitempty"`
+}
+
+// Gone is a name that has ended. Free are the open work and the documents that nobody has now, and
+// Until is when its agent can no longer come back to it.
+type Gone struct {
+	Answer
+	Until *time.Time `json:"until,omitempty"`
+	Name  string     `json:"name,omitempty"`
+	Free  []Number   `json:"free,omitempty"`
 }
 
 // Said is an answer that has nothing more to say.

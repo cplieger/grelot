@@ -116,8 +116,13 @@ const (
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + questionOf + `, ` + factFields
-	itemTables = " from items i" + itemJoins
-	itemJoins  = ` join items r on r.id = i.root join agents a on a.id = i.author left join agents o on o.id = i.owner
+	// elsewhere is where the author of i sat, seen from me: another machine by its name, or the path of a repository of which both had
+	// another working copy, and else null.
+	elsewhere = `iif(i.sat_on <> me.machine, (select name from machines where id = i.sat_on),
+			(select min(s.key) from places p cross join json_each(i.sat_in) s where p.agent = me.id and p.copy <> s.value and s.key = ` + repositoryAt + `))`
+	repositoryAt = "substr(p.path, 1, 10 + instr(substr(p.path, 12) || '/', '/'))" // of a place p in one, see [Place.repository]
+	itemTables   = " from items i" + itemJoins
+	itemJoins    = ` join items r on r.id = i.root join agents a on a.id = i.author left join agents o on o.id = i.owner
 		left join items l on l.id = iif(i.parent is null,
 			(select c.id from items c where c.root = i.id and c.id <> i.id and c.taken_back_at is null order by c.id desc limit 1),
 			(with` + inIt + ` select max(c.id) from below cross join items c on c.id = below.id where c.taken_back_at is null))

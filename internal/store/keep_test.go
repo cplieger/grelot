@@ -55,3 +55,16 @@ func TestKeep(t *testing.T) {
 	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Keep: day, Document: true})
 	says(t, err, store.Invalid, unknown)
 }
+
+// "What is sent to everybody stays seven days, or --keep."
+func TestEnds_everyone(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	id := c.post("ann", store.Where{Everyone: true}, "").Item.ID
+	if got := c.ends(id); !got.Equal(c.now().Add(7 * day)) {
+		t.Errorf("it ends %v, want a week later", got)
+	}
+	if _, err := c.keep("ann", id, day); err != nil || !c.ends(id).Equal(c.now().Add(day)) {
+		t.Errorf("it ends %v, %v, want a day later", c.ends(id), err)
+	}
+}

@@ -29,7 +29,7 @@ type New struct {
 	Title string
 	Text  string
 	Where Where
-	Keep  time.Duration // how long a message stays after the last word in it, when not [rule.MessageLasts]
+	Keep  time.Duration // how long a message stays after the last word in it, when not as long as others of its kind
 	Last  Last
 	// Document: it is no message but a document, and its author has it.
 	Document bool
@@ -339,13 +339,20 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls *people) (plant
 	case n.Where.Path != "":
 		e, err = w.newAt(ctx, n.Where.Path, n.By, calls.who)
 	case n.Where.Everyone:
-		e.Sent, err = each[int64](ctx, w, everybody)
+		e.Sent, err = each[int64](ctx, w, toEverybody, w.now)
 	default:
 		e.Sent, err = w.receivers(ctx, me, n.Where, calls)
 		e.Readers = rule.Readers{Author: me.ID, Sent: e.Sent}
 	}
 	if err != nil {
 		return planted{}, err
+	}
+	if i := slices.Index(calls.missing, rule.All); i >= 0 { // @all calls all at the place. What was sent has them already
+		calls.missing = slices.Delete(calls.missing, i, i+1)
+		e.Named = slices.Clone(e.Named)
+		for _, agent := range slices.Concat(e.Follow, e.Paths) {
+			e.Named = append(e.Named, rule.Who{Agent: agent})
+		}
 	}
 	id, _, err := one[int64](ctx, w, `insert into items(root, author, helper, path, everyone, title, text, keep, said_at, created_at, document, owner, first)
 		values(0, ?1, ?, ?, ?, ?, ?, ?, ?8, ?8, ?9, iif(?9, ?1, null), ?) returning id`, n.By.Agent, n.By.Helper, orNull(n.Where.Path), n.Where.Everyone, n.Title, n.Text, orNull(millis(n.Keep)), w.now, n.Document, n.First)
@@ -358,9 +365,9 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls *people) (plant
 	return planted{event: e, id: id, root: id}, err
 }
 
-// around lists who follows a path or something above it, or who works there.
+// around lists who follows a path or something above it, or who works there, also those who can still come back.
 func (w work) around(ctx context.Context, path string, follows bool) ([]int64, error) {
-	return each[int64](ctx, w, placesAround, list(upwards(path)), follows)
+	return each[int64](ctx, w, placesAround, list(upwards(path)), follows, w.now)
 }
 
 // receivers are the certain agents that something is sent to.
@@ -449,9 +456,18 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (planted, 
 }
 
 const (
+	// toEverybody has also those who can still come back
+	toEverybody = "select id from agents where id > 1 and (ended_at is null or ends_at > ?) order by name"
+	satThere    = `update items set sat_on = (select machine from agents where id = author),
+		sat_in = (select json_group_object(` + repositoryAt + `, p.copy) from places p where p.agent = author and p.copy is not null) where root = ? and id >= ?`
+	awayFrom = "select count(*) from news n cross join items i on i.id = n.item cross join agents me on me.id = n.agent where n.item = ? and " + elsewhere + " is not null"
+	// sentAlone names the only one who got this text, of the last fifty things that somebody wrote
+	sentAlone = `select min(a.name) from (select id from items indexed by items_author where author = ?1 and id < ?2 order by id desc limit 50) l cross join items i on i.id = l.id
+		cross join receivers v on v.item = i.id join agents a on a.id = v.agent
+		where i.created_at > ?3 and i.title = ?4 and i.text = ?5 having count(distinct v.agent) = 1 and min(v.agent) <> ?6`
 	firstAt      = "select not exists(select 1 from items indexed by items_author where author = ?1 and path = ?2 and id <> ?3)"
 	placesAround = `select distinct p.agent from places p join agents a on a.id = p.agent
-		where p.path in (select value from json_each(?)) and p.wakes = ? and a.ended_at is null order by a.name`
+		where p.path in (select value from json_each(?)) and p.wakes = ? and (a.ended_at is null or a.ends_at > ?) order by a.name`
 	followersOf = `select distinct p.agent from places p join agents a on a.id = p.agent
 		where p.item in (select value from json_each(?)) and a.ended_at is null order by a.name`
 )

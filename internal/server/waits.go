@@ -104,7 +104,7 @@ func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error
 
 // over is the answer to a wait whose session has ended.
 func (s *Server) over(ctx context.Context, on store.Session) error {
-	if err := s.store.Unreachable(ctx, on, true); err != nil {
+	if err := s.store.Unreachable(ctx, on, true); !known(err) {
 		return err
 	}
 	return &httpwire.Error{Code: codeEnded}

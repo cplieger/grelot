@@ -205,7 +205,11 @@ func (l *ledger) mayEnd(root row, all []row, says func(row, string, ...any)) {
 
 // lasts is when somebody last did something in a root, and how long it stays after that.
 func (l *ledger) lasts(root row, all []row) (last, lasts int64) {
-	last, lasts = l.touched[root.id], cmp.Or(root.keep, 3*inDays)
+	days := 3 * inDays
+	if root.everyone {
+		days = 7 * inDays
+	}
+	last, lasts = l.touched[root.id], cmp.Or(root.keep, days)
 	works := slices.ContainsFunc(all, func(i row) bool { return i.work() })
 	for _, i := range all {
 		last = max(last, i.created, i.closed)

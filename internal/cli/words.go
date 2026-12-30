@@ -274,7 +274,7 @@ func (r *run) noName(no *client.RefusedError) string {
 	f := &no.Facts
 	switch {
 	case f.Name != "" && f.Until != nil:
-		return fmt.Sprintf("your name @%s has ended, since nothing was heard of you for 24 hours. %s brings it back until %s", f.Name, r.toRun("", cmdRegister, quoted(f.Name)), at(f.Until))
+		return fmt.Sprintf("your name @%s has ended, with `grelot bye` or after 24 hours without a sign of you. %s brings it back until %s", f.Name, r.toRun("", cmdRegister, quoted(f.Name)), at(f.Until))
 	case f.Name != "":
 		return fmt.Sprintf("your name @%s has ended, and the time to come back to it is over. Take a new one: %s", f.Name, newName)
 	}

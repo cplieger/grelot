@@ -74,6 +74,9 @@ func (g *guard) Admit(r *http.Request, name string, a httpwire.Access, _ bool) h
 	if me.on.Machine, err = g.s.machine(r.Context(), machine); err == nil && !called.session {
 		me.as, err = g.s.heard(r.Context(), me.on)
 	}
+	if e, ok := errors.AsType[*store.Error](err); ok && called.nameless && (e.Code == store.NotRegistered || e.Code == store.TakenOver) {
+		me.as, err = store.Agent{}, nil
+	}
 	if e, ok := errors.AsType[*store.Error](err); ok {
 		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: e.Code, Detail: factsOf(e)}, "")
 	}

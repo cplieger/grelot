@@ -41,12 +41,21 @@ func nameRows() []row {
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NameTaken, store.NameWaits, store.RepositoryTaken},
 		}, (*Server).changeMe),
 		answers(row{
-			helpers: true,
-			Name:    "agents.list", Method: http.MethodGet, Path: "/agents", List: true, Summary: "List the agents",
-			Description: explained("Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back.",
+			nameless: true,
+			Name:     "me.leave", Method: http.MethodPost, Path: "/me/leave", Summary: "End one's name",
+			Description: explained("Ends the name of the agent at once, as a day without a sign of life does: nobody has its work any more, its watcher stops, and it can come back within three days. Without a name it does nothing.",
+				"`name`, `until`: the name, left out without one, and until when its agent can come back to it.",
+				"`free`: the open work and the documents that nobody has now.",
+			),
+		}, (*Server).leave),
+		answers(row{
+			helpers: true, nameless: true,
+			Name: "agents.list", Method: http.MethodGet, Path: "/agents", List: true, Summary: "List the agents",
+			Description: explained("Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back. A session without a name can ask too.",
 				"`name`: the one agent that has it, or had it until a while ago.",
 				"`path`: those that work there or follow it, or something above or below it.",
 				"`here`: those on the same machine.",
+				"`ended`: the names that have ended in the last three days and that their agents can come back to, in a list of all.",
 			),
 			Codes: []errcode.Code{httpwire.CodeBadQuery},
 		}, (*Server).agents),
@@ -66,6 +75,17 @@ func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wi
 	return wire.Me{Agent: agentOf(&a)}, nil
 }
 
+func (s *Server) leave(ctx context.Context, me *caller, _ call[none, none, none]) (wire.Gone, error) {
+	if me.as.ID == 0 {
+		return wire.Gone{}, nil
+	}
+	g, err := s.store.Leave(ctx, me.on)
+	if err == nil {
+		s.sessions.end(me.on)
+	}
+	return wire.Gone{Name: g.Name, Until: moment(g.Until), Free: numbersOf(g.Free)}, err
+}
+
 func (s *Server) changeMe(ctx context.Context, me *caller, c call[none, none, wire.ChangeMe]) (wire.Me, error) {
 	b := c.Body
 	a, err := s.store.Set(ctx, me.as.ID, store.Details{Name: string(b.Name), Description: string(b.Description), Paths: placesOf(b.Paths)})
@@ -80,6 +100,7 @@ type (
 	agentsPage struct {
 		wire.Answer
 		httpwire.List[wire.Agent]
+		Ended []string `json:"ended,omitempty"`
 	}
 )
 
@@ -101,6 +122,11 @@ func (s *Server) agents(ctx context.Context, me *caller, c call[none, agentsQuer
 		begin++
 	}
 	page := agentsPage{Total: int64(len(all)), Offset: int64(begin)}
+	if q.AgentsQuery == (wire.AgentsQuery{}) {
+		if page.Ended, err = s.store.Waiting(ctx); err != nil {
+			return page, err
+		}
+	}
 	for i := range all[begin:min(begin+c.Limit, len(all))] {
 		page.Items = append(page.Items, agentOf(&all[begin+i]))
 	}

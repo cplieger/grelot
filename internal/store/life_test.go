@@ -128,6 +128,57 @@ func TestEndNames(t *testing.T) {
 	})
 }
 
+// "What goes to everybody, or to the paths of an agent, while its name has ended, is in its inbox when it comes back."
+func TestRegister_missedNothing(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.end()
+	_, err := c.Register(t.Context(), c.on("one", "ann"), store.Details{Name: "ann"})
+	ok(t, err)
+	all, there := c.post("ann", store.Where{Everyone: true}, "").Item.ID, c.post("ann", atX, "").Item.ID
+	c.forward(3*day - time.Second)
+	for _, name := range []string{"works", "follows"} {
+		if _, err := c.Register(t.Context(), c.on("one", name), store.Details{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.read(name).Entries; len(got) != 2 || got[0].Item.ID != all || got[1].Item.ID != there {
+			t.Errorf("%s has %+v, want %d and %d", name, got, all, there)
+		}
+	}
+	c.forward(2 * day)
+	if p := c.post("ann", store.Where{Everyone: true}, ""); len(p.Missing) != 0 || slices.ContainsFunc(p.Woken, func(t store.Told) bool { return t.Name == "eve" }) {
+		t.Errorf("one that cannot come back any more is told of: %+v", p)
+	}
+}
+
+// "`grelot bye` ends one's name at once, and says which work becomes free by it. It is refused for nothing."
+func TestLeave(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	on := c.session("eve")
+	ok(t, c.watched(on))
+	ok(t, c.Turn(t.Context(), on, true))
+	c.post("ann", toEve, "unread")
+	unread := c.unread("eve").Waking + 1 // and the task that it is given
+	task, document := c.work(c.post("eve", atX, "").Item.ID, "eve"), c.document("eve", atX, "").ID
+	g, err := c.Leave(t.Context(), on)
+	ok(t, err)
+	if g.Name != "eve" || !g.Until.Equal(c.now().Add(3*day)) || !slices.Equal(g.Free, []int64{task, document}) {
+		t.Errorf("Leave() = %+v, want eve with %d and %d", g, task, document)
+	}
+	if a := c.who("eve"); !a.Ended.Equal(c.now()) || !a.Ends.Equal(g.Until) {
+		t.Errorf("eve ended %v and can come back until %v", a.Ended, a.Ends)
+	}
+	c.take("ann", task)
+	_, err = c.Leave(t.Context(), on)
+	refused(t, err, store.NotRegistered)
+	c.forward(day)
+	a, err := c.Register(t.Context(), on, store.Details{Name: "eve"})
+	if err != nil || a.ID != c.id["eve"] || c.unread("eve").Waking != unread {
+		t.Errorf("back as %+v with %+v, %v", a, c.unread("eve"), err)
+	}
+}
+
 // "Whoever loses its name loses its work and documents."
 func TestEndNames_free(t *testing.T) {
 	t.Parallel()

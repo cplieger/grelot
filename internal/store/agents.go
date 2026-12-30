@@ -114,7 +114,7 @@ type Filter struct {
 	Here bool   // on the machine of the one who asks
 }
 
-// Who lists the agents that are there, by name, as reader sees them.
+// Who lists the agents that are there, by name, as reader sees them, or as somebody without a name does, for 0.
 func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error) {
 	if f.Path != "" {
 		if err := checkPath("path", f.Path); err != nil {
@@ -122,15 +122,25 @@ func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error
 		}
 	}
 	return seen(ctx, s, func(ctx context.Context, w work) ([]Agent, error) {
-		me, err := w.living(ctx, reader)
-		if err != nil {
-			return nil, err
+		var me Agent
+		if reader != 0 {
+			var err error
+			if me, err = w.living(ctx, reader); err != nil {
+				return nil, err
+			}
 		}
 		all, err := w.seenBy(ctx, reader, f.Name)
 		if all = f.fit(me, all); err == nil {
 			err = w.workOf(ctx, reader, all)
 		}
 		return all, err
+	})
+}
+
+// Waiting are the names that have ended and that their agents can still come back to.
+func (s *Store) Waiting(ctx context.Context) ([]string, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) ([]string, error) {
+		return each[string](ctx, w, "select name from agents where ended_at is not null and ends_at > ? order by name", w.now)
 	})
 }
 

@@ -22,6 +22,8 @@ type row struct {
 	httpwire.Endpoint
 	helpers bool // a helper can make it
 	session bool // it is about the session, and no sign of life of its agent
+	// nameless: a session can make it that has no name, or not any more
+	nameless bool
 }
 
 type (

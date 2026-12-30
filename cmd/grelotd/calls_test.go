@@ -104,8 +104,36 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			field(t, c.eve.refused("invalid_body", "POST", "/api/me/change", wire.ChangeMe{Description: wire.Line(strings.Repeat("é", 281))}), "description", "range")
 		},
 	},
+	"me.leave": {
+		func(t *testing.T, c cast) {
+			id := c.eve.post(wire.NewItem{Path: "/workspace/x", Title: "a plan", Document: true}).Item.ID
+			end := c.eve.watch(t.Context(), long)
+			until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
+			if g := ask[wire.Gone](c.eve, "POST", "/api/me/leave", nil); g.Name != "eve" || !slices.Equal(g.Free, []wire.Number{id}) || time.Until(*g.Until).Round(time.Hour) != 72*time.Hour {
+				t.Errorf("eve has left: %+v", g)
+			}
+			c.eve.ends(end, "ended")
+			if l := ask[page[wire.Agent]](c.eve, "GET", "/api/agents", nil); l.Total != 3 || !slices.Equal(l.Ended, []string{"eve"}) || l.Status != nil {
+				t.Errorf("whoever has no name any more sees %+v", l)
+			}
+			ask[wire.Me](c.eve, "POST", "/api/register", wire.Register{Name: "eve"})
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			if got := <-c.eve.watch(t.Context(), long); got.Wake == "" {
+				t.Errorf("eve is back, and its watcher ends with %+v", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			if g := ask[wire.Gone](c.on("one", "nobody"), "POST", "/api/me/leave", nil); g.Name != "" || g.Until != nil {
+				t.Errorf("a session without a name has left: %+v", g)
+			}
+			c.eve.helper("scout").refused("not_for_helpers", "POST", "/api/me/leave", nil)
+		},
+	},
 	"agents.list": {
 		func(t *testing.T, c cast) {
+			if l := ask[page[wire.Agent]](c.on("one", "nobody"), "GET", "/api/agents", nil); l.Total != 4 || l.Ended != nil {
+				t.Errorf("a session without a name sees %+v", l)
+			}
 			names := func(query ...string) (all []string) {
 				t.Helper()
 				for _, a := range ask[page[wire.Agent]](c.ann, "GET", "/api/agents?"+values(query...), nil).Items {

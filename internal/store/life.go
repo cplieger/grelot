@@ -169,7 +169,8 @@ func (w work) life(ctx context.Context, on Session, query string, more ...any) (
 // Gone is a name that has ended.
 type Gone struct {
 	Name  string
-	Free  []int64 // the open work and the documents that belong to nobody now
+	Free  []int64   // the open work and the documents that belong to nobody now
+	Until time.Time // when its agent can no longer come back
 	Agent int64
 }
 
@@ -186,6 +187,17 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	return slices.DeleteFunc(all, func(g Gone) bool { return g.Agent == 0 }), err
 }
 
+// Leave ends the name of the agent of a session at once, as its time does.
+func (s *Store) Leave(ctx context.Context, on Session) (Gone, error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (Gone, error) {
+		me, err := w.life(ctx, on, "update agents set ends_at = ?2, turn_ends_at = null where id = ?1")
+		if err != nil {
+			return Gone{}, err
+		}
+		return w.endName(ctx, me)
+	})
+}
+
 // endName ends a name when its time is still over.
 func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	name, over, err := one[string](ctx, w, `update agents set ended_at = ?1, ends_at = ?1 + ?3
@@ -194,7 +206,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	if err != nil || !over {
 		return g, err
 	}
-	g = Gone{Agent: id, Name: name}
+	g = Gone{Agent: id, Name: name, Until: at(w.now + millis(rule.NameWaits))}
 	err = w.run(ctx, "update names set until_at = ? where agent = ? and until_at is null", w.now+millis(rule.NameWaits), id)
 	if err == nil {
 		g.Free, err = each[int64](ctx, w, freeOwned, id, w.now)

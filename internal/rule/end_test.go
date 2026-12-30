@@ -47,6 +47,8 @@ func TestEnds(t *testing.T) {
 		"4: opening does not keep it":                   {rule.Root{Said: at(1), Opened: at(3)}, at(4)},
 		"4: longer with --keep":                         {rule.Root{Said: at(1), Keep: 14 * day}, at(15)},
 		"4: shorter with --keep":                        {rule.Root{Said: at(1), Keep: day}, at(2)},
+		"4: to everybody, seven days":                   {rule.Root{Said: at(1), Everyone: true}, at(8)},
+		"4: that too is shorter with --keep":            {rule.Root{Said: at(1), Everyone: true, Keep: day}, at(2)},
 		"4: a dropped document can be brought back":     {rule.Root{Said: at(1), Keep: time.Minute, Dropped: true}, at(4)},
 		"4: and longer where --keep says so":            {rule.Root{Said: at(1), Keep: 14 * day, Dropped: true}, at(15)},
 		"4: it waits for one who has not read it":       {rule.Root{Said: at(1), Unread: []rule.Unread{{}}}, never},
