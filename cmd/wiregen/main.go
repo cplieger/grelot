@@ -92,7 +92,7 @@ func generate(ctx context.Context, root string) error {
 		},
 		TSNames: map[wiregen.Type]string{
 			wiregen.TypeRef[health.Facts](): "ConditionFacts", wiregen.TypeRef[server.File](): "StoreFile", wiregen.TypeRef[server.Need](): "NeedRow", wiregen.TypeRef[server.Status](): "ServerStatus",
-			wiregen.TypeRef[server.Condition](): "ServerCondition", wiregen.TypeRef[needsapi.Level](): "NeedLevel",
+			wiregen.TypeRef[httpwire.Condition[server.ConditionCode]](): "ServerCondition", wiregen.TypeRef[needsapi.Level](): "NeedLevel",
 			wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.State](): "BackupState", wiregen.TypeRef[backupapi.Why](): "BackupWhy",
 		},
 		OpenAPI: wiregen.OpenAPIInfo{Title: "grelot", Description: server.About},

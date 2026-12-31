@@ -45,23 +45,14 @@ func (NeedCode) Open() bool { return true }
 // Bytes bounds one.
 func (NeedCode) Bytes() (lo, hi int) { return 1, 64 }
 
-// Condition is a [health.Condition] with our own type for its code.
-type Condition struct {
-	Since time.Time     `json:"since"`
-	Facts health.Facts  `json:"facts,omitempty"`
-	Code  ConditionCode `json:"code"`
-	ID    string        `json:"id"`
-	Level health.Level  `json:"level"`
-}
-
 // Status is how the server stands.
 type Status struct {
+	httpwire.Conditions[ConditionCode]
 	LastBackupAt *time.Time `json:"last_backup_at,omitempty"`
 	TimeZone     string     `json:"time_zone"`
 	// DiskFreeBytes is the room on the disk of the store, left out while nobody can tell.
-	DiskFreeBytes *int64      `json:"disk_free_bytes,omitempty"`
-	Conditions    []Condition `json:"conditions"`
-	Files         []File      `json:"files"`
+	DiskFreeBytes *int64 `json:"disk_free_bytes,omitempty"`
+	Files         []File `json:"files"`
 }
 
 // File is how large a file of the store is.
@@ -171,10 +162,7 @@ func (s *Server) stands(ctx context.Context, _ httpwire.NoParts) (out Status, er
 	if err != nil && len(found) == 0 {
 		return out, err
 	}
-	out.Conditions, out.Files = []Condition{}, []File{}
-	for _, c := range found {
-		out.Conditions = append(out.Conditions, Condition{Code: ConditionCode(c.Code), ID: c.ID, Level: c.Level, Since: c.Since, Facts: c.Facts})
-	}
+	out.Conditions, out.Files = httpwire.ConditionsOf[ConditionCode](ctx, found), []File{}
 	out.TimeZone = settingsapi.ZoneName(s.set.Load().Zone)
 	for _, name := range []string{store.FileName, store.PeopleName} {
 		db, err := s.store.Files().DB(name)

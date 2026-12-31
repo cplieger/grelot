@@ -291,7 +291,7 @@ func TestStore_folderGone(t *testing.T) {
 // wrong are the codes of what is wrong now.
 func (a agent) wrong() (all []string) {
 	a.r.t.Helper()
-	for _, c := range ask[server.Status](a, "GET", "/api/status", nil).Conditions {
+	for _, c := range ask[server.Status](a, "GET", "/api/status", nil).Conditions.Conditions {
 		all = append(all, string(c.Code))
 	}
 	return all

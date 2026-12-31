@@ -74,7 +74,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 
 Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. No line holds a key, a password or a code.
 
-The library for the backups writes lines that begin with `backup.`, and each call has an access line, `http`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
+The library for the backups writes lines that begin with `backup.`, and each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
 
 ## What is wrong, and what waits
 
