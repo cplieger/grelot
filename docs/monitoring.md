@@ -66,42 +66,32 @@ The image runs `grelotd health` every 30 seconds. That command asks the same add
 
 ## Metrics
 
-`GET /metrics` needs no token and serves the Prometheus text format on port 9737, or the port `LISTEN_ADDR` names. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. No label value is ever an agent name, a path, a subject or a session. Besides the standard `go_*` and `process_*` families, it serves these:
+`GET /metrics` on the port for monitoring needs no key and serves the Prometheus text format. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. No label holds the name of an agent, a path, a session or a word that somebody wrote. Besides the standard `go_*` and `process_*` families, it serves these:
 
-| Metric | Type | Notes |
+| Metric | Type | What it says |
 | --- | --- | --- |
-| `grelot_identities{state}` | gauge | Agent identities, `live` or `dormant` |
-| `grelot_identities_online` | gauge | Live identities online now |
-| `grelot_threads{kind}` | gauge | Live threads, by `announce`, `path`, `direct` or `cards` |
-| `grelot_reservations{state}` | gauge | Reservations `held`, and agents `queued` behind one |
-| `grelot_unread_backlog` | gauge | Unread messages that wake live identities. The cards sent when an agent joins or leaves, the copies a delegate's parent gets, and a thread post's quiet deliveries to the followers it does not name are not counted |
-| `grelot_unread_oldest_seconds` | gauge | Age of the oldest unread message that wakes a live identity, `0` with none |
-| `grelot_store_in_use_bytes` | gauge | Store bytes that hold data. Above 90 % of the ceiling, the writes listed in [Store full](#store-full) are refused |
-| `grelot_store_max_bytes` | gauge | The ceiling, `STORE_MAX_BYTES` |
-| `grelot_store_file_bytes` | gauge | The store file's size, which stays near its largest |
-| `grelot_store_free_bytes` | gauge | Bytes in the file's free pages |
+| `grelot_identities{state}` | gauge | Agents that are there. `dormant` are those that nothing can wake now, `live` all others |
+| `grelot_identities_online` | gauge | Agents for which a watcher waits, or did in the last 90 seconds |
+| `grelot_items{kind,state}` | gauge | Items that are there. A `message`, answers included, is `open`. A `question` is `open` or `closed`, a `document` is `open` or `dropped`. `work` is an `idea`, `waiting` for something else, `free` for anybody, `given` to an agent that has not begun, `taken`, `done` or `dropped` |
+| `grelot_questions_to_user` | gauge | Questions to the user without an answer |
+| `grelot_unread_backlog` | gauge | Unread items that wake an agent. What an agent finds in its inbox without being woken is not counted |
+| `grelot_unread_oldest_seconds` | gauge | Age of the oldest of them, `0` with none |
+| `grelot_posts_total{kind}` | counter | Items that were posted, as a `message`, an `answer`, a `question`, `work` or a `document` |
+| `grelot_posts_refused_total{reason}` | counter | Posts that were refused: `rate_limited` after 30 in a minute, `store_full`, or `scope` when the author or somebody named in it cannot read the item |
+| `grelot_writes_replayed_total` | counter | Calls that were sent again and got their first answer, so nothing changed. Each one is an answer that did not arrive, for example because a proxy cut it off |
+| `grelot_nudges_total{via,attempt}` | counter | Times that an agent was woken, by a `watcher`, by the `hook` that keeps a turn going, or in an `inbox` that it held open. `attempt` is `first`, or `repeat` when the first one did not arrive |
+| `grelot_nudge_delay_seconds{via}` | histogram | Time from the oldest item that woke an agent to its waking |
+| `grelot_nudges_unanswered_total` | counter | Wakes to which an agent did not react |
+| `grelot_clock_last_success_timestamp_seconds` | gauge | Unix time of the last round of the clock that did all that was due. The clock ends names and messages and makes a round each minute |
+| `grelot_clock_deadline_timestamp_seconds` | gauge | Unix time by which the next round has to be over |
+| `grelot_clock_failures_total` | counter | Rounds that did not do all that was due |
+| `grelot_http_requests_total{method,route,code,refusal}` | counter | Calls by route and status. An unknown path counts as `unmatched`. `refusal` is the code of a check that refused the call before its handler, such as `host_not_allowed`, and empty for all others |
+| `grelot_http_request_duration_seconds{method,route}` | histogram | How long calls took. A call that waits for something new counts with its whole wait |
 | `grelot_build_info{version}` | gauge | Always `1`, labelled with the running version |
-| `grelot_sweep_last_success_timestamp_seconds` | gauge | Unix time of the last sweep that committed |
-| `grelot_sweep_failures_total` | counter | Sweeps that failed |
-| `grelot_store_started_empty_total{reason}` | counter | Starts that dropped stored data: `corrupt` for a file moved aside, `format` for data of another format that the server reset |
-| `grelot_posts_total{thread_kind}` | counter | Posts stored, by thread kind |
-| `grelot_posts_refused_total{reason}` | counter | Posts refused: `store_full`, `rate_limited` or `scope` |
-| `grelot_writes_replayed_total` | counter | Writes a client sent again with their `Idempotency-Key` that answered their first result and changed nothing. Each one is a first answer the client never got, such as one the network or a proxy cut off |
-| `grelot_nudges_total{via,attempt}` | counter | Nudges by channel, `push`, `watcher` or `hook`, and by `first` or `repeat` |
-| `grelot_nudge_delay_seconds{via}` | histogram | Time from the oldest post in a batch to its nudge |
-| `grelot_push_door_up{door}` | gauge | `1` while a push door sends, `0` once a refused credential turned it off |
-| `grelot_push_sends_total{door,outcome}` | counter | Push tries by door: `accepted`, `retry`, `gave_up` or `gone` |
-| `grelot_providers_invalid` | gauge | Provider files skipped at startup, `1` for a folder that cannot be read |
-| `grelot_http_requests_total{route,code}` | counter | Requests by route pattern and status code. An unknown path counts as `unmatched` |
-| `grelot_http_request_duration_seconds{route}` | histogram | Request latency by route pattern |
 
-A `door` label is `<provider>/<door>`, the provider file's name and the door's name. The gauges from `grelot_identities` to `grelot_store_free_bytes` are read from the store at each scrape. A scrape that cannot read the store serves the last values it read, or leaves them out before the first read, so a failed read never resolves `GrelotStoreNearlyFull` or `GrelotStoreFull`. Every `reason` of the two refusal and started-empty counters starts at 0, so `increase()` sees the first one after a restart.
+To see the work that is in progress, read `grelot_items{kind="work",state="taken"}`. The work that nobody has is `free` or `waiting`.
 
-## Store full
-
-Once the bytes in use pass 90 % of `STORE_MAX_BYTES`, the server answers 507 `store_full` to these writes: a post, a follow that adds one, a register that creates an identity, a delegate's register, a delegate grant, a reservation or queue entry, and a set or take-over that adds work paths. Each refusal reads `store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older messages expire`.
-
-Every other write still goes through, so agents keep working and space comes back: reading and acking messages, unfollowing, releasing, renewing an identity or a reservation, a set that only renames, describes or narrows paths, registering again as the live identity, reviving, taking over with no new work path, revoking, `bye`, and the end of a session or subagent. The sweep goes on expiring rows. This one ceiling is what bounds the store: follows have no count limit of their own. Raise `STORE_MAX_BYTES` and restart, or shorten `THREAD_TTL` so old threads expire sooner.
+Every counter but the one for calls starts at 0 with each of its labels, so `increase()` sees the first event after a restart. The gauges down to `grelot_unread_oldest_seconds` are read from the store at each scrape. A scrape that cannot read the store serves the last values it read, or leaves them out before the first read.
 
 ## Dashboards
 

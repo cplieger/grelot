@@ -305,6 +305,19 @@ func (p *posts) take(agent int64, now time.Time) (wait time.Duration, back func(
 // awake reports whether something is there that can wake the agent.
 func (o *session) awake() bool { return o.newest != nil || o.reading > 0 }
 
+// online is for how many agents a watcher waits, or did a moment ago.
+func (s *sessions) online() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	agents := map[int64]bool{}
+	for _, o := range s.all {
+		if !o.ended && o.agent != 0 && (o.awake() || !o.left.IsZero() && s.now().Sub(o.left) < askAgain) {
+			agents[o.agent] = true
+		}
+	}
+	return len(agents)
+}
+
 // end notes that a session is over. Its waits end with it.
 func (s *sessions) end(on store.Session) {
 	s.of(on, func(o *session) bool {

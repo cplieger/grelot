@@ -25,8 +25,12 @@ const (
 	attemptRepeat = "repeat"
 )
 
+// rowPost is the call that posts something.
+const rowPost = "items.create"
+
 // What an item is, in one word.
 const (
+	labelKind    = "kind"
 	kindMessage  = "message"
 	kindAnswer   = "answer"
 	kindQuestion = "question"
@@ -54,21 +58,26 @@ func (s *Server) happened(ctx context.Context, r *row, me *caller, answer any) {
 
 // itemEvents are the calls that do something with an item.
 var itemEvents = map[string]string{
-	"items.create": "items.item.posted", "items.save": "items.item.changed", "items.drop": "items.item.dropped", "items.done": "items.item.finished",
+	rowPost: "items.item.posted", "items.save": "items.item.changed", "items.drop": "items.item.dropped", "items.done": "items.item.finished",
 	"items.take": "items.item.taken", "items.free.take": "items.item.taken", "items.give": "items.item.given",
 }
 
 func (s *Server) posted(ctx context.Context, r *row, me *caller, p *wire.Posted) {
 	i, event := &p.Item, itemEvents[r.Name]
 	switch {
-	case event == "" || p.Again: // it was logged before
+	case p.Again: // it was logged before
+		s.numbers.replayed.Inc()
 		return
+	case event == "":
+		return
+	case event == "items.item.posted":
+		s.numbers.posts.Inc(itemKind(i))
 	case i.TakenBack && event == "items.item.dropped":
 		event = "items.item.taken_back"
 	case i.Owner == "" && event == "items.item.given":
 		event = "items.item.freed"
 	}
-	fields := []any{"agent", me.name(), "item_id", i.ID, "kind", itemKind(i)}
+	fields := []any{"agent", me.name(), "item_id", i.ID, labelKind, itemKind(i)}
 	add := func(is bool, name string, v any) {
 		if is {
 			fields = append(fields, name, v)
@@ -112,14 +121,21 @@ func (c *caller) name() string {
 	return c.as.Name
 }
 
-// refused writes a line for a call that was not done since there were too many, or since the store takes nothing new.
+// refused counts a post that was refused, and writes a line for a call that was not done since there were too many, or since the store takes nothing new.
 func (s *Server) refused(ctx context.Context, call string, me *caller, err error) {
+	if e, is := errors.AsType[*store.Error](err); is && call == rowPost && (e.Code == store.CannotRead || e.Code == store.NoItem) {
+		s.numbers.refused.Inc(refusedScope)
+		return
+	}
 	var code errcode.Code
 	if e, is := errors.AsType[*httpwire.Error](err); is {
 		code = e.Code
 	}
 	if errors.Is(err, sqlitestore.ErrFull) {
 		code = codeFull
+	}
+	if reason := map[errcode.Code]string{codeTooMany: refusedRate, codeFull: refusedFull}[code]; reason != "" && call == rowPost {
+		s.numbers.refused.Inc(reason)
 	}
 	if code == codeTooMany || code == codeFull || code == httpwire.CodeHeldLimit {
 		s.log.InfoContext(ctx, "calls.call.refused", "call", call, "code", code, "agent", me.as.Name, "machine", me.machine)
@@ -141,15 +157,17 @@ func (k keyRate) Take(key string) (wait time.Duration, ok bool) {
 	return wait, ok
 }
 
-// nudged writes a line for an agent that was woken: by which way, whether it is the first time for the same, and for what.
+// nudged counts and writes a line for an agent that was woken: by which way, whether it is the first time for the same, and for what.
 func (s *Server) nudged(ctx context.Context, on store.Session, via string, again bool) {
 	c, err := s.store.Cause(ctx, on)
 	if err != nil {
 		s.noted(ctx, err)
 		return
 	}
-	attempt := map[bool]string{false: attemptFirst, true: attemptRepeat}[again]
-	s.log.InfoContext(ctx, "agents.agent.woken", "agent", c.Name, "via", via, "attempt", attempt, "new", c.News, "item_id", c.Item, "delay_seconds", s.now().Sub(c.Oldest).Seconds())
+	attempt, delay := map[bool]string{false: attemptFirst, true: attemptRepeat}[again], s.now().Sub(c.Oldest).Seconds()
+	s.log.InfoContext(ctx, "agents.agent.woken", "agent", c.Name, "via", via, "attempt", attempt, "new", c.News, "item_id", c.Item, "delay_seconds", delay)
+	s.numbers.nudges.Inc(via, attempt)
+	s.numbers.delay.Observe(delay, via)
 }
 
 // sectionSaved notes for [Server.landed] which fields of a section somebody has changed. next runs before that.

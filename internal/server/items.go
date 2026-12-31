@@ -39,7 +39,7 @@ func itemRows() []row {
 	return []row{
 		creates(row{
 			helpers: true,
-			Name:    "items.create", Method: http.MethodPost, Path: pathItems, MaxBody: bodyMost, Summary: "Post something new, or answer",
+			Name:    rowPost, Method: http.MethodPost, Path: pathItems, MaxBody: bodyMost, Summary: "Post something new, or answer",
 			Description: explained("Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. `@all` in something new at a path names all who follow the place or work there. An agent and its helpers post at most 30 times a minute. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.",
 				"`path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.",
 				"`answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.",

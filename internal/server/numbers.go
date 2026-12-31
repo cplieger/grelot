@@ -6,18 +6,20 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// What becomes of a wake.
+// Why a post was refused.
 const (
-	wakeGiven  = "given"
-	wakeAgain  = "again"
-	wakeSilent = "silent"
+	refusedFull  = "store_full"
+	refusedRate  = "rate_limited"
+	refusedScope = "scope" // it answers what is not there for its author, or calls somebody who cannot read it
 )
 
 // numbers are what /metrics says. None of them names an agent, a path or an item.
@@ -25,40 +27,81 @@ type numbers struct {
 	all      *measure.Registry
 	calls    *measure.LabeledCounter
 	duration *measure.LabeledHistogram
-	wakes    *measure.LabeledCounter
+	posts    *measure.LabeledCounter
+	refused  *measure.LabeledCounter
+	replayed *measure.Counter
+	nudges   *measure.LabeledCounter
+	delay    *measure.LabeledHistogram
+	silent   *measure.Counter
 	passed   *measure.Gauge
+	failed   *measure.Counter
+	deadline *measure.Gauge
 }
 
 func newNumbers(s *Server, version string) *numbers {
+	count, seconds := measure.UnitCount, measure.UnitSeconds
+	ways := measure.WithValues("via", viaWatcher, viaHook, viaInbox)
 	n := &numbers{
 		all:      measure.NewRegistry("grelot"),
-		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by route and status.", measure.UnitCount, []string{"route", "code"}),
-		duration: measure.NewLabeledHistogram("http_request_duration_seconds", "How long calls took, by route.", measure.UnitSeconds, []string{"route"}),
-		wakes: measure.NewLabeledCounter("wakes_total", "Wakes that were given to a watcher, those that did not arrive and were given again, and those that brought no reaction.", measure.UnitCount,
-			[]string{"outcome"}, measure.WithSeed([]string{wakeGiven}, []string{wakeAgain}, []string{wakeSilent})),
-		passed: measure.NewGauge("clock_last_success_timestamp_seconds", "Unix time of the last minute in which names and messages were looked through.", measure.UnitSeconds),
+		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", "code", "refusal"}),
+		duration: measure.NewLabeledHistogram("http_request_duration_seconds", "How long calls took, by method and route.", seconds, []string{"method", "route"}),
+		posts:    measure.NewLabeledCounter("posts_total", "Items that were posted, by what they were then.", count, []string{labelKind}, measure.WithValues(labelKind, kindMessage, kindAnswer, kindQuestion, kindWork, kindDocument)),
+		refused:  measure.NewLabeledCounter("posts_refused_total", "Posts that were refused, by reason.", count, []string{"reason"}, measure.WithValues("reason", refusedFull, refusedRate, refusedScope)),
+		replayed: measure.NewCounter("writes_replayed_total", "Calls that were sent again and got their first answer, changing nothing.", count),
+		nudges:   measure.NewLabeledCounter("nudges_total", "Times that an agent was woken, by the way and by whether it was the first time for the same.", count, []string{"via", "attempt"}, ways, measure.WithValues("attempt", attemptFirst, attemptRepeat)),
+		delay:    measure.NewLabeledHistogram("nudge_delay_seconds", "Time from the oldest that woke an agent to its waking, by the way.", seconds, []string{"via"}, ways, measure.WithBuckets(measure.APIBuckets())),
+		silent:   measure.NewCounter("nudges_unanswered_total", "Wakes to which an agent did not react.", count),
+		passed:   measure.NewGauge("clock_last_success_timestamp_seconds", "Unix time of the last round of the clock that did all that was due.", seconds),
+		failed:   measure.NewCounter("clock_failures_total", "Rounds of the clock that did not do all that was due.", count),
+		deadline: measure.NewGauge("clock_deadline_timestamp_seconds", "Unix time by which the next round of the clock has to be over.", seconds),
 	}
 	build := measure.NewInfo("build_info", "Always 1, labelled with the running version.", []string{"version"})
-	agents := measure.NewGaugeDesc("agents", "Agents that are there, by whether a message can wake them.", measure.UnitCount, []string{"state"})
-	n.all.MustRegister(n.calls, n.duration, n.wakes, n.passed, build, measure.NewCollector(func(ctx context.Context, e *measure.Emitter) error {
+	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock())
+	build.Set(version)
+	return n
+}
+
+// stock reads how much there is, at each look.
+func (s *Server) stock() *measure.Collector {
+	identities := measure.NewGaugeDesc("identities", "Agents that are there: dormant while nothing can wake them, else live.", measure.UnitCount, []string{"state"})
+	online := measure.NewGaugeDesc("identities_online", "Agents for which a watcher waits, or did in the last 90 seconds.", measure.UnitCount, nil)
+	items := measure.NewGaugeDesc("items", "Items that are there, by what they are and how they stand.", measure.UnitCount, []string{labelKind, "state"})
+	asked := measure.NewGaugeDesc("questions_to_user", "Questions to the user that wait for an answer.", measure.UnitCount, nil)
+	unread := measure.NewGaugeDesc("unread_backlog", "What wakes agents that are there, and is unread.", measure.UnitCount, nil)
+	oldest := measure.NewGaugeDesc("unread_oldest_seconds", "Age of the oldest of that, 0 with none.", measure.UnitSeconds, nil)
+	return measure.NewCollector(func(ctx context.Context, e *measure.Emitter) error {
 		if s.store == nil {
 			return nil
 		}
 		all, err := s.store.Who(ctx, rule.User, store.Filter{})
-		idle := 0
+		if err != nil {
+			return err
+		}
+		c, err := s.store.Count(ctx)
+		if err != nil {
+			return err
+		}
+		dormant := 0
 		for i := range all {
 			if !all[i].Idle.IsZero() {
-				idle++
+				dormant++
 			}
 		}
-		if err == nil {
-			e.Emit(agents, float64(idle), "idle")
-			e.Emit(agents, float64(len(all)-idle), "awake")
+		e.Emit(identities, float64(len(all)-dormant), "live")
+		e.Emit(identities, float64(dormant), "dormant")
+		e.Emit(online, float64(s.sessions.online()))
+		for _, i := range c.Items {
+			e.Emit(items, float64(i.N), i.Kind, i.State)
 		}
-		return err
-	}, agents))
-	build.Set(version)
-	return n
+		e.Emit(asked, float64(c.Questions))
+		e.Emit(unread, float64(c.Unread))
+		age := 0.0
+		if !c.Oldest.IsZero() {
+			age = s.now().Sub(c.Oldest).Seconds()
+		}
+		e.Emit(oldest, age)
+		return nil
+	}, identities, online, items, asked, unread, oldest)
 }
 
 // Metrics serves the numbers.
@@ -66,6 +109,31 @@ func (s *Server) Metrics() http.Handler { return s.numbers.all.Handler() }
 
 // called counts a call by its route.
 func (n *numbers) called(m httpserver.RequestMetric) {
-	n.calls.Inc(m.Path, strconv.Itoa(m.Status))
-	n.duration.Observe(m.Latency.Seconds(), m.Path)
+	n.calls.Inc(m.Method, m.Path, strconv.Itoa(m.Status), string(m.Refusal))
+	n.duration.Observe(m.Latency.Seconds(), m.Method, m.Path)
+}
+
+// round notes how a round of the clock went, and by when the next one has to be over.
+func (n *numbers) round(now time.Time, well bool) {
+	n.deadline.Set(float64(now.Add(2 * beat).Unix()))
+	if !well {
+		n.failed.Inc()
+		return
+	}
+	n.passed.Set(float64(now.Unix()))
+}
+
+// keptAnswers are those of the store, and count each that is given out again.
+type keptAnswers struct {
+	httpwire.IdempotencyStore
+	n *numbers
+}
+
+// Load is that of the store.
+func (a keptAnswers) Load(ctx context.Context, k httpwire.IdempotencyKey) (httpwire.KeptAnswer, bool, error) {
+	kept, found, err := a.IdempotencyStore.Load(ctx, k)
+	if found {
+		a.n.replayed.Inc()
+	}
+	return kept, found, err
 }

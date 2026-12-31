@@ -104,7 +104,7 @@ func New(c Config) (*Server, error) {
 	}
 	s.api, err = httpwire.New(table, bindings,
 		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log), httpwire.WithSealer(c.Sealer),
-		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil })}),
+		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: keptAnswers{storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil }), s.numbers}}),
 		httpwire.WithGuard(s.guard), httpwire.WithKeyRate(keyRate{rate, s}), httpwire.WithHold(s.holdOne(newOpen())),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string {
 			me, ok := p.Ext().(*caller)

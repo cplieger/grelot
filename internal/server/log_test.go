@@ -3,6 +3,7 @@
 package server
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -56,5 +57,29 @@ func TestLog_wakes(t *testing.T) {
 				t.Errorf("%s stands %d times in\n%s", want, n, l.log.String())
 			}
 		}
+	})
+}
+
+// The clock says by when its next round has to be over, how old what wakes is, and how often it could not do its work.
+func TestNumbers_clock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(beat + time.Second)
+		synctest.Wait()
+		last := time.Now().Add(-time.Second)
+		l.counts(fmt.Sprintf("clock_last_success_timestamp_seconds %d", last.Unix()))
+		l.counts(fmt.Sprintf("clock_deadline_timestamp_seconds %d", last.Add(2*beat).Unix()))
+		l.register("ann", "eve")
+		l.send()
+		l.counts("unread_oldest_seconds 0")
+		time.Sleep(30 * time.Second)
+		l.counts("unread_oldest_seconds 30")
+		stored(l, "create trigger busy before update on clock begin select raise(abort, 'it fails'); end")
+		time.Sleep(2 * beat)
+		synctest.Wait()
+		l.counts("clock_failures_total 2")
+		l.counts(fmt.Sprintf("clock_last_success_timestamp_seconds %d", last.Unix()))
+		stored(l, "drop trigger busy")
 	})
 }

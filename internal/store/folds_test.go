@@ -149,4 +149,14 @@ func TestList_large(t *testing.T) {
 			t.Errorf("%s: %d in all, and the first is %+v, want %d and %d", name, l.Total, l.Items[:min(1, len(l.Items))], b.total, b.first)
 		}
 	}
+	c.put("update items set state = 'done', was = 'open', finished_at = 1, rests_at = 1 where id >= 91000")
+	began := time.Now()
+	n, err := c.Count(t.Context())
+	ok(t, err)
+	t.Logf("%-10s %4d ms", "a count", time.Since(began).Milliseconds())
+	for _, i := range n.Items {
+		if want := map[string]int{"workdone": 10_000, "messageopen": 90_000}[i.Kind+i.State]; i.N != want {
+			t.Errorf("%d of %s, %s, want %d", i.N, i.Kind, i.State, want)
+		}
+	}
 }

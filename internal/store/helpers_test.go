@@ -70,7 +70,7 @@ func made(do func(*home)) ([]byte, error) {
 	}
 	defer os.RemoveAll(dir)
 	h := &home{clock: newClock(), log: &bytes.Buffer{}, dir: dir}
-	h.Store, err = store.Open(context.Background(), store.Config{Dir: dir, Version: "test", Now: h.now})
+	h.Store, err = store.Open(context.Background(), store.Config{Dir: dir, Version: "test", Now: h.now, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		return nil, err
 	}

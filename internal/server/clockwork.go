@@ -87,9 +87,8 @@ func (s *Server) pass(ctx context.Context) {
 		return
 	case err != nil:
 		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
-	default:
-		s.numbers.passed.Set(float64(s.now().Unix()))
 	}
+	s.numbers.round(s.now(), err == nil)
 	s.clock.Set(saves)
 }
 
@@ -156,7 +155,7 @@ func (s *Server) tell(ctx context.Context) error {
 		switch err := s.store.NoReaction(ctx, on, wake); {
 		case known(err):
 			s.sessions.settled(on, wake)
-			s.numbers.wakes.Inc(wakeSilent)
+			s.numbers.silent.Inc()
 		default:
 			errs = append(errs, err)
 		}

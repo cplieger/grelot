@@ -101,13 +101,8 @@ func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error
 		return "", err
 	}
 	gives := w.give(wake, b.Exits)
-	switch gives {
-	case 0:
+	if gives == 0 {
 		return "", nil
-	case 1:
-		s.numbers.wakes.Inc(wakeGiven)
-	default:
-		s.numbers.wakes.Inc(wakeAgain)
 	}
 	s.nudged(ctx, w.on, viaWatcher, gives > 1)
 	return wakeOf(wake), nil

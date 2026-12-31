@@ -385,7 +385,7 @@ func TestNoReaction_minutes(t *testing.T) {
 		if l.idle("eve") {
 			l.t.Error("it reacted, and counts as idle")
 		}
-		l.counts(`wakes_total{outcome="silent"} 0`)
+		l.counts("nudges_unanswered_total 0")
 	})
 }
 
@@ -465,7 +465,7 @@ func TestLongTurn_minutes(t *testing.T) {
 		works(l, "after twelve minutes")
 		time.Sleep(47*time.Minute + beat - time.Second)
 		works(l, "just within the hour")
-		l.counts(`wakes_total{outcome="silent"} 0`)
+		l.counts("nudges_unanswered_total 0")
 		time.Sleep(beat + time.Second)
 		if !l.idle("eve") {
 			l.t.Error("behind the hour the tool may have broken down, and eve is not idle")
