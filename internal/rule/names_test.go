@@ -23,6 +23,7 @@ func TestNames(t *testing.T) {
 		"a helper":                           {"@bob/scout found it", []string{"bob/scout"}},
 		"a path behind a name":               {"@bob/Some_File", []string{"bob"}},
 		"the user":                           {"@user decides", []string{"user"}},
+		"in bold":                            {"**@bob** look, and **@eve, look at this.**", []string{"bob", "eve"}},
 		"written large":                      {"@Bob please", []string{"bob"}},
 		"with a dash behind it":              {"@bob- you", []string{"bob"}},
 		"48 letters":                         {"@" + long, []string{long}},
