@@ -20,9 +20,9 @@ import (
 	"github.com/cplieger/grelot/internal/statefile"
 )
 
-// EnvTokenFile names a file holding the bearer token, which wins over the
-// config file's token.
-const EnvTokenFile = "GRELOT_TOKEN_FILE" //nolint:gosec // an environment variable name, not a credential
+// EnvKeyFile names a file holding the bearer key, which wins over the
+// config file's key.
+const EnvKeyFile = "GRELOT_KEY_FILE" //nolint:gosec // an environment variable name, not a credential
 
 // maxConfigFile bounds the config file read.
 const maxConfigFile = 64 << 10
@@ -33,13 +33,12 @@ const maxConfigFile = 64 << 10
 type Config struct {
 	Repos    map[string]string `json:"repos"`
 	Server   string            `json:"server"`
-	Token    string            `json:"token"`
-	Machine  string            `json:"machine"`
+	Key      string            `json:"key"`
 	Provider string            `json:"provider"`
 	warning  string
 }
 
-// Warning says that everybody can read the config file's token, and the
+// Warning says that everybody can read the config file's key, and the
 // fix, or "".
 func (c *Config) Warning() string { return c.warning }
 
@@ -49,25 +48,27 @@ func Dir(configDir string) string { return filepath.Join(configDir, "grelot") }
 // ConfigFile is the client config's path under the user config dir.
 func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), "config.json") }
 
-// form is what a config file holds at the least.
-const form = `{"server": "https://<host>", "token": "<key>"}`
+// askKey is how a machine gets its key.
+const askKey = "each machine has a key of its own, so ask the user to make one for this machine"
 
-// LoadConfig reads the client config under configDir, takes the token from
-// the file EnvTokenFile names when lookup finds it set, and defaults Machine
-// to hostname's answer. Every error is one line naming the file and the fix,
-// and none names EnvTokenFile's value.
-func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
+// form is what a config file holds at the least.
+const form = `{"server": "https://<host>", "key": "<key>"}`
+
+// LoadConfig reads the client config under configDir, and takes the key from
+// the file EnvKeyFile names when lookup finds it set. Every error is one line naming the file and the fix,
+// and none names EnvKeyFile's value.
+func LoadConfig(configDir string, lookup func(string) (string, bool)) (*Config, error) {
 	cfg, err := LoadSettings(configDir)
 	if err != nil {
 		return nil, err
 	}
-	if err = cfg.finish(lookup, hostname); err != nil {
+	if err = cfg.finish(lookup); err != nil {
 		return nil, fmt.Errorf("client config %s: %w", ConfigFile(configDir), err)
 	}
 	return cfg, nil
 }
 
-// LoadSettings reads the server and the provider that the config names, for what needs no token.
+// LoadSettings reads the server and the provider that the config names, for what needs no key.
 func LoadSettings(configDir string) (*Config, error) {
 	file := ConfigFile(configDir)
 	cfg, err := readConfig(file)
@@ -84,7 +85,7 @@ func LoadSettings(configDir string) (*Config, error) {
 var envRE = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
 
 // readConfig reads and decodes the client config file. It refuses an environment reference,
-// which grelot never reads, and a file others can change that holds a token, by the open
+// which grelot never reads, and a file others can change that holds a key, by the open
 // file's mode.
 func readConfig(file string) (*Config, error) {
 	data, info, err := statefile.ReadInfo(file, maxConfigFile)
@@ -93,19 +94,19 @@ func readConfig(file string) (*Config, error) {
 	}
 	if info == nil {
 		if _, err := os.Stat(strings.TrimSuffix(file, "json") + "yaml"); err == nil {
-			return nil, errors.New("it is not there, and config.yaml is of version 1: write " + form + ` into it, with "machine" for what host was, "provider" and "repos" where you had them, and delete config.yaml`)
+			return nil, errors.New("it is not there, and config.yaml is of version 1, whose token opens nothing any more: " + askKey + ". Then write " + form + ` into it, with "provider" and "repos" where you had them, and delete config.yaml`)
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("it is not there: %w", err)
 		}
-		return nil, errors.New("it is not there: write " + form + " into it")
+		return nil, errors.New("it is not there: " + askKey + ", and write " + form + " into it")
 	}
 	data = jsonfile.Text(data)
 	cfg := &Config{}
 	if err := jsonfile.Decode(data, cfg); err != nil {
-		return nil, fmt.Errorf("%w; it holds server and token, and where you want them machine, provider and repos", err)
+		return nil, fmt.Errorf("%w; it holds server and key, and where you want them provider and repos", err)
 	}
 	if ref := envRE.Find(data); ref != nil {
-		return nil, fmt.Errorf("environment references are not read: %s; write the value, or the token's file in %s", ref, EnvTokenFile)
+		return nil, fmt.Errorf("environment references are not read: %s; write the value, or the key's file in %s", ref, EnvKeyFile)
 	}
 	if err := cfg.checkMode(file, info); err != nil {
 		return nil, err
@@ -113,72 +114,55 @@ func readConfig(file string) (*Config, error) {
 	return cfg, nil
 }
 
-func (c *Config) finish(lookup func(string) (string, bool), hostname func() (string, error)) error {
-	err := c.key(lookup)
-	if err == nil {
-		err = c.named(hostname)
-	}
-	if err != nil {
+func (c *Config) finish(lookup func(string) (string, bool)) error {
+	if err := c.key(lookup); err != nil {
 		return err
 	}
 	return c.normalizeRepos()
 }
 
-// named has the machine have a name: the one in the settings, or its own.
-func (c *Config) named(hostname func() (string, error)) (err error) {
-	if c.Machine = strings.TrimSpace(c.Machine); c.Machine == "" {
-		if c.Machine, err = hostname(); err != nil || c.Machine == "" {
-			return errors.New(`this machine has no name: add "machine": "<name>"`)
-		}
-	}
-	if len(c.Machine) > 128 || strings.ContainsFunc(c.Machine, func(r rune) bool { return r < ' ' || r > '~' }) {
-		return errors.New("machine is a name of at most 128 letters, digits and signs of ASCII")
-	}
-	return nil
-}
-
-// key finds the token, in its own file or in the settings.
+// key finds the key, in its own file or in the settings.
 func (c *Config) key(lookup func(string) (string, bool)) error {
-	token, err := tokenFromFile(lookup)
+	key, err := keyFromFile(lookup)
 	switch {
 	case err == nil:
 		// net/http refuses to send a value a header cannot carry, as a
 		// transport error naming no channel, so load refuses it here instead.
-		if !safetext.HeaderValue(token) {
-			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
+		if !safetext.HeaderValue(key) {
+			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the key on one line", EnvKeyFile)
 		}
-		// A header drops the token's trailing spaces and tabs, and the server
-		// refuses a padded token, so the token kept, and every redaction
+		// A header drops the key's trailing spaces and tabs, and the server
+		// refuses a padded key, so the key kept, and every redaction
 		// needle, is the trimmed form.
-		c.Token = textproto.TrimString(token)
-	case errors.Is(err, errNoTokenFile):
-		if c.Token, err = configToken(c.Token); err != nil {
+		c.Key = textproto.TrimString(key)
+	case errors.Is(err, errNoKeyFile):
+		if c.Key, err = configKey(c.Key); err != nil {
 			return err
 		}
 	default:
 		// The message ends with its fix for the file; the config file's
-		// token is the other way out, offered only when it would load.
-		if tok, terr := configToken(c.Token); terr == nil && tok != "" {
-			return fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
+		// key is the other way out, offered only when it would load.
+		if tok, terr := configKey(c.Key); terr == nil && tok != "" {
+			return fmt.Errorf("%w, or unset %s to use the config file's key", err, EnvKeyFile)
 		}
 		return err
 	}
-	if c.Token == "" {
-		return fmt.Errorf(`token is missing: add "token": "<key>", or set %s to a file holding it`, EnvTokenFile)
+	if c.Key == "" {
+		return fmt.Errorf(`key is missing: %s. Then add "key": "<key>", or set %s to a file holding it`, askKey, EnvKeyFile)
 	}
 	return nil
 }
 
-// configToken returns the config file's token as a header carries it. It
+// configKey returns the config file's key as a header carries it. It
 // first trims leading and trailing ASCII whitespace (spaces, tabs, CR and
-// LF), then refuses a token that still holds a character a header value
-// cannot carry. An empty result is no token.
-func configToken(raw string) (string, error) {
-	token := textproto.TrimString(raw)
-	if !safetext.HeaderValue(token) {
-		return "", errors.New("token holds a character a header value cannot carry; write the token on one line")
+// LF), then refuses a key that still holds a character a header value
+// cannot carry. An empty result is no key.
+func configKey(raw string) (string, error) {
+	key := textproto.TrimString(raw)
+	if !safetext.HeaderValue(key) {
+		return "", errors.New("key holds a character a header value cannot carry; write the key on one line")
 	}
-	return token, nil
+	return key, nil
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,

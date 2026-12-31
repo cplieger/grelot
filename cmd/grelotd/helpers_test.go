@@ -24,13 +24,15 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
 // program is the built server.
 var program string
 
-const theKey = "test-key"
+// theKey is that of the machine one.
+var theKey = peopletest.KeyOf("one")
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "grelotd")
@@ -67,15 +69,17 @@ func (o *output) String() string {
 
 // running is a server that runs as a program of its own.
 type running struct {
-	t     testing.TB
-	cmd   *exec.Cmd
-	log   *output
-	web   *http.Transport // trusts it
-	dir   string
-	url   string
-	plain string // of the door without encryption
-	ops   string
-	done  chan error
+	t      testing.TB
+	cmd    *exec.Cmd
+	log    *output
+	web    *http.Transport // trusts it
+	dir    string
+	url    string
+	plain  string // of the door without encryption
+	ops    string
+	done   chan error
+	starts int          // that it has had
+	cookie *http.Cookie // of the person
 }
 
 // start runs the server on a folder, empty for a new one, with ports that are free.
@@ -84,16 +88,31 @@ func start(t testing.TB, dir string, env ...string) *running {
 	if dir == "" {
 		dir = t.TempDir()
 	}
+	if left, err := os.ReadDir(dir); err == nil && len(left) == 0 { // one with an empty folder for backups is for a test of the first start
+		seed(t, dir)
+	}
 	r := launch(t, append(env, "DATA_DIR="+dir)...)
 	r.dir = dir
+	r.waits()
+	return r
+}
+
+// waits waits for the next start of the program, and goes by the ports of that.
+func (r *running) waits() {
+	r.t.Helper()
+	t := r.t
 	started := struct {
 		Addr  string `json:"addr"`
 		Plain string `json:"plain_addr"`
 		Ops   string `json:"ops_addr"`
 	}{}
 	for deadline := time.Now().Add(30 * time.Second); started.Addr == ""; {
+		n := 0
 		for line := range strings.Lines(r.log.String()) {
 			if strings.Contains(line, `"msg":"server.started"`) {
+				if n++; n <= r.starts {
+					continue
+				}
 				if err := json.Unmarshal([]byte(line), &started); err != nil {
 					t.Fatal(err)
 				}
@@ -108,22 +127,41 @@ func start(t testing.TB, dir string, env ...string) *running {
 			t.Fatalf("the server does not start:\n%s", r.log)
 		}
 	}
+	r.starts++
 	r.url, r.plain, r.ops = "https://"+started.Addr, "http://"+started.Plain, "http://"+started.Ops
-	pem, err := os.ReadFile(filepath.Join(dir, "tls-public", "bundle.pem"))
+	pem, err := os.ReadFile(filepath.Join(r.dir, "tls-public", "bundle.pem"))
 	roots := x509.NewCertPool()
 	if err != nil || !roots.AppendCertsFromPEM(pem) {
 		t.Fatalf("no certificate: %v", err)
 	}
 	r.web = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true}
 	t.Cleanup(r.web.CloseIdleConnections)
-	return r
+}
+
+// at is the same agent at a server that runs now.
+func (a agent) at(r *running) agent { a.r = r; return a }
+
+// seed sets a server up on a folder, with the keys of two machines.
+func seed(t testing.TB, dir string) {
+	t.Helper()
+	peopletest.Seed(t, dir, "v9.8.7-test", "one", "two")
 }
 
 // launch starts the program with this much in its environment.
 func launch(t testing.TB, env ...string) *running {
 	t.Helper()
 	r := &running{t: t, log: &output{}, done: make(chan error, 1), cmd: exec.Command(program)}
-	r.cmd.Env = append([]string{"GRELOT_TOKEN=" + theKey, "LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
+	r.cmd.Env = append([]string{"LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
+	for _, v := range env {
+		if dir, ok := strings.CutPrefix(v, "DATA_DIR="); ok && len(dir) > 90 { // a socket has no longer path than 107 bytes
+			short, err := os.MkdirTemp("", "g")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(short) })
+			r.cmd.Env = append(r.cmd.Env, "ADMIN_SOCKET="+filepath.Join(short, "admin", "admin.sock"))
+		}
+	}
 	r.cmd.Stderr, r.cmd.Stdout = r.log, r.log
 	if err := r.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -203,8 +241,7 @@ func (a agent) send(ctx context.Context, method, path string, body any, more ...
 	if err != nil {
 		return answer{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+theKey)
-	req.Header.Set(wire.HeaderMachine, a.machine)
+	req.Header.Set("Authorization", "Bearer "+peopletest.KeyOf(a.machine))
 	req.Header.Set(wire.HeaderSession, a.session)
 	if a.as != "" {
 		req.Header.Set(wire.HeaderAs, a.as)

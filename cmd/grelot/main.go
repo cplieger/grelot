@@ -48,7 +48,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	return cli.Run(ctx, &cli.Env{
 		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
-		Lookup: os.LookupEnv, Hostname: os.Hostname, Getwd: os.Getwd, Home: os.UserHomeDir, Now: time.Now,
+		Lookup: os.LookupEnv, Getwd: os.Getwd, Home: os.UserHomeDir, Now: time.Now,
 		InContainer: where.InContainer, Providers: set, Processes: proctree.System(), CatchPipe: catchPipe,
 		ConfigDir: configDir, Version: buildver.Build(version, debug.ReadBuildInfo), PID: os.Getpid(),
 	}, args)

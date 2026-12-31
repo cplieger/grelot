@@ -16,10 +16,10 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
-	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -599,8 +599,7 @@ func TestPosts_minutes(t *testing.T) {
 	})
 }
 
-// "Only calls that really wait count": whoever has too many of them open can still read
-// its inbox.
+// "500 waiting calls for each key": one more is told when to come again.
 func TestHold_minutes(t *testing.T) {
 	minutes(t, "a machine with all its waits open", func(l *lab) {
 		code := func(path string) int {
@@ -608,17 +607,16 @@ func TestHold_minutes(t *testing.T) {
 			l.Handler().ServeHTTP(w, l.request("ann", "GET", path, nil))
 			return w.Code
 		}
-		for range openMostFor {
+		for range people.Holds {
 			go code("/api/inbox?wait_ms=55000")
 		}
 		synctest.Wait()
-		if got := code("/api/inbox?wait_ms=1"); got != http.StatusTooManyRequests {
-			l.t.Errorf("one more that waits: %d", got)
+		w := httptest.NewRecorder()
+		if l.Handler().ServeHTTP(w, l.request("ann", "GET", "/api/inbox?wait_ms=1", nil)); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+			l.t.Errorf("one more that waits: %d %v", w.Code, w.Header())
 		}
-		for range 3 {
-			if got := code("/api/inbox"); got != http.StatusOK {
-				l.t.Errorf("one that only reads: %d", got)
-			}
+		if got := code("/api/me"); got != http.StatusOK {
+			l.t.Errorf("one that does not wait: %d", got)
 		}
 		time.Sleep(holds)
 		synctest.Wait()
@@ -789,7 +787,9 @@ func TestWait_replacedMeanwhile(t *testing.T) {
 // next start, and nobody thinks that the agent has it.
 func TestWait_whileItStops(t *testing.T) {
 	minutes(t, "no wake is taken", func(l *lab) {
-		stops, err := New(Config{Store: l.store, Key: masked.NewSecret("test-key"), Sealer: sealed.NewEphemeral(), Logger: slog.New(slog.DiscardHandler)})
+		c := l.on.config()
+		c.Sealer, c.Logger = sealed.NewEphemeral(), slog.New(slog.DiscardHandler)
+		stops, err := New(c)
 		if err != nil {
 			l.t.Fatal(err)
 		}

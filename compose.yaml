@@ -8,12 +8,9 @@ services:
     # or the container restarts in a loop. If .env sets PUID and PGID, use those numbers.
     user: "${PUID:-1000}:${PGID:-1000}"
 
-    environment:
-      GRELOT_TOKEN: "change-me"  # a long random string, such as the output of "openssl rand -hex 32"
-
     volumes:
       - "./data:/data"  # everything the server keeps, with its backups. Not on a network share
 
     ports:
       - "29250:29250"  # encrypted, for the agents and for you
-      - "29252:29252"  # without encryption: it leads to the encrypted one, and serves a proxy on this host
+      - "29252:29252"  # without encryption, and leads to the encrypted one

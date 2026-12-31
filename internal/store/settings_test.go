@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -287,7 +288,7 @@ func TestSettings_checks(t *testing.T) {
 			return err
 		}, 7},
 		"a time zone": {func(ctx context.Context, tx *sqlitestore.Tx, s *store.Settings) error {
-			_, err := s.General.Change(ctx, tx, "user", func(v *store.General) error { v.TimeZone = "Mars/Base"; return nil })
+			_, err := s.General.Change(ctx, tx, "user", func(v *settingsapi.GeneralSettings) error { v.TimeZone = "Mars/Base"; return nil })
 			return err
 		}, 1},
 		"a path": {func(ctx context.Context, tx *sqlitestore.Tx, s *store.Settings) error {
@@ -312,7 +313,7 @@ func TestSettings_checks(t *testing.T) {
 		}
 	}
 	now, err := h.Now(t.Context())
-	if err != nil || now.Keeping != rule.Default || now.Root != "/workspace" || now.Zone != time.UTC || now.Level != "info" || now.MaxMB != 2048 || now.Backups.Hour != 2 {
+	if err != nil || now.Keeping != rule.Default || now.Root != "/workspace" || now.Zone != time.Local || now.Level != "info" || now.MaxMB != 2048 {
 		t.Errorf("Now() = %+v, %v", now, err)
 	}
 }
@@ -322,7 +323,7 @@ func TestNight_zone(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	ok(t, c.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := c.Settings().General.Change(ctx, tx, "user", func(v *store.General) error { v.TimeZone = "Asia/Tokyo"; return nil })
+		_, err := c.Settings().General.Change(ctx, tx, "user", func(v *settingsapi.GeneralSettings) error { v.TimeZone = "Asia/Tokyo"; return nil })
 		return err
 	}))
 	_, err := c.Night(t.Context())

@@ -791,6 +791,47 @@ func TestDue(t *testing.T) {
 	})
 }
 
+// Nobody asks any more about what the user keeps, before it was called out or after, until somebody had something of it.
+func TestKeep_asksNobody(t *testing.T) {
+	c := newCast(t)
+	ok(t, c.watched(c.session("eve")))
+	early, late := c.task("ann", atX), c.task("ann", atX)
+	pass := func(d time.Duration) {
+		c.forward(d)
+		c.put("update agents set ends_at = ?1", c.now().Add(60*day).UnixMilli())
+		ok(t, c.Due(t.Context()))
+	}
+	heard := func(who string) (all []int64) {
+		for _, e := range c.give(who, plenty).Entries {
+			if e.Why == rule.Unkept {
+				all = append(all, e.Item.ID)
+			}
+		}
+		return all
+	}
+	c.id["user"] = rule.User
+	ok(t, c.Keep(t.Context(), early))
+	pass(3 * day)
+	c.forward(2 * time.Minute)
+	ok(t, c.Due(t.Context()))
+	if got := heard("joe"); !slices.Equal(got, []int64{late}) {
+		t.Errorf("joe hears of %v, want %d alone", got, late)
+	}
+	ok(t, c.Keep(t.Context(), late))
+	pass(3 * day)
+	pass(3 * day)
+	if got := heard("user"); len(got) != 0 {
+		t.Errorf("the user is asked about %v, which stays", got)
+	}
+	c.hand("joe", late, "joe")
+	c.hand("joe", late, "")
+	pass(3 * day)
+	pass(3 * day)
+	if got := heard("user"); !slices.Equal(got, []int64{late}) {
+		t.Errorf("the user is asked about %v, want %d, which somebody had since", got, late)
+	}
+}
+
 // "When it asks whether your tasks are still true": once a day, for work one has had for a day, begun or not.
 func TestStanding_work(t *testing.T) {
 	t.Parallel()

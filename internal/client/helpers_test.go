@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// tokenKey is the server's token variable, whose file form is
-// EnvTokenFile; the client never reads it.
-const tokenKey = "GRELOT_TOKEN"
-
 // env is a lookup over kv pairs.
 func env(kv ...string) func(string) (string, bool) {
 	m := map[string]string{}
@@ -21,8 +17,6 @@ func env(kv ...string) func(string) (string, bool) {
 		return v, ok
 	}
 }
-
-func hostname() (string, error) { return "box", nil }
 
 // writeConfig writes content as the client config under a fresh config dir
 // with mode, and returns the dir.

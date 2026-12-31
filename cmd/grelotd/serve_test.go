@@ -38,8 +38,6 @@ func TestServe_refused(t *testing.T) {
 		says []string
 	}{
 		"a second server on one folder": {[]string{"DATA_DIR=" + r.dir}, []string{"another grelot server has this folder open"}},
-		"no key":                        {[]string{"GRELOT_TOKEN="}, []string{"GRELOT_TOKEN"}},
-		"a key that cannot be sent":     {[]string{"GRELOT_TOKEN=not to be shown"}, []string{"GRELOT_TOKEN holds a key that no program can send"}},
 		"no whole path":                 {[]string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
 		"no whole path for its key":     {[]string{"KEY_PATH=not-to-be-shown"}, []string{"KEY_PATH has to be a whole path"}},
 		"one port for two":              {[]string{"LISTEN_ADDR=:1", "PLAIN_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "LISTEN_ADDR"}},
@@ -248,7 +246,7 @@ func TestLog(t *testing.T) {
 	c.ann.refused("no_agent", "POST", "/api/items", wire.NewItem{To: wire.Names{name}, Title: title, Text: text})
 	c.ann.refused("bad_query", "GET", "/api/items?"+values(word, word), nil)
 	c.ann.refused("invalid_body", "POST", "/api/items", []string{text})
-	c.ann.refused("key_refused", "GET", "/api/me", nil, header{"Authorization", "Bearer " + word})
+	c.ann.refused("auth_key_invalid", "GET", "/api/me", nil, header{"Authorization", "Bearer " + word})
 	c.stop()
 	said := c.log.String()
 	if !strings.Contains(said, `"path":"/api/items"`) {

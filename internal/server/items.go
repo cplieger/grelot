@@ -401,7 +401,7 @@ func (ItemSort) Values() []string { return httpwire.Orders("-first", "-"+lastSai
 func (ItemSort) Bytes() (lo, hi int) { return 1, 16 }
 
 func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery, none]) (itemsPage, error) {
-	at, back, err := c.OpenCursor(nil)
+	at, back, err := c.OpenCursor(me.bind())
 	if err != nil {
 		return itemsPage{}, err
 	}
@@ -479,7 +479,7 @@ type (
 )
 
 func (s *Server) versions(ctx context.Context, me *caller, c call[wire.ItemRef, versionsQuery, none]) (versionsPage, error) {
-	at, back, err := c.OpenCursor(nil)
+	at, back, err := c.OpenCursor(me.bind())
 	if err != nil {
 		return versionsPage{}, err
 	}

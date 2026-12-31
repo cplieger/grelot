@@ -4,11 +4,13 @@ package server
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/cplieger/go/core/secretscan"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -132,4 +134,11 @@ func secretAt(piece string) (kind string, at int, found bool) {
 }
 
 // judged asks the library as if a line followed: of the last one it takes all that stands before it for a part.
-func judged(text string) (kind string, found bool) { return secretscan.Match(text + "\n") }
+func judged(text string) (kind string, found bool) {
+	if ownKey.MatchString(text) {
+		return "grelot-key", true
+	}
+	return secretscan.Match(text + "\n")
+}
+
+var ownKey = regexp.MustCompile(people.KeyPrefix + "[0-9a-f]{64}")

@@ -42,7 +42,7 @@ func (a agent) watched(s *server) (agent, *line) {
 	}
 	front := httptest.NewServer(proxy)
 	a.t.Cleanup(front.Close)
-	a.settings(map[string]any{"server": front.URL, "token": theKey, "machine": a.machine()})
+	a.settings(map[string]any{"server": front.URL, "key": a.key})
 	return a, l
 }
 

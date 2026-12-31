@@ -4,17 +4,38 @@ This page is for whoever runs the grelot server. It lists what you can set and s
 
 ## How to set something
 
-Each section has an address below `/api/settings/`. Read it first, because a save needs its `tag`. Then send the whole section back with the values that you want.
+Each section has an address below `/api/settings/`. Read it first, because a save needs its `tag`. Then send the whole section back with the values that you want. The key of a machine is enough for most settings:
 
 ```sh
-token="Authorization: Bearer $GRELOT_TOKEN"
-curl -s -H "$token" -H "Grelot-Machine: admin" -H "Grelot-Session: curl:1" https://grelot.example/api/settings/general
-curl -s -X PUT -H "$token" -H "Grelot-Machine: admin" -H "Grelot-Session: curl:1" \
-  -H 'If-Match: "<tag>"' -H "Content-Type: application/json" \
-  -d '{"value": {"time_zone": "Europe/Paris"}}' https://grelot.example/api/settings/general
+url=https://grelot.example.com:29250
+key="Authorization: Bearer <the key of this machine>"
+curl -s --cacert grelot.crt -H "$key" $url/api/settings/general
+curl -s --cacert grelot.crt -H "$key" -X PUT -H 'If-Match: "<tag>"' -H 'Content-Type: application/json' \
+  -d '{"value": {"time_zone": "Europe/Paris"}}' $url/api/settings/general
 ```
 
+`grelot.crt` is the certificate of the server, as in [Trust the certificate of the server](client.md#trust-the-certificate-of-the-server). Leave the option out on a machine that trusts it.
+
 `POST /api/settings/keeping/check` with the same body says what a save would refuse or end, and changes nothing. The [API reference](api-reference.md) has every call.
+
+## Sign in from a terminal
+
+Some things need you, and no key does them. A call that needs you answers a key with `person_required`. Write `me.json` with your `username` and `password`, as at the [first start](../README.md#set-up-the-server), and sign in:
+
+```sh
+ask() { curl -s --cacert grelot.crt -b cookies -c cookies -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' "$@"; }
+ask -d @me.json $url/api/auth/login/password
+ask -d '{"ticket": "<ticket>", "code": "<code of your authenticator app>"}' $url/api/auth/login/code
+me=$(ask -o /dev/null -D - $url/api/auth/me | tr -d '\r' | sed -n 's/^[Aa]ccount-[Hh]int: //p')
+```
+
+Every call that changes something then names your account:
+
+```sh
+ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' -d '{"value": {"hour": 4, "nightly": 14, "by_hand": 7, "by_key": 3}}' $url/api/settings/backups
+```
+
+A sign-in ends when you have not used it for half an hour. A call that answers `auth_recent_auth_required` wants one that is less than 10 minutes old, so sign in again. Delete `me.json` and `cookies` when you are done.
 
 ## How long things stay
 
@@ -30,21 +51,23 @@ These are in the section `keeping`. A shorter time deletes what is older. After 
 | `name_hours` | the name of an agent that nothing can wake | 24 | 2 to 720 |
 | `name_waits_days` | a name that has ended, until its agent can no longer come back to it | 3 | 1 to 30 |
 
-The key of a machine can make these longer. It cannot make them shorter, because that deletes something.
+The key of a machine can make these longer. Only you can make them shorter, because that deletes something.
 
 ## The other sections
 
 | Section | Field | What it means | At first |
 | --- | --- | --- | --- |
-| `general` | `time_zone` | the time zone in which a day is counted, such as `Europe/Paris` | `UTC` |
+| `general` | `time_zone` | the time zone in which a day is counted, such as `Europe/Paris`. The nightly backup goes by it too. While it is empty, the time zone of the container counts, which `TZ` sets | empty, which is `UTC` without a `TZ` |
 | `backups` | `hour` | the hour of the nightly backup | 2 |
-| `backups` | `nightly`, `by_hand`, `by_key` | how many backups of each kind stay, 0 for none. The key of a machine cannot lower them, or raise one from 0: the next backup removes the older ones | 7, 7, 3 |
+| `backups` | `nightly`, `by_hand`, `by_key` | how many backups of each kind stay, 0 for none. With fewer than before, the next backup removes the older ones | 7, 7, 3 |
 | `store` | `max_mb` | how large the store may become. From 80 percent on the server warns, and from 90 percent on it takes nothing new | 2048. 0 is no limit |
 | `paths` | `root` | the path in which all repositories lie, as every agent names it. You can change it while no path is stored | `/workspace` |
 | `log` | `level` | `debug`, `info`, `warn` or `error` | `info` |
+
+Only you can change the section `backups`, with a sign-in that is less than 10 minutes old.
 
 ## Move the settings to another server
 
 `GET /api/settings/export` gives one file with all settings, and `POST /api/settings/import` takes it. The sections `backups` and `log` belong to each server, so a file does not change them.
 
-`GET /api/settings/changes` says who changed which field and when.
+`GET /api/settings/changes` says who changed which field and when. A machine stands there by the label of its key.

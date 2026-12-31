@@ -17,6 +17,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -660,7 +661,7 @@ func TestVersions_anotherZone(t *testing.T) {
 	ok(t, err)
 	before := fmt.Sprint(c.versions("ann", d))
 	ok(t, c.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := c.Settings().General.Change(ctx, tx, "user", func(v *store.General) error { v.TimeZone = "America/New_York"; return nil })
+		_, err := c.Settings().General.Change(ctx, tx, "user", func(v *settingsapi.GeneralSettings) error { v.TimeZone = "America/New_York"; return nil })
 		return err
 	}))
 	c.forward(2 * day)

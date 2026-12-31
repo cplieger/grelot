@@ -20,7 +20,7 @@ import (
 func newsRows() []row {
 	return []row{
 		answers(row{
-			Name: "inbox.get", Method: http.MethodGet, Path: "/inbox", Held: true, Summary: "Read what is new",
+			agents: true, Name: "inbox.get", Method: http.MethodGet, Path: "/inbox", Held: true, Summary: "Read what is new",
 			Description: explained("Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.",
 				"`wait_ms`: how long to hold the call open, at most 55 seconds.",
 				"`bytes`: how much to give at most, 24,000 when it is left out. One item comes whole, however long it is.",
@@ -33,21 +33,21 @@ func newsRows() []row {
 			Codes: []errcode.Code{codeEnded, codeStops},
 		}, (*Server).inbox),
 		answers(row{
-			Name: "inbox.read", Method: http.MethodPost, Path: "/inbox/read", Summary: "Confirm a page of the inbox",
+			agents: true, Name: "inbox.read", Method: http.MethodPost, Path: "/inbox/read", Summary: "Confirm a page of the inbox",
 			Description: explained("Marks as read what the page gave out, and nothing that has changed since. Only the agent that it was given to can do that. Sent twice it changes nothing more.",
 				"`page`: the word that came with the page. Send it once the agent has seen the page.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.Restored},
 		}, (*Server).read),
 		answers(row{
-			Name: "follows.add", Method: http.MethodPost, Path: "/follows/add", Summary: "Follow a path or an item",
+			agents: true, Name: "follows.add", Method: http.MethodPost, Path: "/follows/add", Summary: "Follow a path or an item",
 			Description: explained("What is new there wakes the agent from now on. Sent twice it changes nothing more.",
 				"`path`, `item`: a path with all below it, or the number of an item. Just one is given.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem},
 		}, (*Server).follow),
 		answers(row{
-			Name: "follows.delete", Method: http.MethodDelete, Path: "/follows", Summary: "Stop following",
+			agents: true, Name: "follows.delete", Method: http.MethodDelete, Path: "/follows", Summary: "Stop following",
 			Description: explained("What is new at a path where the agent works still comes, without waking it.",
 				"`path`, `item`: the one to follow no longer, as it was given.",
 			),

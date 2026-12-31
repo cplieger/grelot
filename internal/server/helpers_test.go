@@ -6,24 +6,32 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/grelot/internal/people"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
+
+// The day begins by the clock of the machine where nobody has set another, and that is this one in the tests.
+func init() { time.Local = time.UTC }
 
 // output is the log of a lab. The test reads and empties it while the server runs.
 type output struct {
@@ -52,39 +60,98 @@ func (o *output) Reset() {
 // lab is a server without a network, on a store of its own.
 type lab struct {
 	*Server
+	on       *data
 	t        *testing.T
 	log      *output
 	end      func()
 	over     chan struct{} // closed when it ends
 	began    time.Time     // when the watcher of eve started
 	got      atomic.Value  // the last wake it got
+	account  string        // that of the person, as a page names it
 	watchers sync.WaitGroup
 }
 
 // newLab builds a server with its clockwork. end stops both, as a bubble has to.
 func newLab(t *testing.T) *lab { t.Helper(); return newLabIn(t, t.TempDir(), false) }
 
+// data is what a server works on: its files with the store and the people in them. The person has just signed in, and the machines
+// one and two have a key.
+type data struct {
+	t      *testing.T
+	c      store.Config
+	files  *store.Files
+	store  *store.Store
+	people *people.People
+}
+
+func openData(t *testing.T, c store.Config, key *sealed.Sealer) *data {
+	t.Helper()
+	settings := people.NewSettings(c.Logger)
+	c.Beside = []sqlitestore.File{settings.File()}
+	d := &data{t: t, c: c}
+	var accounts *sqlitestore.DB
+	var err error
+	if d.files, err = store.OpenFiles(t.Context(), c); err == nil {
+		d.store, err = d.files.Store(t.Context())
+	}
+	if err == nil {
+		accounts, err = d.files.DB(people.FileName)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	peopletest.Person(t, accounts)
+	for _, machine := range []string{"one", "two"} {
+		peopletest.Key(t, accounts, machine)
+	}
+	if d.people, err = people.Open(t.Context(), people.Config{Settings: settings, DB: accounts, Key: key, Logger: c.Logger}); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// config is that of a server on it.
+func (d *data) config() Config {
+	d.t.Helper()
+	of := d.c.Backup(func() *sqlitestore.Set { return d.files.Set })
+	backups, err := backup.New(of)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return Config{Store: d.store, Backups: backups, Data: of, Restart: func() {}, People: d.people, Version: "test", Logger: d.c.Logger}
+}
+
+func (d *data) close() {
+	d.t.Helper()
+	ctx := context.WithoutCancel(d.t.Context())
+	if err := errors.Join(d.people.Close(ctx), d.files.Close(ctx)); err != nil {
+		d.t.Error(err)
+	}
+}
+
 // newLabIn has its data in a folder, and makes backups if it should.
 func newLabIn(t *testing.T, dir string, backups bool) *lab {
 	t.Helper()
 	log := &output{}
 	logger := slog.New(slog.NewJSONHandler(log, nil))
-	c := store.Config{Dir: dir, Version: "test", Logger: logger}
-	st, err := store.Open(t.Context(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var nights *backup.Backups
-	if backups {
-		if nights, err = backup.New(c.Backup(func() *store.Store { return st })); err != nil {
-			t.Fatal(err)
-		}
-	}
-	l := &lab{t: t, log: log, over: make(chan struct{}), began: time.Now()}
+	d := openData(t, store.Config{Dir: dir, Version: "test", Logger: logger}, sealed.NewEphemeral())
+	conf := d.config()
+	l := &lab{on: d, t: t, log: log, over: make(chan struct{}), began: time.Now()}
 	l.got.Store("")
-	if l.Server, err = New(Config{Store: st, Backups: nights, Key: masked.NewSecret("test-key"), Sealer: sealed.NewEphemeral(), Version: "test", Logger: logger}); err != nil {
+	conf.Sealer = sealed.NewEphemeral()
+	var err error
+	if l.Server, err = New(conf); err != nil {
 		t.Fatal(err)
 	}
+	if !backups {
+		l.nightly = func(context.Context, func() (int, *time.Location)) {}
+	}
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, l.request(userName, http.MethodGet, "/api/auth/me", nil))
+	if l.account = w.Header().Get("Account-Hint"); w.Code != http.StatusOK || l.account == "" {
+		t.Fatalf("the person is answered %d %s", w.Code, w.Body)
+	}
+	log.Reset()
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- l.Run(ctx) }()
@@ -96,9 +163,7 @@ func newLabIn(t *testing.T, dir string, backups bool) *lab {
 		close(l.over)
 		l.stop()
 		l.watchers.Wait()
-		if err := st.Close(context.WithoutCancel(ctx)); err != nil {
-			t.Error(err)
-		}
+		d.close()
 	}
 	return l
 }
@@ -114,9 +179,15 @@ func (l *lab) request(who, method, path string, body any) *http.Request {
 		sent = bytes.NewReader(b)
 	}
 	r := httptest.NewRequestWithContext(l.t.Context(), method, path, sent)
-	r.Header.Set("Authorization", "Bearer test-key")
-	r.Header.Set(wire.HeaderMachine, "one")
-	r.Header.Set(wire.HeaderSession, "claude:"+who)
+	if who == userName {
+		r.AddCookie(l.cookie())
+		if l.account != "" {
+			r.Header.Set("Account-Expect", l.account)
+		}
+	} else {
+		from(r, "one")
+		r.Header.Set(wire.HeaderSession, "claude:"+who)
+	}
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -124,13 +195,42 @@ func (l *lab) request(who, method, path string, body any) *http.Request {
 		r.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
 		r.Header.Set("Wire-Version", wire.Version)
 	}
+	return visited(r)
+}
+
+// cookie is that of the person, who has signed in a moment ago.
+func (l *lab) cookie() *http.Cookie {
+	l.t.Helper()
+	if l.on == nil || time.Since(l.began) < time.Minute {
+		return peopletest.Cookie("now")
+	}
+	db, err := l.on.files.DB(people.FileName)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	now := time.Now().Truncate(time.Minute)
+	return peopletest.SignedIn(l.t, db, now.String(), now)
+}
+
+// from has a machine make a call.
+func from(r *http.Request, machine string) *http.Request {
+	r.Header.Set("Authorization", "Bearer "+peopletest.KeyOf(machine))
+	return r
+}
+
+// visited is a call as the API gets it, encrypted and behind the look of the port at where it comes from.
+func visited(r *http.Request) *http.Request {
+	ctx := httpserver.WithTestAuthorityCovering(r.Context(), r.Host, httpserver.CredentialNames{Cookies: []string{peopletest.Cookie("").Name}})
+	r = r.WithContext(context.WithValue(ctx, visitKey{}, &visit{said: r.Header}))
+	r.TLS = &tls.ConnectionState{}
 	return r
 }
 
 // port answers as those of the server do, without its gate.
 func port(s *Server) http.Handler {
 	site := s.Site()
-	return httpserver.Chain(site.Handler, append(site.Outer, httpserver.Logging(append(site.Log, httpserver.WithLogger(s.log))...), httpserver.Recoverer())...)
+	h := httpserver.Chain(site.Handler, append(site.Outer, httpserver.Logging(append(site.Log, httpserver.WithLogger(s.log))...), httpserver.Recoverer())...)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, visited(r)) })
 }
 
 // stop lets the calls go that are held open, as the end of the program does.
@@ -160,11 +260,21 @@ func say[T any](l *lab, who, method, path string, body any) T {
 
 func (l *lab) session(who string) store.Session {
 	l.t.Helper()
-	on, err := l.machine(l.t.Context(), "one")
+	on, err := l.store.Machine(l.t.Context(), strconv.FormatInt(l.numberOf("one"), 10), "one")
 	if err != nil {
 		l.t.Fatal(err)
 	}
 	return store.Session{Machine: on, Tool: "claude", ID: who}
+}
+
+// numberOf is the number of the key of a machine.
+func (l *lab) numberOf(machine string) int64 {
+	l.t.Helper()
+	p, err := l.people.Authenticator().Authenticate(visited(from(httptest.NewRequest(http.MethodGet, "/", nil), machine)))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return p.KeyID
 }
 
 func (l *lab) register(names ...string) {

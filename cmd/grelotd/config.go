@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/cplieger/go/core/envx"
-	"github.com/cplieger/go/core/masked"
-	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -21,14 +19,13 @@ var (
 	keyPlain     = envx.K("PLAIN_LISTEN_ADDR")
 	keyOps       = envx.K("OPS_LISTEN_ADDR")
 	keyKey       = envx.K("KEY_PATH")
-	keyToken     = envx.K("GRELOT_TOKEN")
+	keySocket    = envx.K("ADMIN_SOCKET")
 	keyLogFormat = envx.K("LOG_FORMAT")
 	keyBuild     = envx.K("BUILD_VERSION") // an image can carry it
 )
 
 // config is what the server needs before anybody can reach it.
 type config struct {
-	key     masked.Secret // that every machine sends
 	dir     string
 	keyFile string // the server's own
 	addrs   httpserver.PortAddrs
@@ -57,11 +54,6 @@ func readConfig() (config, error) {
 	}
 	if c.keyFile = cmp.Or(envx.String(keyKey), store.Config{Dir: c.dir}.KeyFile()); !filepath.IsAbs(c.keyFile) {
 		errs = append(errs, fmt.Errorf("%s has to be a whole path, such as /data/keys/grelot.key", keyKey))
-	}
-	if c.key, err = envx.Secret(keyToken); err != nil {
-		errs = append(errs, err)
-	} else if !textsafe.IsToken68(c.key.Reveal()) {
-		errs = append(errs, fmt.Errorf("%s holds a key that no program can send: take letters, digits and any of - . _ ~ + /", keyToken))
 	}
 	return c, errors.Join(errs...)
 }

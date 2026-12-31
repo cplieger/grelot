@@ -10,8 +10,8 @@ Follow [the client page](../client.md), and name the provider in the client conf
 
 ```json
 {
-  "server": "https://grelot.example.com",
-  "token": "<the server's GRELOT_TOKEN>",
+  "server": "https://grelot.example.com:29250",
+  "key": "<the key of this machine>",
   "provider": "kiro-ide"
 }
 ```

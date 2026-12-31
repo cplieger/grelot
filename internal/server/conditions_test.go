@@ -59,8 +59,8 @@ func TestConditions_backups(t *testing.T) {
 		defer l.end()
 		time.Sleep(2 * beat)
 		synctest.Wait()
-		if got := l.told("backup.made", "condition.began"); !slices.Equal(got, []string{"backup.made"}) {
-			t.Fatalf("the first start has said %v, want one backup", got)
+		if got := l.told("backup.made", "condition.began"); !slices.Equal(got, []string{"backup.made", "backup.made"}) {
+			t.Fatalf("the first start has said %v, want a backup of each file", got)
 		}
 		l.log.Reset()
 		l.register("ann", "eve")
@@ -83,10 +83,8 @@ func TestConditions_backups(t *testing.T) {
 		time.Sleep(2 * time.Hour)
 		synctest.Wait()
 		got := l.told("backup.made", "condition.began", "condition.ended")
-		if len(got) == 3 {
-			slices.Sort(got[1:])
-		}
-		if want := []string{"backup.made", "condition.ended backup_failed", "condition.ended backup_late"}; !slices.Equal(got, want) {
+		slices.Sort(got)
+		if want := []string{"backup.made", "backup.made", "condition.ended backup_failed", "condition.ended backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("with the folder again it says %v, want %v", got, want)
 		}
 	})

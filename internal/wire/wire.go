@@ -14,7 +14,6 @@ const Version = "1.0"
 
 // The headers that say who calls.
 const (
-	HeaderMachine = "Grelot-Machine"
 	HeaderSession = "Grelot-Session"
 	HeaderAs      = "Grelot-As"
 	HeaderBuild   = "Grelot-Build" // of the server, in each answer
@@ -891,6 +890,18 @@ type Gone struct {
 	Until *time.Time `json:"until,omitempty"`
 	Name  string     `json:"name,omitempty"`
 	Free  []Number   `json:"free,omitempty"`
+}
+
+// Deleted is how many items are gone.
+type Deleted struct {
+	Answer
+	Deleted Count `json:"deleted"`
+}
+
+// MoveAgent gives a name to the machine with a key.
+type MoveAgent struct {
+	Name Name   `json:"name"`
+	Key  Number `json:"key"`
 }
 
 // Said is an answer that has nothing more to say.

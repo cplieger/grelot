@@ -14,7 +14,7 @@ import (
 // machine is the number of a machine.
 func (h *home) machine(name string) int64 {
 	h.t.Helper()
-	id, err := h.Machine(h.t.Context(), name)
+	id, err := h.Machine(h.t.Context(), "key of "+name, name)
 	if err != nil {
 		h.t.Fatalf("Machine(%q): %v", name, err)
 	}

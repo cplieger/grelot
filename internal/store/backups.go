@@ -21,16 +21,10 @@ import (
 // App is how the names of the backups begin.
 const App = "grelot"
 
-// Backup is how the backups of the store are made. open gives the store as it is open now, or nil.
-func (c Config) Backup(open func() *Store) backup.Config {
+// Backup is how the backups are made. open gives the files as they are open now, or nil.
+func (c Config) Backup(open func() *sqlitestore.Set) backup.Config {
 	return backup.Config{
-		Store: c.library(), App: App, Program: "grelotd", Dir: c.backups(), Logger: c.Logger,
-		Open: func() *sqlitestore.Set {
-			if s := open(); s != nil {
-				return s.set
-			}
-			return nil
-		},
+		Store: c.library(), App: App, Program: "grelotd", Dir: c.backups(), Logger: c.Logger, Open: open,
 	}
 }
 
@@ -101,7 +95,7 @@ func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
 		return kept
 	}
 	_ = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, keep, err := sections.backups(ctx, tx)
+		keep, err := sections.backups(ctx, tx)
 		if err == nil {
 			kept = keep
 		}
@@ -115,11 +109,11 @@ const all = math.MaxInt32
 
 // KeepAll has every backup stay.
 func KeepAll() map[string]backup.Keep {
-	return map[string]backup.Keep{FileName: {Nightly: all, ByHand: all, ByKey: all}}
+	return both(backup.Keep{Nightly: all, ByHand: all, ByKey: all})
 }
 
-// Keep is how many backups stay, for the library: all of a kind whose number is among bad, that this version no longer takes.
-func Keep(b backupapi.Settings, bad errcode.FieldErrors) map[string]backup.Keep {
+// keeps is how many backups stay, for the library: all of a kind whose number is among bad, that this version no longer takes.
+func keeps(b backupapi.Settings, bad errcode.FieldErrors) map[string]backup.Keep {
 	of := func(path string, n backupapi.Kept) int {
 		switch {
 		case notTaken(bad, path):
@@ -129,22 +123,22 @@ func Keep(b backupapi.Settings, bad errcode.FieldErrors) map[string]backup.Keep 
 		}
 		return int(n)
 	}
-	return map[string]backup.Keep{FileName: {Nightly: of("nightly", b.Nightly), ByHand: of("by_hand", b.ByHand), ByKey: of("by_key", b.ByKey)}}
+	return both(backup.Keep{Nightly: of("nightly", b.Nightly), ByHand: of("by_hand", b.ByHand), ByKey: of("by_key", b.ByKey)})
 }
 
-// backups is the section of that name, with how many stay by it. The library checks its types alone, so what is out of its range is
-// looked for here.
-func (s *Settings) backups(ctx context.Context, q sqlitestore.Queryer) (backupapi.Settings, map[string]backup.Keep, error) {
+func both(k backup.Keep) map[string]backup.Keep {
+	return map[string]backup.Keep{FileName: k, PeopleName: k}
+}
+
+// backups is how many stay by the settings, and the one place that says so. The library checks their types alone, so what is out of
+// its range is looked for here.
+func (s *Settings) backups(ctx context.Context, q sqlitestore.Queryer) (map[string]backup.Keep, error) {
 	st, err := s.Backups.Get(ctx, q)
 	if err != nil {
-		return st.Value, nil, err
+		return nil, err
 	}
 	bad, err := httpwire.FieldsRefused(st.Value)
-	bad = append(bad, st.Invalid...)
-	if notTaken(bad, "hour") {
-		st.Value.Hour = s.Backups.Default().Hour
-	}
-	return st.Value, Keep(st.Value, bad), err
+	return keeps(st.Value, append(bad, st.Invalid...)), err
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of

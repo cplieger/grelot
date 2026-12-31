@@ -18,6 +18,7 @@ const (
 	condClock   = "clock_failing"
 	condFull    = "store_takes_nothing_new"
 	condInvalid = "settings_not_taken"
+	condKey     = "key_file_missing"
 )
 
 // condition is something that is wrong and lasts.
@@ -34,6 +35,7 @@ var helps = map[string]string{
 	condWords:               "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
 	condClock:               "some names or messages do not end in time: look for clock.pass.failed in the log",
 
+	condKey:     keyGone,
 	condInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it: GET /api/settings/sections says which section it is in, and saving that one puts it right",
 
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
@@ -53,6 +55,9 @@ var helps = map[string]string{
 // notOpen is what helps when there is no store to serve. It names no file, since who asks for the health does not sign in.
 const notOpen = "the store is gone or cannot be read, and the server puts nothing in its place: grelotd store backups lists what can come back, and grelotd store restore <name> takes it back. Then start the server again"
 
+// keyGone is what helps when the key file is not there.
+const keyGone = "the key file of the server is gone, so no code of an authenticator app is right and no new key is made: put the file back where KEY_PATH says, and start the server again. If it is lost for good, grelotd admin new-key makes another one"
+
 // wrong are the codes of all that is wrong now, with an error as far as it could be asked.
 func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 	if s.store == nil {
@@ -65,7 +70,7 @@ func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 	if full, unknown := s.store.Full(ctx); unknown == nil && full {
 		codes = append(codes, condFull)
 	}
-	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty, condInvalid: s.set.Load().Invalid} {
+	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty, condInvalid: s.set.Load().Invalid, condKey: s.keyGone} {
 		if is {
 			codes = append(codes, code)
 		}

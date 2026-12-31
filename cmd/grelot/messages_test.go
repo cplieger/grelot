@@ -589,7 +589,7 @@ func TestInbox_manyReceivers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for k, v := range map[string]string{"Authorization": "Bearer " + theKey, "Content-Type": "application/json", "Grelot-Machine": "crowd", "Grelot-Session": "claude-code:" + name} {
+		for k, v := range map[string]string{"Authorization": "Bearer " + s.key("crowd"), "Content-Type": "application/json", "Grelot-Session": "claude-code:" + name} {
 			req.Header.Set(k, v)
 		}
 		resp, err := s.web.RoundTrip(req)

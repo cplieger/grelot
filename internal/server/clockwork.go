@@ -23,6 +23,7 @@ func (s *Server) Healthz() http.Handler {
 	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
 	return health.CheckHandler(
 		health.Check{Name: "store", Signal: s.clock, Reason: "the store does not take what is new"},
+		health.Check{Name: "key", Signal: health.SignalFunc(func() bool { return !s.keyGone }), Reason: keyGone},
 		health.Check{Name: "clock", Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
 	)
 }
@@ -52,14 +53,11 @@ func (s *Server) Run(ctx context.Context) error {
 	nights, stop := context.WithCancel(ctx)
 	defer stop()
 	go s.nights(nights) // nothing waits for it: it can wait for a backup on a share that is silent
-	if s.backups != nil {
+	if s.calls != nil {
 		over := make(chan struct{})
 		go func() {
 			defer close(over)
-			s.backups.Nights(nights, func() (int, *time.Location) {
-				set := s.set.Load()
-				return int(set.Backups.Hour), set.Zone
-			})
+			s.nightly(nights, s.calls.Night)
 		}()
 		defer func() { stop(); <-over }()
 	}

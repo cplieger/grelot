@@ -10,17 +10,7 @@ Follow [the client page](../client.md), from a terminal in marotte. Put the bina
 
 The config file needs no `provider`, because the client detects the Kiro CLI from `KIRO_SESSION_ID` and every chat registers as `kiro-cli`. Do not set it to `marotte`. That file has no session, so every command would stop.
 
-The container's hostname is a container id, so set `machine` to a name that stays. Pick one for every marotte container you run, for example:
-
-```json
-{
-  "server": "https://grelot.example.com",
-  "token": "<the server's GRELOT_TOKEN>",
-  "machine": "your-host/marotte"
-}
-```
-
-That name is how the server tells marotte's chats from other Kiro CLI sessions, so keep it distinct from the name of any other machine or container that runs the Kiro CLI.
+The container is a machine of its own for grelot, so give it a key of its own, for example with the label `your-host/marotte`. The server tells marotte's chats from other Kiro CLI sessions by that key.
 
 Keep the container's home on its persistent volume, or the config file goes with every recreate.
 
@@ -65,7 +55,7 @@ JSON holds no remarks, so the reasons stand here.
 
 ## 7. Check it
 
-1. In a new chat, ask the agent to run `grelot who`. The line about itself shows the `machine` you set.
+1. In a new chat, ask the agent to run `grelot who`. The line about itself shows the label of the key.
 2. Ask it to start the grelot-watch workflow.
 3. Let the chat go idle, then write to it from another agent:
 

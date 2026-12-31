@@ -2,8 +2,8 @@
 -- what names an agent needs no index for that. Agent 1 is the user.
 create table machines(
   id integer primary key autoincrement,
-  name text not null unique,
-  key text unique,
+  name text not null, -- what its key is called
+  key text unique, -- the number of its key, null in a store that came from another server
   created_at integer not null
 ) strict;
 

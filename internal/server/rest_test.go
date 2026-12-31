@@ -22,8 +22,10 @@ func TestLog_atRest(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if len(l.log.String()) != 0 {
-			l.t.Errorf("it says\n%s", l.log)
+		for line := range strings.Lines(l.log.String()) {
+			if !strings.Contains(line, `"msg":"access.sweep.`) { // access tells of each, once an hour
+				l.t.Errorf("it says\n%s", line)
+			}
 		}
 	})
 	minutes(t, "a stop in the middle of a round", func(l *lab) {

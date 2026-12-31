@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,8 +34,13 @@ func TestSentences_everyCode(t *testing.T) {
 		t.Fatalf("the reference has %d codes", len(codes))
 	}
 	known := map[string]bool{}
+	aboutASignIn := regexp.MustCompile("^(auth|address|factors)_") // of the person, that no key ever hears
+	ofAKey := []string{"auth_required", "auth_key_invalid", "auth_https_required", "auth_right_required", "auth_mixed_credentials"}
 	for _, m := range codes {
 		known[m[1]] = true
+		if aboutASignIn.MatchString(m[1]) && !slices.Contains(ofAKey, m[1]) {
+			continue
+		}
 		entry, ok := sentences[m[1]]
 		if !ok {
 			t.Errorf("%s has no words", m[1])

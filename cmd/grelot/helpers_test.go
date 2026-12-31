@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"net/http"
 	"net/http/httputil"
@@ -27,13 +28,14 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/store"
 )
 
 // The two programs, built once: what an agent runs, and the server it talks to.
 var program, serverProgram string
 
-const theKey = "test-key"
+const theKey = "grelot_sentinel"
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "grelot")
@@ -109,12 +111,13 @@ func start(t testing.TB, dir, addr string) *server {
 	t.Helper()
 	if dir == "" {
 		dir = t.TempDir()
+		peopletest.Seed(t, dir, "v9.8.7")
 	}
 	if addr == "" {
 		addr = "127.0.0.1:0"
 	}
 	s := &server{t: t, dir: dir, log: &output{}, done: make(chan error, 1), cmd: exec.Command(serverProgram)}
-	s.cmd.Env = []string{"GRELOT_TOKEN=" + theKey, "LISTEN_ADDR=" + addr, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "DATA_DIR=" + dir}
+	s.cmd.Env = []string{"LISTEN_ADDR=" + addr, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "DATA_DIR=" + dir}
 	s.cmd.Stderr, s.cmd.Stdout = s.log, s.log
 	if err := s.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -139,12 +142,70 @@ func start(t testing.TB, dir, addr string) *server {
 	return s
 }
 
+var (
+	keys    sync.Map                    // those that the machines of each server have
+	cookies = map[string]*http.Cookie{} // that of the person, by the folder of the server
+	atKeys  sync.Mutex                  // each key that is made changes the cookie
+)
+
+// key is that of a machine. The person makes it when it is first asked for.
+func (s *server) key(machine string) string {
+	s.t.Helper()
+	of := s.dir + " " + machine
+	if key, ok := keys.Load(of); ok {
+		return key.(string)
+	}
+	atKeys.Lock()
+	defer atKeys.Unlock()
+	if key, ok := keys.Load(of); ok {
+		return key.(string)
+	}
+	cookie := cookies[s.dir]
+	if cookie == nil {
+		cookie = peopletest.Cookie("now")
+	}
+	asPerson := func(method, path, body, account string) *http.Response {
+		req, err := http.NewRequestWithContext(s.t.Context(), method, s.url().String()+path, strings.NewReader(body))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		req.AddCookie(cookie)
+		for name, value := range map[string]string{"Sec-Fetch-Site": "same-origin", "Content-Type": "application/json", "Account-Expect": account} {
+			if value != "" && (body != "" || name != "Content-Type") {
+				req.Header.Set(name, value)
+			}
+		}
+		resp, err := s.web.RoundTrip(req)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		return resp
+	}
+	is := asPerson(http.MethodGet, "/api/auth/me", "", "")
+	is.Body.Close()
+	resp := asPerson(http.MethodPost, "/api/auth/apikeys", fmt.Sprintf(`{"label":%q,"rights":["use"]}`, machine), is.Header.Get("Account-Hint"))
+	defer resp.Body.Close()
+	var made struct {
+		Key string `json:"key"`
+	}
+	if b, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != http.StatusCreated || json.Unmarshal(b, &made) != nil || made.Key == "" {
+		s.t.Fatalf("no key for %s: %d %s, %v", machine, resp.StatusCode, b, err)
+	}
+	for _, c := range resp.Cookies() {
+		if c.Name == cookie.Name && c.Value != "" {
+			cookies[s.dir] = &http.Cookie{Name: c.Name, Value: c.Value}
+		}
+	}
+	keys.Store(of, made.Key)
+	return made.Key
+}
+
 // later is the same server when all that was said and done is that much longer ago, as if it had run all the while.
 func (s *server) later(d time.Duration) {
 	s.t.Helper()
 	s.stop(syscall.SIGTERM)
 	ctx := s.t.Context()
-	st, err := store.Open(ctx, store.Config{Dir: s.dir, Version: "v9.8.7"})
+	st, err := store.Open(ctx, peopletest.Config(s.dir, "v9.8.7"))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -182,6 +243,7 @@ type agent struct {
 	dir    string
 	as     string
 	server string
+	key    string // of its machine
 	trust  string // the certificates that its machine trusts
 	web    http.Client
 }
@@ -193,7 +255,8 @@ func (s *server) on(home, session string) agent {
 		home = s.t.TempDir()
 	}
 	a := agent{t: s.t, home: home, dir: s.t.TempDir(), server: s.url().String(), web: http.Client{Transport: s.web}, env: map[string]string{"CLAUDE_CODE_SESSION_ID": session}, trust: s.bundle()}
-	a.settings(map[string]any{"server": a.server, "token": theKey, "machine": a.machine()})
+	a.key = s.key(a.machine())
+	a.settings(map[string]any{"server": a.server, "key": a.key})
 	return a
 }
 

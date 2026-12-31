@@ -23,6 +23,8 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/grelot/internal/people"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -31,11 +33,8 @@ import (
 func newSettingsLab(t *testing.T) *lab {
 	t.Helper()
 	l := newLab(t)
-	l.person = theUser
 	return l
 }
-
-func theUser(r *http.Request) bool { return r.Header.Get(wire.HeaderSession) == "claude:user" }
 
 type sent[T any] struct {
 	Value T `json:"value"`
@@ -49,8 +48,27 @@ func section[T any](l *lab, name string) settingsapi.View[T] {
 // save sends a section as somebody has it before them.
 func save[T any](l *lab, who, name, tag string, v T) *httptest.ResponseRecorder {
 	l.t.Helper()
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, saveOf(l, who, name, tag, v))
+	return w
+}
+
+func saveOf[T any](l *lab, who, name, tag string, v T) *http.Request {
+	l.t.Helper()
 	r := l.request(who, "PUT", "/api/settings/"+name, sent[T]{v})
 	r.Header.Set("If-Match", `"`+tag+`"`)
+	return r
+}
+
+// longAgo makes a call of the person with a sign-in of an hour ago.
+func (l *lab) longAgo(r *http.Request) *httptest.ResponseRecorder {
+	l.t.Helper()
+	db, err := l.on.files.DB(people.FileName)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	r.Header.Del("Cookie")
+	r.AddCookie(peopletest.SignedIn(l.t, db, "an hour ago", time.Now().Add(-time.Hour)))
 	w := httptest.NewRecorder()
 	l.Handler().ServeHTTP(w, r)
 	return w
@@ -84,7 +102,7 @@ func (l *lab) settingsCases() (all []httpwiretest.Case) {
 		all = append(all, httpwiretest.Case{Row: row + ".get", Request: l.request("ann", "GET", "/api/settings/"+name, nil)},
 			httpwiretest.Case{Row: row + ".save.check", Request: l.request("ann", "POST", "/api/settings/"+name+"/check", sent[any]{v})}, httpwiretest.Case{Row: row + ".save", Request: r})
 	}
-	put("general", store.General{TimeZone: "Europe/Paris"})
+	put("general", settingsapi.GeneralSettings{TimeZone: "Europe/Paris"})
 	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2, NameWaits: 1})
 	put("store", store.Size{MaxMB: 1000})
 	put("backups", backupapi.Settings{Hour: 4, Nightly: 8, ByHand: 7, ByKey: 3})
@@ -103,7 +121,7 @@ func TestSettings_whoMaySave(t *testing.T) {
 	l.register("ann")
 	k := section[store.Keeping](l, "keeping").Value
 	k.MessageDays, k.WorkDays, k.RecordDays = 2, 20, 30
-	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.message_days person_shortens", "value.record_days person_shortens"}) {
+	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.message_days person_required", "value.record_days person_required"}) {
 		t.Errorf("a key shortens two: %v", got)
 	}
 	if now := section[store.Keeping](l, "keeping"); now.Saved != nil {
@@ -114,42 +132,28 @@ func TestSettings_whoMaySave(t *testing.T) {
 		t.Errorf("a key makes them longer: %d %s", w.Code, w.Body)
 	}
 	k.RecordDays = 3650
-	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.record_days person_shortens"}) {
+	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.record_days person_required"}) {
 		t.Errorf("a key ends what was for ever: %v", got)
+	}
+	if w := l.longAgo(saveOf(l, "user", "keeping", section[store.Keeping](l, "keeping").Tag, k)); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "auth_recent_auth_required") {
+		t.Errorf("a person who has signed in an hour ago: %d %s", w.Code, w.Body)
 	}
 	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
 		t.Errorf("a person does: %d %s", w.Code, w.Body)
 	}
 	b := section[backupapi.Settings](l, "backups").Value
-	stored := func(s backupapi.Settings) {
-		t.Helper()
-		if err := errors.Join(l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := l.store.Settings().Backups.Change(ctx, tx, "user", func(v *backupapi.Settings) error { *v = s; return nil })
-			return err
-		}), l.takeOver(t.Context())); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, x := range []struct{ was, now backupapi.Settings }{
-		{b, backupapi.Settings{Nightly: 7, ByHand: 6, ByKey: 9}},
-		{b, backupapi.Settings{ByHand: 7, ByKey: 3}},
-		{backupapi.Settings{ByHand: 7, ByKey: 3}, b}, // the first one after that removes the old ones
-	} {
-		stored(x.was)
-		w := saves(l, "ann", "backups", x.now)
-		if e, _ := httpwire.DecodeEnvelope(w.Body.Bytes()); w.Code != http.StatusForbidden || e.Code != "person_required" || e.Reason != "keep_fewer_backups" {
-			t.Errorf("a key makes %+v of %+v: %d %s", x.now, x.was, w.Code, w.Body)
-		}
-	}
-	stored(b)
 	b.Hour, b.Nightly, b.ByHand, b.ByKey = 4, 14, 7, 9
-	for who, c := range map[string]func() *httptest.ResponseRecorder{
-		"more backups at another hour": func() *httptest.ResponseRecorder { return saves(l, "ann", "backups", b) },
-		"the size":                     func() *httptest.ResponseRecorder { return saves(l, "ann", "store", store.Size{MaxMB: 100}) },
-		"the paths":                    func() *httptest.ResponseRecorder { return saves(l, "ann", "paths", store.Paths{Root: "/git"}) },
+	if w := saves(l, "ann", "backups", b); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "person_required") {
+		t.Errorf("a key sets the backups: %d %s", w.Code, w.Body)
+	}
+	if w := l.longAgo(saveOf(l, "user", "backups", section[backupapi.Settings](l, "backups").Tag, b)); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "full_sign_in") {
+		t.Errorf("a person who has signed in an hour ago sets the backups: %d %s", w.Code, w.Body)
+	}
+	for who, w := range map[string]*httptest.ResponseRecorder{
+		"a person sets the backups": saves(l, "user", "backups", b), "a key sets the size": saves(l, "ann", "store", store.Size{MaxMB: 100}), "a key sets the paths": saves(l, "ann", "paths", store.Paths{Root: "/git"}),
 	} {
-		if w := c(); w.Code != http.StatusOK {
-			t.Errorf("a key sets %s: %d %s", who, w.Code, w.Body)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", who, w.Code, w.Body)
 		}
 	}
 	file := func(who, change, to string) *httptest.ResponseRecorder {
@@ -163,7 +167,7 @@ func TestSettings_whoMaySave(t *testing.T) {
 		l.Handler().ServeHTTP(w, l.request(who, "POST", "/api/settings/import", json.RawMessage(text)))
 		return w
 	}
-	if got := at(t, file("ann", `"message_days": 5`, `"message_days": 1`)); !slices.Equal(got, []string{"keeping.message_days person_shortens"}) {
+	if got := at(t, file("ann", `"message_days": 5`, `"message_days": 1`)); !slices.Equal(got, []string{"keeping.message_days person_required"}) {
 		t.Errorf("a file that a key brings: %v", got)
 	}
 	if w := file("ann", `"nightly": 14`, `"nightly": 1`); w.Code != http.StatusOK || section[backupapi.Settings](l, "backups").Value != b {
@@ -244,7 +248,7 @@ func TestSettings_file(t *testing.T) {
 	k := section[store.Keeping](from, "keeping").Value
 	k.MessageDays, k.RecordDays = 9, 0
 	for _, w := range []*httptest.ResponseRecorder{
-		saves(from, "user", "keeping", k), saves(from, "user", "general", store.General{TimeZone: "Asia/Tokyo"}), saves(from, "user", "paths", store.Paths{Root: "/git"}), saves(from, "user", "log", store.Log{Level: "debug"}),
+		saves(from, "user", "keeping", k), saves(from, "user", "general", settingsapi.GeneralSettings{TimeZone: "Asia/Tokyo"}), saves(from, "user", "paths", store.Paths{Root: "/git"}), saves(from, "user", "log", store.Log{Level: "debug"}),
 	} {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%d %s", w.Code, w.Body)
@@ -290,10 +294,9 @@ func TestSettings_pathsStored(t *testing.T) {
 func TestSettings_hourOfTheBackup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := newLabIn(t, t.TempDir(), true)
-		l.person = func(*http.Request) bool { return true }
 		defer l.end()
 		time.Sleep(2 * beat)
-		for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "general", store.General{TimeZone: "Asia/Tokyo"}), saves(l, "user", "backups", backupapi.Settings{Hour: 5, Nightly: 7, ByHand: 7, ByKey: 3})} {
+		for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "general", settingsapi.GeneralSettings{TimeZone: "Asia/Tokyo"}), saves(l, "user", "backups", backupapi.Settings{Hour: 5, Nightly: 7, ByHand: 7, ByKey: 3})} {
 			if w.Code != http.StatusOK {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
@@ -315,21 +318,21 @@ func TestSettings_hourOfTheBackup(t *testing.T) {
 				made = append(made, said.Time.UTC())
 			}
 		}
-		if len(made) != 1 || made[0].Hour() != 20 || made[0].Minute() > 1 {
-			t.Errorf("made at %v, want one at 20:00 in UTC", made)
+		if len(made) != 2 || made[0].Hour() != 20 || made[1].Hour() != 20 || made[1].Minute() > 1 { // of each file
+			t.Errorf("made at %v, want one of each file at 20:00 in UTC", made)
 		}
 	})
 }
 
-// A key that moves the hour and the zone on and on pushes no older night out: one date has one backup.
-func TestSettings_keyMovesTheNight(t *testing.T) {
+// Whoever moves the hour and the zone on and on pushes no older night out: one date has one backup.
+func TestSettings_movesTheNight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
 		l := newLabIn(t, dir, true)
 		defer l.end()
 		time.Sleep(2 * beat)
 		dates := func() (all []string) {
-			files, err := filepath.Glob(filepath.Join(dir, "backups", "grelot-*.db"))
+			files, err := filepath.Glob(filepath.Join(dir, "backups", "grelot-2*.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -357,12 +360,12 @@ func TestSettings_keyMovesTheNight(t *testing.T) {
 			time.Sleep(24 * time.Hour)
 		}
 		before := dates()
-		zones := []string{"Asia/Kolkata", "Europe/Paris", "UTC"}
+		zones := []settingsapi.TimeZone{"Asia/Kolkata", "Europe/Paris", "UTC"}
 		l.log.Reset()
 		for n := range 12 {
 			write()
 			b.Hour = backupapi.Hour((time.Now().UTC().Hour() + 2) % 24)
-			for _, w := range []*httptest.ResponseRecorder{saves(l, "ann", "backups", b), saves(l, "ann", "general", store.General{TimeZone: zones[n%3]})} {
+			for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "backups", b), saves(l, "ann", "general", settingsapi.GeneralSettings{TimeZone: zones[n%3]})} {
 				if w.Code != http.StatusOK {
 					t.Fatalf("%d %s", w.Code, w.Body)
 				}
@@ -372,10 +375,10 @@ func TestSettings_keyMovesTheNight(t *testing.T) {
 		synctest.Wait()
 		after := dates()
 		if made := len(l.told("backup.made")); made < 4 {
-			t.Fatalf("the key has had %d backups made, so nothing was asked", made)
+			t.Fatalf("%d backups were made, so nothing was asked", made)
 		}
 		if one := slices.Compact(slices.Clone(after)); len(before) != 2 || len(after) != 2 || len(one) != 2 || after[0] != before[1] {
-			t.Errorf("there were the nights %v, and after half a day of a key %v", before, after)
+			t.Errorf("there were the nights %v, and after half a day %v", before, after)
 		}
 	})
 }
@@ -474,7 +477,6 @@ func TestStore_nearlyFull(t *testing.T) {
 func TestSettings_keyAndANumberNoLongerTaken(t *testing.T) {
 	dir := t.TempDir()
 	l := newLabIn(t, dir, false)
-	l.person = theUser
 	k := section[store.Keeping](l, "keeping").Value
 	k.MessageDays, k.EveryoneDays = 9, 10
 	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
@@ -483,19 +485,13 @@ func TestSettings_keyAndANumberNoLongerTaken(t *testing.T) {
 	stored(l, `update settings_sections set body = replace(replace(replace(body, '"record_days":365', '"record_days":3'), '"message_days":9', '"message_days":0'), '"everyone_days":10', '"everyone_days":"ten"') where name = 'keeping'`)
 	l.end()
 	l = newLabIn(t, dir, false) // a new version is a new start
-	l.person = theUser
 	defer l.end()
 	l.register("ann")
 	k = section[store.Keeping](l, "keeping").Value // one of another type has its first value there
 	k.MessageDays, k.RecordDays = 365, 365
-	want := []string{"value.everyone_days person_shortens", "value.message_days person_shortens", "value.record_days person_shortens"}
+	want := []string{"value.everyone_days person_required", "value.message_days person_required", "value.record_days person_required"}
 	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, want) {
 		t.Errorf("a key begins the deleting again: %v", got)
-	}
-	w := httptest.NewRecorder()
-	l.Handler().ServeHTTP(w, l.request("ann", "POST", "/api/settings/keeping/check", sent[store.Keeping]{k}))
-	if n := strings.Count(w.Body.String(), "person_shortens"); n != 3 {
-		t.Errorf("the check names %d of three: %s", n, w.Body)
 	}
 	id := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Everyone: true, Title: "t"}).Item.ID
 	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
@@ -517,7 +513,7 @@ func TestSettings_notTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := l.set.Load()
-	if keep := set.Keep[store.FileName]; keep.Nightly < 1e6 || keep.ByHand < 1e6 || keep.ByKey != 4 || set.MaxMB != 0 || set.Backups.Hour != 2 || set.Zone != time.UTC {
+	if set.MaxMB != 0 || set.Zone != time.Local {
 		t.Errorf("it goes by %+v", set)
 	}
 	if got := l.told("condition.began"); !slices.Equal(got, []string{"condition.began settings_not_taken"}) {

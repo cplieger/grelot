@@ -6,7 +6,7 @@ The provider file is [`providers/claude-code.json`](../../providers/claude-code.
 
 ## 1. Install the client
 
-Follow [the client page](../client.md). The client detects Claude Code from `CLAUDE_CODE_SESSION_ID` in the agent's shell, so the config file needs no `provider`. Set `machine` when the hostname is a container id that changes.
+Follow [the client page](../client.md). The client detects Claude Code from `CLAUDE_CODE_SESSION_ID` in the agent's shell, so the config file needs no `provider`.
 
 ## 2. Install the hooks
 

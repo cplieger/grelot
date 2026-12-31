@@ -42,6 +42,7 @@ type Agent struct {
 	SameEnvironment bool // and beside it in the same container, or in none
 
 	environment string
+	loose       bool      // no session is it, since the user has moved it
 	asleep      time.Time // since when nothing is there to wake it, or a wake brought no reaction
 	turnEnds    time.Time // when the turn that runs counts no longer
 }
@@ -50,12 +51,12 @@ type Agent struct {
 func (a *Agent) gone(now time.Time) bool { return !a.Ended.IsZero() && !a.Ends.After(now) }
 
 const agentFields = `select a.id, a.name, a.description, coalesce(a.machine, 0), coalesce(m.name, ''), coalesce(a.environment, ''), coalesce(a.tool, ''), coalesce(a.system, ''),
-	a.created_at, a.heard_at, a.described_at, a.reminded_at, coalesce(a.missed_at, a.asleep_at), a.turn_ends_at, a.ended_at, a.ends_at
+	a.created_at, a.heard_at, a.described_at, a.reminded_at, coalesce(a.missed_at, a.asleep_at), a.turn_ends_at, a.ended_at, a.ends_at, a.id > 1 and a.session is null
 	from agents a left join machines m on m.id = a.machine `
 
 func (w work) agent(r *sql.Rows) (a Agent, err error) {
 	var registered, heard, described, reminded, asleep, turnEnds, ended, ends maybe
-	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.environment, &a.Tool, &a.System, &registered, &heard, &described, &reminded, &asleep, &turnEnds, &ended, &ends)
+	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.environment, &a.Tool, &a.System, &registered, &heard, &described, &reminded, &asleep, &turnEnds, &ended, &ends, &a.loose)
 	a.Registered, a.Heard, a.Described, a.Reminded = registered.Time, heard.Time, described.Time, reminded.Time
 	a.asleep, a.turnEnds, a.Ended, a.Ends = asleep.Time, turnEnds.Time, ended.Time, ends.Time
 	a.Idle = w.idle(a.asleep, a.turnEnds)

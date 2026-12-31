@@ -136,7 +136,7 @@ Such a door describes a request to a tool's own API, which wakes one session. A 
 | `url` | yes | A template with a literal scheme, host and port, and actions only in the path and query. No credentials in the URL |
 | `body` | yes | The request body, a template |
 | `headers` | no | Header names and value templates. Only a header value may call `secret` |
-| `match` | no | Which agents the door serves: `provider` (this file's name when left out) and an optional `host`, the `machine` in each client's config |
+| `match` | no | Which agents the door serves: `provider` (this file's name when left out) and an optional `host`, the label of a machine's key |
 | `dedupe_window` | when a template reads `.DedupeKey` | How long the receiver drops a repeated key, at least `"60s"` |
 | `gone` | no | 4xx statuses that mean the receiver no longer has that session. 401 and 403 are not allowed here |
 

@@ -46,7 +46,7 @@ func (r *run) config() (*client.Config, error) {
 	if r.cfg != nil {
 		return r.cfg, nil
 	}
-	cfg, err := client.LoadConfig(r.ConfigDir, r.Lookup, r.Hostname)
+	cfg, err := client.LoadConfig(r.ConfigDir, r.Lookup)
 	if err != nil {
 		return nil, err
 	}

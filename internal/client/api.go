@@ -45,8 +45,7 @@ type API struct {
 	http   *http.Client
 	server string
 	token  string
-	// Machine, Session and As say who calls. Session is <tool>:<its session>.
-	Machine string
+	// Session and As say who calls on this machine. Session is <tool>:<its session>.
 	Session string
 	As      string
 	// Theirs is what the server has said last of itself: the version of its API, and its build.
@@ -66,7 +65,7 @@ func NewAPI(cfg *Config, lookup func(string) (string, bool)) (*API, error) {
 	}
 	return &API{
 		http:   &http.Client{Transport: base, CheckRedirect: refuseRedirects, Timeout: clientTimeout},
-		server: cfg.Server, token: cfg.Token, Machine: cfg.Machine,
+		server: cfg.Server, token: cfg.Key,
 	}, nil
 }
 
@@ -347,7 +346,6 @@ func (a *API) request(ctx context.Context, c *tries) (*http.Request, error) {
 	}
 	set("Authorization", "Bearer "+a.token)
 	set(headerWire, wire.Version)
-	set(wire.HeaderMachine, a.Machine)
 	set(wire.HeaderSession, a.Session)
 	set(wire.HeaderAs, a.As)
 	set("Idempotency-Key", c.key)

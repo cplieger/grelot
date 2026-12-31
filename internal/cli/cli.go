@@ -25,7 +25,6 @@ type Env struct {
 	Stderr io.Writer
 	// Lookup reads an environment variable.
 	Lookup      func(name string) (string, bool)
-	Hostname    func() (string, error)
 	Getwd       func() (string, error)
 	Home        func() (string, error)
 	Now         func() time.Time

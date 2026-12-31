@@ -80,7 +80,7 @@ func TestHook_followsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			called := "ann"
 			e, out, errs := env(t, "")
-			e.settings(t, `{"token": "sentinel", "server": "`+fake(t, "v1.3.0", func(w http.ResponseWriter, r *http.Request) {
+			e.settings(t, `{"key": "sentinel", "server": "`+fake(t, "v1.3.0", func(w http.ResponseWriter, r *http.Request) {
 				b, _ := io.ReadAll(r.Body)
 				item := `, "item": {"id": 1}, "tag": "x"`
 				if strings.Contains(string(b), "/workspace/x") {

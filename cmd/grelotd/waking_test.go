@@ -47,7 +47,7 @@ func (a agent) watch(ctx context.Context, w wire.Wait) <-chan waited {
 
 // until asks again and again until something is so, for what a call before it does while
 // it is held open.
-func until(t *testing.T, what string, is func() bool) {
+func until(t testing.TB, what string, is func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); !is(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {

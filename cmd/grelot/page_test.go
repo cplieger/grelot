@@ -115,7 +115,7 @@ func (f *front) refuse(w http.ResponseWriter, status int, code string) {
 func (s *server) through(addr, name string) agent {
 	s.t.Helper()
 	a := s.on("", "s-"+name)
-	a.settings(map[string]any{"server": addr, "token": theKey, "machine": a.machine()})
+	a.settings(map[string]any{"server": addr, "key": a.key})
 	return a.register(name)
 }
 

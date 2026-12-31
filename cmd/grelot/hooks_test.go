@@ -97,7 +97,7 @@ func TestHooks_withoutAName(t *testing.T) {
 	})
 	t.Run("a server that does not answer", func(t *testing.T) {
 		off := s.on("", "s-off")
-		off.settings(map[string]any{"server": "http://127.0.0.1:1", "token": theKey})
+		off.settings(map[string]any{"server": "http://127.0.0.1:1", "key": theKey})
 		off.claude("prompt", "prompt-typed").says("grelot: the server http://127.0.0.1:1 cannot be reached", "Go on without it")
 		off.claude("session_end", "session_end-other").nothing()
 	})
@@ -121,7 +121,7 @@ func TestHooks_ofVersion1(t *testing.T) {
 	ann := s.on("", "s-ann")
 	guards(ann)
 	guards(ann.register("ann"))
-	ann.settings(map[string]any{"server": "http://127.0.0.1:1", "token": theKey})
+	ann.settings(map[string]any{"server": "http://127.0.0.1:1", "key": theKey})
 	guards(ann)
 	ann.settings(map[string]any{"host": "of version 1"})
 	guards(ann)
@@ -365,7 +365,7 @@ func TestHooks_oneDeadline(t *testing.T) {
 		s.proxy().ServeHTTP(w, r)
 	}))
 	t.Cleanup(slow.Close)
-	kim.settings(map[string]any{"server": slow.URL, "token": theKey, "machine": kim.machine()})
+	kim.settings(map[string]any{"server": slow.URL, "key": kim.key})
 	r := kim.run(kim.payload("kiro-cli", "stop"), "hook", "kiro-cli", "stop").ends(0)
 	if took := time.Since(time.Unix(0, first.Load())); took > 4*time.Second {
 		t.Errorf("the hook took %v, and has 3 seconds", took)

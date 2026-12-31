@@ -57,7 +57,7 @@ func (f *fakeServer) requests() []captured {
 
 func newTestAPI(t *testing.T, server string) *API {
 	t.Helper()
-	a, err := NewAPI(&Config{Server: server, Token: "test-token", Machine: "box"}, env())
+	a, err := NewAPI(&Config{Server: server, Key: "test-token"}, env())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 	}
 	r := f.requests()[0]
 	for k, v := range map[string]string{
-		"Authorization": "Bearer test-token", "Grelot-Machine": "box", "Grelot-Session": "alpha:s-1", "Grelot-As": "scout",
+		"Authorization": "Bearer test-token", "Grelot-Session": "alpha:s-1", "Grelot-As": "scout",
 		"Content-Type": "application/json", "If-Match": `"r-1"`, "Wire-Passive": "?1", "Wire-Version": wire.Version, "Idempotency-Key": "",
 	} {
 		if r.header.Get(k) != v {
@@ -115,13 +115,13 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 func TestDo_ofAHook(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"code":"store_unavailable"}`))
 	a := newTestAPI(t, f.srv.URL)
-	a.Machine, a.Once = "", true
+	a.Once = true
 	c := postIt()
 	c.Makes = true
 	if _, err := a.Do(t.Context(), c, nil); err == nil || len(f.requests()) != 1 {
 		t.Fatalf("Do() = %v after %d tries, want one", err, len(f.requests()))
 	}
-	for _, name := range []string{"Grelot-Machine", "Grelot-Session", "Grelot-As", "If-Match", "Wire-Passive"} {
+	for _, name := range []string{"Grelot-Session", "Grelot-As", "If-Match", "Wire-Passive"} {
 		if v, sent := f.requests()[0].header[name]; sent {
 			t.Errorf("%s is sent as %q, and nobody has said it", name, v)
 		}
@@ -265,7 +265,7 @@ func TestDo_refusalWithoutTheKey(t *testing.T) {
 	const key = `a"b\\c/d+e&f`
 	inJSON, _ := json.Marshal(key)
 	f := newFake(t, answerJSON(http.StatusForbidden, `{"code":"forbidden","message":`+string(inJSON)+`,"nested":[{"slash":"a\"b\\\\c\/d+e&f"},{"number":"a\u0022b\\\\c/d\u002be\u0026f"},{"query":"`+url.QueryEscape(key)+`"}],"id":12345678901234567890}`))
-	a, err := NewAPI(&Config{Server: f.srv.URL, Token: key, Machine: "box"}, env())
+	a, err := NewAPI(&Config{Server: f.srv.URL, Key: key}, env())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 		msg, _ := json.Marshal(map[string]string{"code": "x", "message": "refused " + got + " / " + url.QueryEscape(got) + " / " + url.PathEscape(got)})
 		answerJSON(http.StatusUnauthorized, string(msg))(w, r)
 	})
-	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, env())
+	a, err := NewAPI(&Config{Server: f.srv.URL, Key: bearer}, env())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,11 +437,11 @@ func TestDo_saysThatTheCertificateIsNotTrusted(t *testing.T) {
 		server, want string
 		env          []string
 	}{
-		"the server's":     {server: srv.URL, want: "does not trust its certificate. If it comes from an authority of your own"},
+		"the server's":     {server: srv.URL, want: "does not trust its certificate. Add the file tls-public/bundle.pem"},
 		"an HTTPS proxy's": {server: "https://grelot.example", env: []string{"HTTPS_PROXY", srv.URL}, want: "does not trust the certificate of the HTTPS proxy. If it comes from an authority of your own"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			a, err := NewAPI(&Config{Server: tc.server, Token: "test-token"}, env(tc.env...))
+			a, err := NewAPI(&Config{Server: tc.server, Key: "test-token"}, env(tc.env...))
 			if err != nil {
 				t.Fatal(err)
 			}

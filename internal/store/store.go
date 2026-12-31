@@ -6,6 +6,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	_ "embed"
@@ -29,7 +30,9 @@ const (
 	// FileName is the name of the one file of the store, for the commands of the server. It is that of the app, so that a backup is
 	// grelot-<time>.db.
 	FileName = App
-	newMark  = "lower(hex(randomblob(6)))"
+	// PeopleName is that of the file beside it, which is not this package's, and has as many backups.
+	PeopleName = "accounts"
+	newMark    = "lower(hex(randomblob(6)))"
 )
 
 //go:embed tables.sql
@@ -46,7 +49,7 @@ var answers = func() sqlitestore.Part {
 var part = sqlitestore.Part{
 	Name:  "app",
 	Steps: []sqlitestore.Step{{SQL: tables}},
-	// The key of a machine opens the server.
+	// The keys are those of one server, and a backup can go to another. See [keysOf].
 	Secret: []string{"machines.key"},
 }
 
@@ -58,9 +61,33 @@ func anew(ctx context.Context, today, tx *sqlitestore.Tx, now time.Time) error {
 	if err == nil {
 		_, err = tx.ExecContext(ctx, "update agents set signalled_at = null where signalled_at is not null")
 	}
+	if err == nil && today != nil {
+		err = keysOf(ctx, today, tx)
+	}
 	if err == nil && today == nil {
 		if _, err = tx.ExecContext(ctx, "insert into sqlite_sequence(name, seq) select 'items', 0 where not exists(select 1 from sqlite_sequence where name = 'items')"); err == nil {
 			_, err = tx.ExecContext(ctx, "update sqlite_sequence set seq = seq + 10000 * (1 + max(0, ?1 - (select ran_at from clock)) / 86400000) where name = 'items'", now.UnixMilli())
+		}
+	}
+	return err
+}
+
+// keysOf gives the machines the keys that they have today. One that came since the backup is there again too, with no agents.
+func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	type machine struct {
+		id, created int64
+		name, key   string
+	}
+	all, err := sqlitestore.All(ctx, today, func(r *sql.Rows) (m machine, err error) {
+		return m, r.Scan(&m.id, &m.created, &m.name, &m.key)
+	}, "select id, created_at, name, key from machines where key is not null")
+	for _, m := range all {
+		if err != nil {
+			break
+		}
+		var known int64
+		if known, _, err = sqlitestore.One(ctx, tx, value[int64], "update machines set key = ?, name = ? where id = ? and created_at = ? returning id", m.key, m.name, m.id, m.created); err == nil && known == 0 {
+			_, err = tx.ExecContext(ctx, "insert into machines(name, key, created_at) values(?, ?, ?)", m.name, m.key, m.created)
 		}
 	}
 	return err
@@ -76,14 +103,18 @@ type Config struct {
 	// Dir is the folder of the app's data. The live files lie in sqlite-live
 	// below it, the backups in backups.
 	Dir string
+	// Key is where the server has its own key, in Dir when empty. It is in no backup.
+	Key string
 	// Version is the app's.
 	Version string
+	// Beside are the files of others that open and are backed up together with the store.
+	Beside []sqlitestore.File
 	// Old takes only a store that is there: a first start is not for a command to make.
 	Old bool
 }
 
-// KeyFile is where the server has its own key. It is in no backup.
-func (c Config) KeyFile() string { return filepath.Join(c.Dir, "keys", "grelot.key") }
+// KeyFile is the path of the server's own key.
+func (c Config) KeyFile() string { return cmp.Or(c.Key, filepath.Join(c.Dir, "keys", "grelot.key")) }
 
 func (c Config) library() sqlitestore.Config {
 	return c.with(NewSettings())
@@ -98,7 +129,7 @@ func (c Config) with(s *Settings) sqlitestore.Config {
 	ours.WentBack = ours.Restored
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
-		Files: []sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), ours}}},
+		Files: append([]sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), ours}}}, c.Beside...),
 	}
 }
 
@@ -117,11 +148,16 @@ type Store struct {
 	gap     time.Duration // how far the clock can be from the last beat without a move of the deadlines
 }
 
-// Open opens the store and moves the deadlines when the server was off. Nobody can be woken
-// until [Store.Reachable] says so again. A folder
-// without files and without backups is a first start and gets a new store. Its
-// errors are those of the library.
-func Open(ctx context.Context, c Config) (*Store, error) {
+// Files are the open files of the server. One of them can be lost while the others work.
+type Files struct {
+	*sqlitestore.Set
+	sections *Settings
+	c        Config
+}
+
+// OpenFiles opens the files. A folder without files and without backups is a first start and gets new ones. Its errors are those
+// of the library.
+func OpenFiles(ctx context.Context, c Config) (*Files, error) {
 	sections := NewSettings()
 	set, err := sqlitestore.Open(ctx, c.with(sections))
 	if errors.Is(err, sqlitestore.ErrMissing) && !c.Old {
@@ -130,7 +166,27 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, sections: sections, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
+	return &Files{set, sections, c}, nil
+}
+
+// Open opens the files with the store in them. Closing the store closes them.
+func Open(ctx context.Context, c Config) (*Store, error) {
+	f, err := OpenFiles(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	s, err := f.Store(ctx)
+	if err != nil {
+		return nil, errors.Join(err, f.Close(context.WithoutCancel(ctx)))
+	}
+	return s, nil
+}
+
+// Store opens the store and moves the deadlines when the server was off. Nobody can be woken until [Store.Reachable] says so
+// again.
+func (f *Files) Store(ctx context.Context) (*Store, error) {
+	set, c := f.Set, f.c
+	s := &Store{set: set, sections: f.sections, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -138,6 +194,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		s.log = slog.Default()
 	}
 	s.started = s.now().UnixMilli()
+	var err error
 	if s.db, err = set.DB(FileName); err == nil {
 		var ran maybe
 		_, err = seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
@@ -149,21 +206,15 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		err = s.save(ctx, func(ctx context.Context, w work) error { return w.start(ctx, s.ran) })
 	}
 	if err != nil {
-		return nil, errors.Join(err, s.Close(context.WithoutCancel(ctx)))
+		return nil, err
 	}
 	s.gap = rule.OffAfter
 	return s, nil
 }
 
-// create makes the store of a first start. Where a backup lies, or a file that
-// belongs to a store, it was no first start, and missing says so.
+// create makes the store of a first start. Where the server has a key, or a file that belongs to a store, it was no first start, and
+// missing says so. A backup alone is what somebody brings along from another server.
 func create(ctx context.Context, c Config, sections *Settings, missing error) (*sqlitestore.Set, error) {
-	switch left, err := os.ReadDir(c.backups()); {
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return nil, fmt.Errorf("%w, and the folder of the backups cannot be read: %w", missing, err)
-	case len(left) > 0:
-		return nil, missing
-	}
 	if _, err := os.Lstat(c.KeyFile()); !errors.Is(err, fs.ErrNotExist) { // the server makes it once there is a store
 		return nil, missing
 	}
@@ -176,6 +227,9 @@ func create(ctx context.Context, c Config, sections *Settings, missing error) (*
 
 // Close waits for what runs and closes the store.
 func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
+
+// Files are the open files, of which the store is one.
+func (s *Store) Files() *sqlitestore.Set { return s.set }
 
 // DB is the file, for the answers that are kept in it.
 func (s *Store) DB() *sqlitestore.DB { return s.db }

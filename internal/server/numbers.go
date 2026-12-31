@@ -65,7 +65,7 @@ func newNumbers(s *Server, version string) *numbers {
 func (s *Server) stock() *measure.Collector {
 	identities := measure.NewGaugeDesc("identities", "Agents that are there: dormant while nothing can wake them, else live.", measure.UnitCount, []string{"state"})
 	online := measure.NewGaugeDesc("identities_online", "Agents for which a watcher waits, or did in the last 90 seconds.", measure.UnitCount, nil)
-	items := measure.NewGaugeDesc("items", "Items that are there, by what they are and how they stand.", measure.UnitCount, []string{labelKind, "state"})
+	items := measure.NewGaugeDesc(nameItems, "Items that are there, by what they are and how they stand.", measure.UnitCount, []string{labelKind, "state"})
 	unowned := measure.NewGaugeDesc("work_unowned", "Work that is to be done and that nobody has. An idea is not.", measure.UnitCount, nil)
 	asked := measure.NewGaugeDesc("questions_to_user", "Questions to the user that wait for an answer.", measure.UnitCount, nil)
 	unread := measure.NewGaugeDesc("unread_backlog", "What wakes agents that are there, and is unread.", measure.UnitCount, nil)
@@ -125,17 +125,29 @@ func (n *numbers) round(now time.Time, well bool) {
 	n.passed.Set(float64(now.Unix()))
 }
 
-// keptAnswers are those of the store, and count each that is given out again.
+// keptAnswers are those of the store, and count each that is given out again. Without a store there are none, and the handler says
+// so.
 type keptAnswers struct {
 	httpwire.IdempotencyStore
-	n *numbers
+	s *Server
 }
 
 // Load is that of the store.
 func (a keptAnswers) Load(ctx context.Context, k httpwire.IdempotencyKey) (httpwire.KeptAnswer, bool, error) {
+	if a.s.store == nil {
+		return httpwire.KeptAnswer{}, false, nil
+	}
 	kept, found, err := a.IdempotencyStore.Load(ctx, k)
 	if found {
-		a.n.replayed.Inc()
+		a.s.numbers.replayed.Inc()
 	}
 	return kept, found, err
+}
+
+// Confirm is that of the store.
+func (a keptAnswers) Confirm(ctx context.Context, k httpwire.IdempotencyKey, answer httpwire.KeptAnswer, insert bool) (httpwire.KeptAnswer, bool, error) {
+	if a.s.store == nil {
+		return httpwire.KeptAnswer{}, false, nil
+	}
+	return a.IdempotencyStore.Confirm(ctx, k, answer, insert)
 }

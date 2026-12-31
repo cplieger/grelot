@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -76,7 +77,7 @@ func TestVersions(t *testing.T) {
 func (s *server) asUser(do func(context.Context, *store.Store) error) {
 	s.t.Helper()
 	s.stop(syscall.SIGTERM)
-	st, err := store.Open(s.t.Context(), store.Config{Dir: s.dir, Version: "v9.8.7"})
+	st, err := store.Open(s.t.Context(), peopletest.Config(s.dir, "v9.8.7"))
 	if err != nil {
 		s.t.Fatal(err)
 	}

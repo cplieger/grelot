@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -26,7 +27,7 @@ func (s *server) user(do func(ctx context.Context, st *store.Store, by rule.Who)
 	s.t.Helper()
 	s.stop(syscall.SIGTERM)
 	ctx := s.t.Context()
-	st, err := store.Open(ctx, store.Config{Dir: s.dir, Version: "v9.8.7"})
+	st, err := store.Open(ctx, peopletest.Config(s.dir, "v9.8.7"))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -60,8 +61,8 @@ func (a agent) tree(n *wire.NewItem) (id string) {
 	asked := call(http.MethodGet, "/api/version", nil)
 	asked.Body.Close()
 	resp := call(http.MethodPost, "/api/items", map[string]string{
-		"Authorization": "Bearer " + theKey, "Content-Type": "application/json", "Idempotency-Key": `"one-plan-and-no-other-one"`, "Wire-Version": asked.Header.Get("Wire-Version"),
-		wire.HeaderMachine: a.machine(), wire.HeaderSession: "claude-code:" + a.env["CLAUDE_CODE_SESSION_ID"],
+		"Authorization": "Bearer " + a.key, "Content-Type": "application/json", "Idempotency-Key": `"one-plan-and-no-other-one"`, "Wire-Version": asked.Header.Get("Wire-Version"),
+		wire.HeaderSession: "claude-code:" + a.env["CLAUDE_CODE_SESSION_ID"],
 	})
 	defer resp.Body.Close()
 	said, err := io.ReadAll(resp.Body)

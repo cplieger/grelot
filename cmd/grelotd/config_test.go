@@ -14,7 +14,6 @@ import (
 func TestReadConfig_defaults(t *testing.T) {
 	for name, set := range map[string][5]string{"nothing is set": {}, "only blanks": {"", "  ", " ", "  "}} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("GRELOT_TOKEN", "sentinel")
 			t.Setenv("DATA_DIR", set[0])
 			t.Setenv("PLAIN_LISTEN_ADDR", set[1])
 			t.Setenv("OPS_LISTEN_ADDR", set[2])

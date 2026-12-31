@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -29,15 +30,15 @@ func (s *Server) patient(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := http.NewResponseController(w)
 		if need := timeFor(r.ContentLength); need > usual && carriesDocument(r) {
-			if _, right := s.guard.machine(r.Header); !right {
-				next.ServeHTTP(w, r) // it is refused before its body is read
-				return
-			}
 			if need > longest {
 				select {
 				case room <- struct{}{}:
 					defer func() { <-room }()
 				default:
+					if _, err := s.people.Authenticator().Authenticate(r.WithContext(access.Passive(r.Context()))); err != nil {
+						next.ServeHTTP(w, r) // it is refused before its body is read, in the right words
+						return
+					}
 					s.api.Table().Catalog.WriteError(w, r, &httpwire.Error{Code: httpwire.CodeRateLimited, RetryAfter: time.Minute})
 					return
 				}

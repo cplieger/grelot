@@ -43,9 +43,9 @@ func env(t *testing.T, server string) (e *Env, out, errs *bytes.Buffer) {
 	vars := map[string]string{"CLAUDE_CODE_SESSION_ID": "s-1", "CLAUDECODE": "1"}
 	e = &Env{
 		Stdin: strings.NewReader(""), Stdout: out, Stderr: errs, Now: time.Now, ConfigDir: t.TempDir(), Version: "v1.3.0", PID: 2,
-		Lookup:   func(name string) (string, bool) { v, ok := vars[name]; return v, ok },
-		Hostname: func() (string, error) { return "box", nil }, Getwd: func() (string, error) { return t.TempDir(), nil },
-		Home: func() (string, error) { return t.TempDir(), nil }, InContainer: func() bool { return false },
+		Lookup: func(name string) (string, bool) { v, ok := vars[name]; return v, ok },
+		Getwd:  func() (string, error) { return t.TempDir(), nil },
+		Home:   func() (string, error) { return t.TempDir(), nil }, InContainer: func() bool { return false },
 		Providers: set, Processes: processes{1: "claude", 2: "grelot"},
 	}
 	e.settings(t, `{"server": "`+server+`"}`)
@@ -121,7 +121,7 @@ func TestProvider_anotherSession(t *testing.T) {
 		t.Helper()
 		e, out, errs := env(t, "")
 		server := fake(t, "v1.3.0", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"items": []}`) })
-		e.settings(t, `{"server": "`+server+`", "token": "sentinel"`+settings+`}`)
+		e.settings(t, `{"server": "`+server+`", "key": "sentinel"`+settings+`}`)
 		was := e.Lookup
 		e.Lookup = func(name string) (string, bool) {
 			if name == "OTHER_ID" && option != "--provider=claude-code" {
@@ -188,7 +188,7 @@ func TestInbox_longWait(t *testing.T) {
 	now := time.Now()
 	var asked []string
 	e, _, errs := env(t, "")
-	e.settings(t, `{"token": "sentinel", "server": "`+fake(t, "v1.3.0", func(w http.ResponseWriter, r *http.Request) {
+	e.settings(t, `{"key": "sentinel", "server": "`+fake(t, "v1.3.0", func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.URL.Query().Get("wait_ms"))
 		now = now.Add(55 * time.Second)
 		_, _ = io.WriteString(w, `{}`)

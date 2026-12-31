@@ -143,6 +143,7 @@ const (
 	failDeadline
 	failTLS
 	failUntrusted
+	failOtherName
 	failProxyCert
 	failDNS
 	failNoHost
@@ -162,7 +163,8 @@ var failureText = [...]string{
 	failTimeout:      "timed out",
 	failDeadline:     "timed out",
 	failTLS:          "TLS handshake failed",
-	failUntrusted:    "this machine does not trust its certificate" + ownAuthority,
+	failUntrusted:    "this machine does not trust its certificate. Add the file tls-public/bundle.pem of the server's data folder to the trusted certificates of this machine, or the authority of the proxy in front of the server",
+	failOtherName:    "its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one",
 	failProxyCert:    "this machine does not trust the certificate of the HTTPS proxy" + ownAuthority,
 	failDNS:          "the host name did not resolve in time",
 	failNoHost:       "no such host",
@@ -211,6 +213,7 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 		proxyAnswer *proxyAnswerError
 	)
 	ended := ctx.Err()
+	proxy := errors.As(err, &opErr) && opErr.Op == "proxyconnect"
 	switch {
 	case errors.Is(err, errTooLarge):
 		return failTooLarge
@@ -218,14 +221,15 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 		return failCanceled
 	case ended != nil:
 		return failDeadline
-	case errors.As(err, &unknown) && errors.As(err, &opErr) && opErr.Op == "proxyconnect":
+	case errors.As(err, &unknown) && proxy:
 		// The handshake with the proxy itself: net/http leaves one with the
 		// server behind it unwrapped.
 		return failProxyCert
 	case errors.As(err, &unknown):
 		return failUntrusted
-	case errors.As(err, &certErr), errors.As(err, &invalid), errors.As(err, &host),
-		errors.As(err, &recErr), errors.As(err, &alert):
+	case errors.As(err, &host) && !proxy:
+		return failOtherName
+	case errors.As(err, &certErr), errors.As(err, &invalid), errors.As(err, &host), errors.As(err, &recErr), errors.As(err, &alert):
 		return failTLS
 	case errors.As(err, &dnsErr):
 		if dnsErr.IsNotFound {

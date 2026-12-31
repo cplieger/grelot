@@ -18,7 +18,6 @@ import (
 
 // The codes of the server's own, beside those of the store.
 const (
-	codeKey      errcode.Code = "key_refused"
 	codeCaller   errcode.Code = "caller_unclear"
 	codeNoHelper errcode.Code = "not_for_helpers"
 	codeReplaced errcode.Code = "replaced"
@@ -33,12 +32,11 @@ var facts = reflect.TypeFor[wire.Facts]()
 // specs are the codes with what each one means. Nothing has happened when one of them
 // comes.
 var specs = map[errcode.Code]httpwire.Spec{
-	codeKey:             {Status: http.StatusUnauthorized, PreLookup: true, Remediation: "Send the key of this server as Authorization: Bearer."},
-	codeCaller:          {Status: http.StatusBadRequest, PreLookup: true, Remediation: "Say who calls in the header that the reason names: Grelot-Machine, Grelot-Session as <tool>:<session> with a tool of small letters, digits and dashes, or Grelot-As with a name of 2 to 48 small letters, digits and dashes."},
-	codeNotOpen:         {Status: http.StatusServiceUnavailable, PreLookup: true, RetryAfter: time.Minute, Remediation: "The store of the server is gone or cannot be read, and nothing was put in its place. Whoever runs the server finds in its log and in its health what helps."},
-	codeNoHelper:        {Status: http.StatusForbidden, PreLookup: true, Remediation: "Leave Grelot-As out: a helper posts and reads, and what is for it goes to its agent."},
-	store.NotRegistered: {Status: http.StatusForbidden, PreLookup: true, Detail: facts, Remediation: "Register first. The detail says which name this session had, when it ended and until when it comes back, or which names on this machine a new session can take back."},
-	store.TakenOver:     {Status: http.StatusForbidden, PreLookup: true, Detail: facts, Remediation: "Another session on this machine took the name that the detail gives, at taken_at. Register under another one."},
+	codeCaller:          {Status: http.StatusBadRequest, Remediation: "Say who calls in the header that the reason names: Grelot-Session as <tool>:<session> with a tool of small letters, digits and dashes, or Grelot-As with a name of 2 to 48 small letters, digits and dashes."},
+	codeNotOpen:         {Status: http.StatusServiceUnavailable, RetryAfter: time.Minute, Remediation: "The store of the server is gone or cannot be read, and nothing was put in its place. Whoever runs the server finds in its log and in its health what helps."},
+	codeNoHelper:        {Status: http.StatusForbidden, Remediation: "Leave Grelot-As out: a helper posts and reads, and what is for it goes to its agent."},
+	store.NotRegistered: {Status: http.StatusForbidden, Detail: facts, Remediation: "Register first. The detail says which name this session had, when it ended and until when it comes back, or which names on this machine a new session can take back."},
+	store.TakenOver:     {Status: http.StatusForbidden, Detail: facts, Remediation: "Another session on this machine took the name that the detail gives, at taken_at. Register under another one."},
 
 	store.HasName:         {Status: http.StatusConflict, Detail: facts, Remediation: "This session is an agent already, under the name that the detail gives. Change that name instead."},
 	store.NameTaken:       {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has this name, or had it a short while ago. Choose another one, or wait until free_at if it is given."},
@@ -105,10 +103,6 @@ func refusal(err error, r *row) error {
 	}
 	out := &httpwire.Error{Code: e.Code}
 	switch method := r.Method; e.Code {
-	case store.NotRegistered, store.TakenOver:
-		if r.Keyed { // the name went while the call ran: the guard says it to the next one
-			return &httpwire.Error{Code: httpwire.CodeStoreUnavailable}
-		}
 	case store.Invalid:
 		out.Code = httpwire.CodeInvalidBody
 		if method == http.MethodGet || method == http.MethodDelete {

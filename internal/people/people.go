@@ -1,0 +1,277 @@
+//go:build linux
+
+// Package people says who may call: the person, by a sign-in, and each machine, by a key of its own. All of it is access's, and
+// stands here in the one form that grelot has.
+package people
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/accesswire/signin"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/access/ratelimit"
+	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/grelot/internal/store"
+)
+
+const (
+	// FileName is the name of the file that holds the person, the keys and the settings of the sign-in.
+	FileName = store.PeopleName
+	// Use is the one right there is: a key opens grelot, and nothing finer.
+	Use = "use"
+
+	// KeyPrefix begins every key of a machine, and 64 hexadecimal digits follow it.
+	KeyPrefix = "grelot_"
+
+	title = "grelot"
+	// Holds is how many calls of one key can wait at once.
+	Holds = 500
+	// secondFactor seals what an authenticator app and the server share, and failures names who failed to sign in. A key of the
+	// server that is lost ends both, and nothing else would hold on to them.
+	secondFactor sealed.Label = "grelot second factor"
+	failures     sealed.Label = "grelot failed sign-ins"
+)
+
+// Rights is all that a person or a key can be allowed.
+func Rights() []account.Right {
+	return []account.Right{{Name: Use, Label: "Use grelot", Allows: "Read and write everything that an agent can."}}
+}
+
+// Config is what [Open] builds on.
+type Config struct {
+	Settings *Settings
+	DB       *sqlitestore.DB // the file of [Settings.File]
+	// Key is the server's own, nil while its file is gone and [Sealed] counts something that only it opens. Whoever has an
+	// authenticator app is asked for it then, and no code is right.
+	Key *sealed.Sealer
+	// Logger is slog.Default() when nil.
+	Logger *slog.Logger
+}
+
+// Settings are those of the sign-in, before their file is open.
+type Settings struct {
+	set   *signin.Set
+	ports atomic.Pointer[httpserver.Ports]
+	copy  atomic.Pointer[func(context.Context) bool]
+	names atomic.Pointer[signin.Address]
+	log   *slog.Logger
+	turn  sync.Mutex // to apply names, so that the last ones land last
+}
+
+// NewSettings builds them. Those of one file belong to it alone.
+func NewSettings(logger *slog.Logger) *Settings {
+	s := &Settings{log: logger}
+	if s.log == nil {
+		s.log = slog.Default()
+	}
+	home := account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: s.copyFound}
+	var err error
+	s.set, err = signin.New(signin.Config{
+		App: store.App, Title: title, ReadRight: Use, Named: s.named, Logger: logger,
+		Rules: account.Rules{KeyPrefix: KeyPrefix, SetupTokenRequired: home.TokenRequired},
+	})
+	if err != nil {
+		panic(err) // what stands above does not fit, whatever is stored
+	}
+	return s
+}
+
+// File is the file that has to lie beside that of the store.
+func (s *Settings) File() sqlitestore.File {
+	return sqlitestore.File{Name: FileName, Parts: []sqlitestore.Part{accessdb.Part(), s.set.Part()}}
+}
+
+// AsksAlsoAtHome has the first setup need its code at home too while found says that there is a backup of an older grelot, whose
+// data a new person would have then.
+func (s *Settings) AsksAlsoAtHome(found func(context.Context) bool) { s.copy.Store(&found) }
+
+func (s *Settings) copyFound(ctx context.Context) bool {
+	found := s.copy.Load()
+	return found != nil && (*found)(ctx)
+}
+
+// People are the open accounts.
+type People struct {
+	*account.Service
+	*Settings
+	db   *sqlitestore.DB
+	stop func()
+	ends []func(context.Context) error
+}
+
+// Open opens the accounts in their file.
+func Open(ctx context.Context, c Config) (*People, error) {
+	p := &People{Settings: c.Settings, db: c.DB}
+	var err error
+	if p.stop, err = p.set.Open(ctx, c.DB); err != nil {
+		return nil, err
+	}
+	if err = p.build(context.WithoutCancel(ctx), &c); err != nil {
+		return nil, errors.Join(err, p.Close(context.WithoutCancel(ctx)))
+	}
+	return p, nil
+}
+
+func (p *People) build(ctx context.Context, c *Config) error {
+	accounts := accessdb.New(c.DB)
+	limits := ratelimit.DefaultConfig()
+	limits.Logger = c.Logger
+	limiter, err := ratelimit.New(ctx, limits)
+	if err != nil {
+		return err
+	}
+	p.ends = append(p.ends, limiter.Shutdown)
+	hasher, err := access.NewHasher(access.HasherConfig{})
+	if err != nil {
+		return err
+	}
+	callers, err := access.New(account.AuthStore(accounts), access.Config{
+		Cookie: access.CookieConfig{Name: "grelot_session"}, TimeoutSource: p.set.Timeouts, ActivityThrottle: time.Minute, MaxHolds: Holds,
+		Realm: store.App, ClientAddr: p.client, Logger: c.Logger,
+	})
+	if err != nil {
+		return err
+	}
+	factor, failed := account.TOTPConfig{Issuer: title, Away: c.Key == nil}, make([]byte, 32)
+	if _, err = rand.Read(failed); c.Key != nil {
+		_, codes, err1 := c.Key.MAC(secondFactor, nil)
+		_, names, err2 := c.Key.MAC(failures, nil)
+		if err = errors.Join(err1, err2); err == nil {
+			failed = names
+			factor.Sealer, err = access.NewSealer(codes)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	p.Service, err = account.New(ctx, account.Config{
+		Store: accounts, Policy: account.SingleOwnerPolicy{}, Rights: Rights(), Authenticator: callers, Hasher: hasher, Limiter: limiter,
+		Rules: p.set.Rules, FirstOwner: p.set.FirstOwner(), TOTP: factor, FailureKey: failed, CleanupInterval: time.Hour, Logger: c.Logger,
+	})
+	if err == nil {
+		p.ends = append(p.ends, p.Shutdown)
+	}
+	return err
+}
+
+// Rows are the calls for the settings of the sign-in and of these other sets.
+func (p *People) Rows(others ...settingsapi.Set) (*httpwire.Adapter, error) {
+	return p.set.Adapter(p.Service, others...)
+}
+
+// Accounts is the service of access, nil when the accounts are not open.
+func (p *People) Accounts() *account.Service {
+	if p == nil {
+		return nil
+	}
+	return p.Service
+}
+
+// SetAddress saves the address that people open the server by, for a command on the server. It says what that takes from them.
+func (p *People) SetAddress(ctx context.Context, address string) (account.RulesImpact, error) {
+	return p.set.SetAddress(ctx, p.Service, address)
+}
+
+// Logs writes what somebody does into the security log.
+func (p *People) Logs(ctx context.Context, who access.Principal, kind, detail string) error {
+	return p.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := p.AppendLog(ctx, accessdb.In(tx), account.AppEntry{Kind: kind, Detail: detail, Actor: account.As(who)})
+		return err
+	})
+}
+
+// Sealed is how much in the file of the people only the key of the server opens. With an error nobody knows.
+func Sealed(ctx context.Context, db *sqlitestore.DB) (n int, err error) {
+	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		n, err = settings.Sealed(ctx, tx, "access_totp.sealed", "access_provider_checks.sealed")
+		return err
+	})
+	return n, err
+}
+
+// Close ends what the accounts do beside the calls. Their file stays open.
+func (p *People) Close(ctx context.Context) (err error) {
+	for len(p.ends) > 0 {
+		last := len(p.ends) - 1
+		err = errors.Join(err, p.ends[last](ctx))
+		p.ends = p.ends[:last]
+	}
+	p.stop()
+	return err
+}
+
+// Reach is how the ports of the server can be reached.
+func (s *Settings) Reach() httpserver.PortSettings {
+	var out httpserver.PortSettings
+	names := s.names.Load()
+	if names == nil {
+		return out
+	}
+	if names.Address != "" {
+		out.PublicURLs = []string{string(names.Address)}
+	}
+	for _, name := range names.Aliases {
+		out.Aliases = append(out.Aliases, string(name))
+	}
+	return out
+}
+
+// Behind has the ports answer to the names that a person saves, from now on.
+func (s *Settings) Behind(ports *httpserver.Ports) {
+	s.ports.Store(ports)
+	s.reach()
+}
+
+// named runs inside a save, so the certificate for new names is made beside it.
+func (s *Settings) named(names signin.Address) {
+	s.names.Store(&names)
+	go s.reach()
+}
+
+func (s *Settings) reach() {
+	ports := s.ports.Load()
+	if ports == nil {
+		return
+	}
+	s.turn.Lock()
+	defer s.turn.Unlock()
+	now := s.Reach()
+	if err := ports.Apply(context.Background(), &now); err != nil {
+		s.log.Error("names.apply.failed", "error", err.Error())
+	}
+}
+
+// client is where a call comes from, as access wants to know it.
+func (s *Settings) client(r *http.Request) access.ClientAddr {
+	var trusted []netip.Prefix
+	if ports := s.ports.Load(); ports != nil {
+		trusted = ports.TrustedProxies().Live()
+	}
+	from := httpserver.ResolveClient(r, trusted...)
+	c := access.ClientAddr{Peer: from.Peer, Secure: r.TLS != nil}
+	switch {
+	case from.Forwarded:
+		c.Forwarded, c.Secure = from.IP, from.ForwardedHTTPS
+	case from.PeerTrusted && from.ForwardingSeen:
+		c.Secure = from.ForwardedHTTPS
+	case from.PeerTrusted: // a neighbour of the proxy, that calls for itself
+	case !from.UntrustedForwarding && !from.ForwardingSeen:
+		c.Direct = true
+	}
+	return c
+}

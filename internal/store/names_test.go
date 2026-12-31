@@ -21,7 +21,7 @@ func TestMachine(t *testing.T) {
 		t.Errorf("one = %d, two = %d, one again = %d: a machine has a number of its own, which stays", one, two, h.machine("one"))
 	}
 	for _, name := range []string{"", "a\nb", strings.Repeat("x", 129)} {
-		_, err := h.Machine(t.Context(), name)
+		_, err := h.Machine(t.Context(), "a key", name)
 		refused(t, err, store.Invalid)
 	}
 }

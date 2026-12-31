@@ -15,7 +15,12 @@ import (
 // "What a caller has to know stands in the description": each field of a call is
 // explained with the call, with an area or with what holds for every call.
 func TestFields_areExplained(t *testing.T) {
-	table, err := server.Table()
+	c, end, err := empty(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer end()
+	table, _, err := server.Table(c)
 	if err != nil {
 		t.Fatal(err)
 	}

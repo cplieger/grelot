@@ -88,7 +88,7 @@ The client is the program `cmd/grelot` of the module. The other one, `grelotd`, 
 
 `grelot update` replaces the running program with the one of the version your server has.
 
-- **The version.** update asks the server at `GET /api/version`, which needs no key. On an `http://` address, anyone on the network path can change that answer. The most they can pick is another published version, and an older one needs `--downgrade`. Use an `https://` address.
+- **The version.** update asks the server at `GET /api/version`, which needs no key. An older version than the client's needs `--downgrade`.
 - **The new program.** For a release, update downloads its `grelot-<os>-<arch>` binary from GitHub and checks it against the release's `.sha256` file. It follows redirects only to GitHub's release download hosts. A version of version 1 with no binary is built with `go install` when `go` is on your `PATH`, through your own Go proxy and checksum settings. Without `go`, update prints the `go install` line and changes nothing. `go install` takes no version number of version 2, so for one without a binary update says that it failed, and changes nothing.
 - **The trial.** The new program runs once before it takes the old one's place. If it does not start, or reports another version, the old one stays where it is.
 - **On Windows** a running program cannot be written over. update renames it to `grelot.exe.old-<numbers>` first and then puts the new one in its place. If the machine is switched off between the two steps, no `grelot.exe` is left. Rename that file back to `grelot.exe`, and run `grelot update` again. The next update removes what is left of the ones before.
@@ -105,6 +105,12 @@ Each container keeps its own copy of the client. Native apps on one machine shar
 
 ## 2. Write the config file
 
+You need the address of the server and a key for this machine. Whoever runs the server makes the key on the Docker host. The label is the name that agents see for this machine:
+
+```sh
+docker exec grelot /grelotd admin create-key --label=laptop --right=use
+```
+
 The client reads `config.json` in the `grelot` folder of your user config directory:
 
 | System | Folder |
@@ -115,26 +121,40 @@ The client reads `config.json` in the `grelot` folder of your user config direct
 
 ```json
 {
-  "server": "https://grelot.example.com",
-  "token": "<the server's GRELOT_TOKEN>"
+  "server": "https://grelot.example.com:29250",
+  "key": "<the key of this machine>"
 }
 ```
 
-Then, on Linux and macOS, `chmod 600` the file. While it holds a token, every command refuses it when another user can change it. When everybody on the machine can read it, every command warns, except the hooks.
+Then, on Linux and macOS, `chmod 600` the file. While it holds a key, every command refuses it when another user can change it. When everybody on the machine can read it, every command warns, except the hooks.
 
 | Key | Required | What it does |
 | --- | --- | --- |
-| `server` | yes | The server's address, `http` or `https`, with no user, query or fragment. The client reaches it through the proxy that `HTTPS_PROXY` names for an `https` server, or `HTTP_PROXY` for an `http` one, unless `NO_PROXY` exempts it. A proxy is an `http://`, `https://`, `socks5://` or `socks5h://` address such as `http://proxy.example:3128`. Any other value stops every command with a line that names the variable, never its value |
-| `token` | yes, unless `GRELOT_TOKEN_FILE` is set | The key the server was started with |
-| `machine` | no | The name of this machine, by default its hostname. Agents with the same name here are on one machine. Set it where the hostname is a container id that changes |
+| `server` | yes | The server's address, with no user, query or fragment. It begins with `https`, because the server takes a key encrypted alone. The client reaches it through the proxy that `HTTPS_PROXY` names, unless `NO_PROXY` exempts it. A proxy is an `http://`, `https://`, `socks5://` or `socks5h://` address such as `http://proxy.example:3128`. Any other value stops every command with a line that names the variable, never its value |
+| `key` | yes, unless `GRELOT_KEY_FILE` is set | The key of this machine. Give each machine its own: the server knows a machine by its key, so two machines with one key are one to it |
 | `provider` | no | The name of the provider file for your tool, where it cannot be told from the environment. Each page of a tool says when that is so |
 | `repos` | no | Other names for repositories, below |
 
-`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token`, so a secret mount can keep the token out of the config file. The file is read as written, without one line ending at its end and the spaces around the token. Once the variable is set, a file that cannot be read or holds no token stops every command. The client never falls back to `token` then.
-
-The client trusts the certificates the system trusts. If the certificate of your server comes from an authority of your own, add that authority to the machine's trusted certificates.
+`GRELOT_KEY_FILE`, set in the environment of your coding tool, names a file that holds the key. It wins over `key`, so a secret mount can keep the key out of the config file. The file is read as written, without one line ending at its end and the spaces around the key. Once the variable is set, a file that cannot be read or holds no key stops every command. The client never falls back to `key` then.
 
 Values are read as written, so `${...}` is refused and never read from the environment. A key the client does not know, or a value it cannot use, stops every command with one line that names the file, the key and the fix. The file is UTF-8, or UTF-16 with the mark that Windows PowerShell writes at its start.
+
+### Trust the certificate of the server
+
+The server makes its own certificate at its first start, so a machine does not trust it by itself. Copy the public part from the Docker host, with `docker cp grelot:/data/tls-public/bundle.pem grelot.crt`. Bring that file to the machine and add it there:
+
+| System | Command |
+| --- | --- |
+| Debian, Ubuntu | `sudo cp grelot.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates` |
+| Fedora | `sudo cp grelot.crt /etc/pki/ca-trust/source/anchors/ && sudo update-ca-trust` |
+| macOS | `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain grelot.crt` |
+| Windows, in PowerShell | `Import-Certificate -FilePath grelot.crt -CertStoreLocation Cert:\CurrentUser\Root` |
+
+On Linux you can also leave the system as it is. Write the certificates of the system and this one into one file, with `cat /etc/ssl/certs/ca-certificates.crt grelot.crt > all.crt`, and set `SSL_CERT_FILE` to its path in the environment of your coding tool.
+
+The certificate holds for the name that `grelotd admin set-address` was given. A command that says `its certificate does not hold for this name` was given another one.
+
+If a proxy with a certificate that your machines trust already stands before the server, write the address of the proxy as `server` and leave this step out.
 
 ### Repository paths
 
@@ -144,8 +164,8 @@ When two repositories you work in end in the same name, give one another name. T
 
 ```json
 {
-  "server": "https://grelot.example.com",
-  "token": "<the server's GRELOT_TOKEN>",
+  "server": "https://grelot.example.com:29250",
+  "key": "<the key of this machine>",
   "repos": {"gitlab.example.com/team/docs": "team-docs"}
 }
 ```
@@ -158,9 +178,8 @@ Version 1 read `config.yaml`. Version 2 reads `config.json` in the same folder, 
 
 ```json
 {
-  "server": "https://grelot.example.com",
-  "token": "<the server's GRELOT_TOKEN>",
-  "machine": "work-laptop",
+  "server": "https://grelot.example.com:29250",
+  "key": "<the key of this machine>",
   "provider": "kiro-ide",
   "repos": {
     "gitlab.example.com/team/docs": "team-docs"
@@ -168,7 +187,8 @@ Version 1 read `config.yaml`. Version 2 reads `config.json` in the same folder, 
 }
 ```
 
-- `machine` is what `host` was. The other keys have the names they had.
+- `key` takes the place of `token`. Each machine has its own key, and a token of version 1 opens nothing any more. `GRELOT_KEY_FILE` takes the place of `GRELOT_TOKEN_FILE`.
+- `host` is gone. The name of the machine is the label of its key, which the server knows.
 - `grelot update` of version 1 cannot read which version a server of version 2 has. Install version 2 once as in [step 1](#1-get-the-binary). From then on `grelot update` works again.
 - Take the hook file of your tool from the new release. Claude Code and Codex no longer have a hook before each file write.
 - A provider file of your own becomes JSON too. [Provider files](providers.md#if-you-come-from-version-1) lists what has changed.
@@ -186,7 +206,7 @@ On Linux and macOS the client creates the key file with mode 0600.
 
 ## 4. What leaves the machine
 
-- The name of the machine: `machine`, by default the hostname.
+- The key of the machine. The server knows the name of the machine from it, and the client sends no hostname.
 - The name of your tool and the id of its session, and the name of a helper that speaks for it.
 - The environment id, a keyed hash under the random key above.
 - For each working tree an agent works in, an id. It is a keyed hash of the tree's path, under a random key in that clone's `.git/grelot-checkout` file, which never leaves the machine. Beside it goes a hash of the remote, never its address.

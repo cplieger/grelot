@@ -35,6 +35,8 @@ Each of these is one line at `INFO`. A call that only reads something has none o
 | `agents.name.moved` | another session took over a name | `agent` |
 | `agents.name.changed` | an agent took another name | `agent`, `was` |
 | `agents.name.ended` | a name ended, by itself or by `grelot bye` | `agent`, `freed_ids`, the work and documents nobody has now |
+| `agents.agent.moved` | you gave a name to another machine | `agent`, `machine`, the label of its new key |
+| `items.item.deleted` | you deleted an item for good | `item_id`, `items`, how many went with it |
 | `calls.call.refused` | a call was refused because there were too many, or because the store takes nothing new, or a post because its author or somebody named in it cannot read there | `code`, `call`, `agent` and `machine`, or `key` for a machine that calls too often |
 | `settings.section.saved` | somebody saved settings | `section`, `fields`, `by` |
 
@@ -46,27 +48,32 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | --- | --- | --- |
 | `server.started`, `server.stopped` | `INFO` | it accepts calls, or has stopped cleanly |
 | `server.failed` | `ERROR` | it could not start, or had to stop |
+| `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `helps` says what to do |
+| `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
 | `condition.began`, `condition.ended` | `WARN`, `INFO` | something is wrong and lasts, or is over. The codes are in [Backups](backups.md#what-the-log-says-is-wrong) |
 | `clock.pass.failed` | `ERROR` | a round of the clock could not do all that was due. The next one comes a minute later |
 | `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
 | `store.open.failed` | `ERROR` | the store is missing or cannot be read. `helps` says what to do |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
+| `store.reset.done`, `store.reset.failed` | `INFO`, `ERROR` | how `grelotd reset messages` went while the server ran |
 | `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `ERROR` | the file was written anew, so that no deleted text is left in it |
-| `store.trace.failed`, `session.save.failed` | `WARN`, `ERROR` | the store did not take a sign of life or the state of a session |
+| `store.trace.failed`, `session.save.failed`, `calls.end.failed` | `WARN`, `ERROR` | the store did not take a sign of life or the state of a session, or a call did not end cleanly when the server stopped |
 | `caller.lookup.failed`, `status.read.failed`, `line.deadline.failed` | `ERROR`, `WARN` | a call was answered without what the store or the connection should have given |
 | `settings.level.unknown`, `config.log_format.unknown` | `WARN` | a stored or configured value has no meaning for this version |
+
+Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. No line holds a key, a password or a code.
 
 The library for the backups writes lines that begin with `backup.`, and each call has an access line with its method, route and status.
 
 ## Health
 
-`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs and the store takes what is new. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
+`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs, the store takes what is new and the server's key file is there. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
 
 The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 4 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row.
 
 ## Metrics
 
-`GET /metrics` on the port for monitoring needs no key and serves the Prometheus text format. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. No label holds the name of an agent, a path, a session or a word that somebody wrote. Besides the standard `go_*` and `process_*` families, it serves these:
+`GET /metrics` on the port for monitoring needs no key and serves the Prometheus text format. That port is 29251, which the compose example does not publish. The server answers there to an address in numbers, such as `192.0.2.10:29251`, and refuses a name. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. No label holds the name of an agent, a path, a session or a word that somebody wrote. Besides the standard `go_*` and `process_*` families, it serves these:
 
 | Metric | Type | What it says |
 | --- | --- | --- |

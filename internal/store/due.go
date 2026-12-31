@@ -195,7 +195,7 @@ const (
 		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open') and u.free_at > ?1)`
 	unkeptRoots = `select r.id from (select distinct root from items indexed by items_unowned where free_at is not null and state in ('idea', 'open') and free_at <= ?1) o cross join items r on r.id = o.root
 		where r.called_at is null and r.kept = 0 and ` + nobodys + " and " + quiet + " limit 1000"
-	askedRoots = `select r.id from items r indexed by items_called where r.called_at <= ?1 and r.user_at is null and r.called_at is not null and ` + nobodys + " and " + quiet + `
+	askedRoots = `select r.id from items r indexed by items_called where r.called_at <= ?1 and r.user_at is null and r.called_at is not null and r.kept = 0 and ` + nobodys + " and " + quiet + `
 		and exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open')) limit 1000`
 	lostRoots = `select r.id from json_each(?1) cross join items r on r.id = value where r.parent is null and r.state in ('idea', 'open') and ` + nobodys + `
 		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.rests_at > ?3 and u.owner is not ?2)`

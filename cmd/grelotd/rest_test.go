@@ -95,7 +95,7 @@ func TestServe_stopping(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer slow.Close()
-	fmt.Fprintf(slow, "POST /api/me/change HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer %s\r\n%s: one\r\n%s: claude:ann\r\nContent-Type: application/json\r\nContent-Length: 20\r\nExpect: 100-continue\r\n\r\n", theKey, wire.HeaderMachine, wire.HeaderSession)
+	fmt.Fprintf(slow, "POST /api/me/change HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer %s\r\n%s: claude:ann\r\nContent-Type: application/json\r\nContent-Length: 20\r\nExpect: 100-continue\r\n\r\n", theKey, wire.HeaderSession)
 	if line, err := bufio.NewReader(slow).ReadString('\n'); err != nil || !strings.Contains(line, "100 Continue") { // it reads the body now
 		t.Fatalf("%q %v", line, err)
 	}

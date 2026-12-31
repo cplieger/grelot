@@ -3,12 +3,10 @@
 package server
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"testing"
 
-	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
@@ -21,12 +19,10 @@ import (
 func resend(t *testing.T, l *lab, made func(*lab), w *httpwiretest.Rewrite) {
 	t.Helper()
 	dir, key := t.TempDir(), sealed.NewEphemeral()
-	var open *store.Store
+	var open *data
 	end := func() {
 		if open != nil {
-			if err := open.Close(context.WithoutCancel(t.Context())); err != nil {
-				t.Error(err)
-			}
+			open.close()
 		}
 	}
 	defer func() { end() }()
@@ -34,11 +30,10 @@ func resend(t *testing.T, l *lab, made func(*lab), w *httpwiretest.Rewrite) {
 		first := open == nil
 		end()
 		quiet := slog.New(slog.DiscardHandler)
-		var err error
-		if open, err = store.Open(t.Context(), store.Config{Dir: dir, Version: "test", Logger: quiet}); err != nil {
-			t.Fatal(err)
-		}
-		s, err := New(Config{Store: open, Key: masked.NewSecret("test-key"), Sealer: key, Version: "test", Logger: quiet})
+		open = openData(t, store.Config{Dir: dir, Version: "test", Logger: quiet}, key)
+		c := open.config()
+		c.Sealer = key
+		s, err := New(c)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +52,7 @@ func with(r *http.Request, name, value string) *http.Request {
 	if value == "" {
 		r.Header.Del(name)
 	}
-	return r
+	return visited(r)
 }
 
 // "A save whose answer was lost is sent again by itself and lands once", also after a restart.
@@ -69,7 +64,7 @@ func TestResend(t *testing.T) {
 	}
 	twoMachines := func(l *lab) {
 		l.register("ann", "eve")
-		r := with(l.request("ann", "POST", "/api/register", wire.Register{Name: "far", Description: "works"}), wire.HeaderMachine, "two")
+		r := with(from(l.request("ann", "POST", "/api/register", wire.Register{Name: "far", Description: "works"}), "two"), wire.HeaderAs, "")
 		httpwiretest.Contract(l.t, l.api, []httpwiretest.Case{{Row: "agents.register", Request: r}})
 		say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a title", Text: "a text"})
 		for range 2 {
@@ -80,7 +75,7 @@ func TestResend(t *testing.T) {
 			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: wire.Line(title), Task: true})
 		}
 	}
-	onAnotherMachine := func(r *http.Request) *http.Request { return with(r, wire.HeaderMachine, "two") }
+	onAnotherMachine := func(r *http.Request) *http.Request { return with(from(r.Clone(r.Context()), "two"), wire.HeaderAs, "") }
 	reads := []*http.Request{asks("ann", "GET", "/api/items/1", nil), asks("ann", "GET", "/api/items?by=ann", nil), asks("ann", "GET", "/api/items?at=/workspace/x", nil)}
 	for name, w := range map[string]*httpwiretest.Rewrite{
 		"a new item": {
@@ -116,7 +111,7 @@ func TestResend(t *testing.T) {
 		"a document that is taken": {
 			Write: asks("eve", "POST", "/api/items/3/take", nil),
 			Other: func(r *http.Request) *http.Request {
-				return with(with(r, wire.HeaderMachine, "two"), wire.HeaderSession, "claude:ann")
+				return with(from(r.Clone(r.Context()), "two"), wire.HeaderSession, "claude:ann")
 			},
 			Reads: []*http.Request{asks("ann", "GET", "/api/items/3", nil)},
 		},

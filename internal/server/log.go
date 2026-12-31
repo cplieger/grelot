@@ -173,9 +173,10 @@ func (s *Server) nudged(ctx context.Context, on store.Session, via string, again
 }
 
 // sectionSaved notes for [Server.landed] which fields of a section somebody has changed. next runs before that.
-func sectionSaved[T any](name string, next func(context.Context, *sqlitestore.Tx) error) func(context.Context, *sqlitestore.Tx, settings.Stored[T]) error {
+func sectionSaved[T any](s *Server, name string, next func(context.Context, *sqlitestore.Tx) error) func(context.Context, *sqlitestore.Tx, settings.Stored[T]) error {
 	return func(ctx context.Context, tx *sqlitestore.Tx, st settings.Stored[T]) error {
-		if me := callerOf(ctx); len(st.Changed) > 0 {
+		if len(st.Changed) > 0 {
+			me := s.callerOf(ctx)
 			me.saved = append(me.saved, savedSection{name, st.Changed})
 		}
 		if next == nil {
@@ -192,9 +193,9 @@ type savedSection struct {
 
 // landed runs once a save of the settings is on the disk.
 func (s *Server) landed(ctx context.Context) error {
-	me := callerOf(ctx)
+	me := s.callerOf(ctx)
 	for _, section := range me.saved {
-		s.log.InfoContext(ctx, "settings.section.saved", "section", section.name, "fields", section.fields, "by", whoSaves(ctx))
+		s.log.InfoContext(ctx, "settings.section.saved", "section", section.name, "fields", section.fields, "by", s.whoSaves(ctx))
 	}
 	me.saved = nil
 	return s.takeOver(ctx)

@@ -6,12 +6,11 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/sqlitestore/backup"
-	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
@@ -19,7 +18,6 @@ import (
 
 // The codes that the settings answer with, beside those of the library.
 const (
-	codePersonOnly  errcode.Code = "person_shortens" // httpwire keeps person_required for itself, and a field cannot have it
 	codePathsStored errcode.Code = "paths_stored"
 	codeFull        errcode.Code = condFull
 
@@ -43,47 +41,48 @@ func init() {
 		specs[code] = httpwire.Spec{Status: http.StatusUnprocessableEntity, NoEffect: true, Remediation: what + day}
 	}
 	specs[codeFull] = httpwire.Spec{Status: http.StatusInsufficientStorage, NoEffect: true, Remediation: "The store has nine tenths of the size that a person allows it, so nothing new goes in. Reading, finishing and deleting still work."}
-	specs[codePersonOnly] = httpwire.Spec{Status: http.StatusUnprocessableEntity, NoEffect: true, Remediation: "Only a person can shorten this, since it deletes what is older."}
 	specs[codePathsStored] = httpwire.Spec{Status: http.StatusUnprocessableEntity, NoEffect: true, Remediation: "Paths are stored that begin with this. It can be changed only while there are none."}
 }
 
 // isPerson says that the user makes a call, and no machine.
-func isPerson(ctx context.Context) bool { return callerOf(ctx).as.ID == rule.User }
+func (s *Server) isPerson(ctx context.Context) bool { return s.callerOf(ctx).as.ID == rule.User }
 
 // whoSaves is who stands in the history.
-func whoSaves(ctx context.Context) string {
-	if isPerson(ctx) {
+func (s *Server) whoSaves(ctx context.Context) string {
+	if s.isPerson(ctx) {
 		return userName
 	}
-	me := callerOf(ctx)
+	me := s.callerOf(ctx)
 	if me.as.Name == "" {
 		return me.machine
 	}
 	return "@" + me.as.Name + " on " + me.machine
 }
 
-// settingsRows are the calls of the settings. Without a server they describe themselves alone.
-func settingsRows(s *Server) (*httpwire.Adapter, error) {
-	sections, access := store.NewSettings(), httpwire.Access{Class: httpwire.Key, Schemes: []string{schemeKey}}
-	if s != nil && s.store != nil {
-		sections = s.store.Settings()
-	}
+// settingsRows are the calls of the settings, with those for the sign-in. sections are those of the store, or new ones without it.
+func settingsRows(s *Server, sections *store.Settings) (*httpwire.Adapter, error) {
 	rules := &settingRules{s}
-	return settingsapi.Adapter(settingsapi.Set{
-		Name: "settings", Settings: sections.All, Read: access, Save: access, Who: whoSaves,
-		File:   func() (*sqlitestore.DB, error) { return s.store.DB(), nil },
+	return s.people.Rows(settingsapi.Set{
+		Name: "settings", Settings: sections.All, Read: anybody, Save: anybody, Who: s.whoSaves,
+		File: func() (*sqlitestore.DB, error) {
+			if s.store == nil {
+				return nil, sqlitestore.ErrClosed
+			}
+			return s.store.DB(), nil
+		},
+		Saving: func(ctx context.Context, tx *sqlitestore.Tx) error { s.callerIn(ctx, tx); return nil }, // for whoever asks later in it
 		Landed: func(ctx context.Context) error { return s.landed(ctx) },
 		Rows: []settingsapi.Row{
-			&settingsapi.Section[store.General, settingsapi.NoSecrets]{Section: sections.General, Title: "General", Saved: sectionSaved[store.General]("general", nil)},
+			&settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Section: sections.General, Title: "General", Saved: sectionSaved[settingsapi.GeneralSettings](s, "general", nil)},
 			&settingsapi.Section[store.Keeping, settingsapi.NoSecrets]{
-				Section: sections.Keeping, Title: "How long things stay", Rule: rules.keeping,
-				Codes: []errcode.Code{codePersonOnly}, Warns: []errcode.Code{codeEndsMessages, codeEndsEveryone, codeEndsWork, codeEndsRecord, codeEndsVersions, codeEndsNames, codeEndsWaiting},
-				Saved: sectionSaved[store.Keeping]("keeping", func(ctx context.Context, tx *sqlitestore.Tx) error { return s.store.Resettle(ctx, tx) }),
+				Section: sections.Keeping, Title: "How long things stay", Rule: rules.keeping, Removes: s.shortens, RemoveAction: "keep_shorter",
+				Warns: []errcode.Code{codeEndsMessages, codeEndsEveryone, codeEndsWork, codeEndsRecord, codeEndsVersions, codeEndsNames, codeEndsWaiting},
+				Saved: sectionSaved[store.Keeping](s, "keeping", func(ctx context.Context, tx *sqlitestore.Tx) error { return s.store.Resettle(ctx, tx) }),
 			},
-			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store", Saved: sectionSaved[store.Size]("store", nil)},
-			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Removes: func(_, now backupapi.Settings) bool { return keepsFewer(s.set.Load().Keep, store.Keep(now, nil)) }, RemoveAction: "keep_fewer_backups", SaveAccess: access, Saved: sectionSaved[backupapi.Settings]("backups", nil)},
-			&settingsapi.Section[store.Paths, settingsapi.NoSecrets]{Section: sections.Paths, Title: "Shared paths", Rule: rules.paths, Codes: []errcode.Code{codePathsStored}, Warns: []errcode.Code{codePathsStored}, Saved: sectionSaved[store.Paths]("paths", nil)},
-			&settingsapi.Section[store.Log, settingsapi.NoSecrets]{Section: sections.Log, Title: "Log", Saved: sectionSaved[store.Log]("log", nil)},
+			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store", Saved: sectionSaved[store.Size](s, "store", nil)},
+			backupRow(s.calls),
+			&settingsapi.Section[store.Paths, settingsapi.NoSecrets]{Section: sections.Paths, Title: "Shared paths", Rule: rules.paths, Codes: []errcode.Code{codePathsStored}, Warns: []errcode.Code{codePathsStored}, Saved: sectionSaved[store.Paths](s, "paths", nil)},
+			&settingsapi.Section[store.Log, settingsapi.NoSecrets]{Section: sections.Log, Title: "Log", Saved: sectionSaved[store.Log](s, "log", nil)},
 		},
 	})
 }
@@ -91,27 +90,32 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 // settingRules look at what a section cannot see by itself.
 type settingRules struct{ s *Server }
 
-// less refuses a smaller number to all but a person, also where the section reads as before: a number that was not taken has its first
-// value there.
-func less(ctx context.Context, f *settingsapi.Findings, field string, is bool) {
-	if is && !isPerson(ctx) {
-		f.Refuse(field, codePersonOnly)
+// shortens names the times that a save makes shorter, which deletes what is older: than what the section said, and than what the
+// server goes by, for a number that it cannot read ends nothing.
+func (s *Server) shortens(was, now store.Keeping) (fields []string) {
+	sections := s.store.Settings()
+	is, before, said := sections.Rule(now), s.set.Load().Keeping, sections.Rule(was)
+	for _, t := range []struct {
+		field string
+		of    func(*rule.Keeping) time.Duration
+	}{
+		{"message_days", func(k *rule.Keeping) time.Duration { return k.Message }},
+		{"everyone_days", func(k *rule.Keeping) time.Duration { return k.Everyone }},
+		{"work_days", func(k *rule.Keeping) time.Duration { return k.Work }},
+		{"record_days", func(k *rule.Keeping) time.Duration { return k.Left }},
+		{"version_days", func(k *rule.Keeping) time.Duration { return k.Version }},
+		{"name_hours", func(k *rule.Keeping) time.Duration { return k.Name }},
+		{"name_waits_days", func(k *rule.Keeping) time.Duration { return k.Waits }},
+	} {
+		if rule.Less(t.of(&is), t.of(&before)) || rule.Less(t.of(&is), t.of(&said)) {
+			fields = append(fields, t.field)
+		}
 	}
+	return fields
 }
 
 func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *store.Keeping, now store.Keeping) error {
 	is := r.s.store.Settings().Rule(now)
-	was, err := store.Applied(ctx, q)
-	if err != nil {
-		return err
-	}
-	less(ctx, f, "message_days", rule.Less(is.Message, was.Message))
-	less(ctx, f, "everyone_days", rule.Less(is.Everyone, was.Everyone))
-	less(ctx, f, "work_days", rule.Less(is.Work, was.Work))
-	less(ctx, f, "record_days", rule.Less(is.Left, was.Left))
-	less(ctx, f, "version_days", rule.Less(is.Version, was.Version))
-	less(ctx, f, "name_hours", rule.Less(is.Name, was.Name))
-	less(ctx, f, "name_waits_days", rule.Less(is.Waits, was.Waits))
 	n, err := r.s.store.Ending(ctx, q, is)
 	if err != nil {
 		return err
@@ -124,14 +128,6 @@ func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *se
 	f.WarnCount(codeEndsNames, n.Name)
 	f.WarnCount(codeEndsWaiting, n.Waits)
 	return nil
-}
-
-// keepsFewer says that the next run removes backups after this change, also of a kind that was off. It is the rule of
-// [backupapi.Calls.Row], which comes with the calls for the backups.
-func keepsFewer(before, after map[string]backup.Keep) bool {
-	fewer := func(was, now int) bool { return now < was || was == backup.None && now > 0 }
-	was, now := before[store.FileName], after[store.FileName]
-	return fewer(was.Nightly, now.Nightly) || fewer(was.ByHand, now.ByHand) || fewer(was.ByKey, now.ByKey)
 }
 
 func (r *settingRules) paths(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, before *store.Paths, now store.Paths) error {
@@ -152,7 +148,7 @@ func (r *settingRules) paths(ctx context.Context, q sqlitestore.Queryer, f *sett
 
 // settingsSay is what the calls of the settings mean, beside what the library says of them.
 var settingsSay = map[string]string{
-	"settings.general.save": explained(" It is one:", "`time_zone`: the name of the time zone that a day is counted in, such as `Europe/Paris`, `UTC` at first. The backup of the night and the older versions of a day go by it. The log stays in UTC."),
+	"settings.general.save": explained(" It is one:", "`time_zone`: the name of the time zone that a day is counted in, such as `Europe/Paris`. Empty, as at first, is that of the container, which is UTC without a `TZ`. The backup of the night and the older versions of a day go by it. The log stays in UTC."),
 	"settings.keeping.save": explained(" A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are:",
 		"`message_days`: a message goes so long after the last word in it. 1 to 365, 3 at first.",
 		"`everyone_days`: the same for one that was sent to everybody. 1 to 365, 7 at first.",
@@ -163,7 +159,7 @@ var settingsSay = map[string]string{
 		"`name_waits_days`: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.",
 	),
 	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first."),
-	"settings.backups.save": explained(" Only a person keeps fewer, or has a kind made again of which none was kept: the next backup removes the older ones. They are:",
+	"settings.backups.save": explained(" Only a person who has just signed in changes them. With fewer than before, the next backup removes the older ones. They are:",
 		"`hour`: the hour of the backup of the night, 2 at first.",
 		"`nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",
 	),
@@ -203,8 +199,8 @@ func (s *Server) takeOver(ctx context.Context) error {
 		return err
 	}
 	s.set.Store(&set)
-	if s.backups != nil {
-		err = s.backups.SetKeep(set.Keep)
+	if s.calls != nil {
+		err = s.calls.Apply(ctx)
 	}
 	s.store.Limit(set.MaxMB)
 	s.level(ctx, set.Level)

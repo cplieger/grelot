@@ -21,6 +21,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -188,7 +189,11 @@ func TestStore_lost(t *testing.T) {
 			eve := r.on("one", "eve")
 			eve.refused("store_not_open", "GET", "/api/me", nil)
 			eve.refused("store_not_open", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"})
-			eve.refused("key_refused", "GET", "/api/me", nil, header{"Authorization", "Bearer another"})
+			unknown := "auth_key_invalid"
+			if what == "its folder is gone" { // with the keys in it
+				unknown = "store_not_open"
+			}
+			eve.refused(unknown, "GET", "/api/me", nil, header{"Authorization", "Bearer another"})
 			r.stop()
 			if _, err := os.Stat(filepath.Join(live, "grelot.db")); what != "the file is damaged" && err == nil {
 				t.Error("it has made a store of its own")
@@ -209,6 +214,10 @@ func TestStore_lost(t *testing.T) {
 				} else {
 					t.Fatalf("restore: %d %s", code, said)
 				}
+			}
+			if what == "its folder is gone" {
+				done(t, r.dir, "store", "reset", "accounts")
+				seed(t, r.dir) // the person sets it up again, and gives the machines new keys with the same names
 			}
 			r = start(t, r.dir)
 			if !strings.Contains(r.log.String(), `"msg":"store.restore.ended"`) || !strings.Contains(r.log.String(), name) {
@@ -247,6 +256,7 @@ func TestStore_lostWithoutABackup(t *testing.T) {
 	r.on("one", "ann").refused("store_not_open", "GET", "/api/me", nil)
 	r.stop()
 	done(t, r.dir, "store", "reset", "grelot")
+	seed(t, r.dir)
 	start(t, r.dir).register("ann")
 }
 
@@ -278,9 +288,6 @@ func TestStore_commands(t *testing.T) {
 	r.life()
 	if code, said := command(t, r.dir, "store", "check"); code != 1 || !strings.Contains(said, "is running. Stop it first.") {
 		t.Errorf("beside a running server: %d %s", code, said)
-	}
-	if code, said := command(t, r.dir, "reset", "messages"); code != 1 || !strings.Contains(said, "is running. Stop it first.") {
-		t.Errorf("reset messages beside a running server: %d %s", code, said)
 	}
 	r.stop()
 	help := done(t, r.dir, "store", "help")
@@ -364,6 +371,31 @@ func folderOf(t testing.TB, dir string) (all []string) {
 		t.Fatal(err)
 	}
 	return all
+}
+
+// "`grelotd reset messages` while the server runs": the same, after the same backup, and whoever waits hears that it has no name.
+func TestReset_whileItRuns(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	l := r.life()
+	l.eve.reads()
+	watcher := l.eve.watch(t.Context(), long)
+	until(t, "eve can be woken", func() bool { return l.ann.watched("eve") })
+	said := done(t, r.dir, "reset", "messages")
+	if !strings.Contains(said, "1 pieces of work, 1 documents, 1 questions to the user") || aName.FindString(said) == "" {
+		t.Errorf("it says\n%s", said)
+	}
+	l.eve.ends(watcher, "not_registered")
+	l.eve.refused("not_registered", "GET", "/api/me", nil)
+	l.eve.register("eve")
+	if got := ask[wire.Shown](l.eve, "GET", itemPath(l.work, ""), nil); got.Item.Text != "the text of the work" || got.Item.Owner != "" {
+		t.Errorf("the work is %+v", got.Item)
+	}
+	l.eve.refused("no_item", "GET", itemPath(l.last, ""), nil)
+	r.stop()
+	if log := r.log.String(); !strings.Contains(log, `"msg":"store.reset.done"`) || strings.Contains(log, `"level":"ERROR"`) {
+		t.Errorf("the log says\n%s", log)
+	}
 }
 
 // "While the server is stopped, it empties talk and names and keeps work, documents, questions to the user with their words, and
@@ -522,7 +554,7 @@ func TestStore_fullDisk(t *testing.T) {
 	r.stop()
 	name := saved(t, r.dir)
 	list := func() (all []string) {
-		all, err := filepath.Glob(filepath.Join(r.dir, "backups", "*"))
+		all, err := filepath.Glob(filepath.Join(r.dir, "backups", "grelot-2*"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -551,7 +583,7 @@ func TestReset_removesNoBackup(t *testing.T) {
 	r := start(t, "")
 	r.register("ann")
 	r.stop()
-	byHand := func() int { return strings.Count(done(t, r.dir, "store", "backups"), "by_hand") }
+	byHand := func() int { return kept(t, r.dir, "by_hand") }
 	for range 9 {
 		sets(t, r.dir, `{"hour":2,"nightly":7,"by_hand":"many","by_key":3}`)
 		done(t, r.dir, "store", "backup")
@@ -567,6 +599,17 @@ func TestReset_removesNoBackup(t *testing.T) {
 	}
 }
 
+// kept is how many backups of a kind there are, each with a file for the people beside it.
+func kept(t *testing.T, dir, kind string) (n int) {
+	t.Helper()
+	for line := range strings.Lines(done(t, dir, "store", "backups")) {
+		if strings.Contains(line, kind) && !strings.Contains(line, "accounts") {
+			n++
+		}
+	}
+	return n
+}
+
 // sets writes the section of the backups into a store that is closed.
 func sets(t *testing.T, dir, body string) {
 	t.Helper()
@@ -576,7 +619,7 @@ func sets(t *testing.T, dir, body string) {
 // alter runs a statement on a store that is closed.
 func alter(t *testing.T, dir, query string, args ...any) {
 	t.Helper()
-	s, err := store.Open(t.Context(), store.Config{Dir: dir, Version: "v9.8.7"})
+	s, err := store.Open(t.Context(), peopletest.Config(dir, "v9.8.7"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,9 +642,8 @@ func TestStore_keepsAsManyAsSet(t *testing.T) {
 		Tag     string          `json:"tag"`
 		Secrets json.RawMessage `json:"secrets"`
 	}](ann, "GET", "/api/settings/backups", nil)
-	got, err := ann.send(t.Context(), "PUT", "/api/settings/backups", json.RawMessage(`{"value":{"hour":2,"nightly":7,"by_hand":9,"by_key":3}}`), ifMatch(v.Tag))
-	if err != nil || got.status != http.StatusOK {
-		t.Fatalf("%d %s, %v", got.status, got.body, err)
+	if got := r.asPerson("PUT", "/api/settings/backups", json.RawMessage(`{"value":{"hour":2,"nightly":7,"by_hand":9,"by_key":3}}`), ifMatch(v.Tag)); got.status != http.StatusOK {
+		t.Fatalf("%d %s", got.status, got.body)
 	}
 	r.stop()
 	for range 8 {
@@ -609,7 +651,7 @@ func TestStore_keepsAsManyAsSet(t *testing.T) {
 		time.Sleep(time.Second) // each has a second of its own in its name
 	}
 	done(t, r.dir, "reset", "messages")
-	if n := strings.Count(done(t, r.dir, "store", "backups"), "by_hand"); n != 9 {
+	if n := kept(t, r.dir, "by_hand"); n != 9 {
 		t.Errorf("%d backups by hand are left of nine", n)
 	}
 }

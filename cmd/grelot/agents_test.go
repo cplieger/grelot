@@ -182,7 +182,7 @@ func TestPaths(t *testing.T) {
 		joe := s.on(home, "s-other").in(other)
 		joe.run("", "register", "other", "--desc", "x", "--paths", ".").ends(1).
 			says("/workspace/x is the path of another repository, where @", `add "repos": {"github.com/other/x": "<another name>"}`, "config.json")
-		joe.settings(map[string]any{"server": joe.server, "token": theKey, "machine": "one", "repos": map[string]string{"github.com/other/x": "x-of-other"}})
+		joe.settings(map[string]any{"server": joe.server, "key": joe.key, "repos": map[string]string{"github.com/other/x": "x-of-other"}})
 		joe.register("other", ".").ok("", "who", "@other").says("works at: /workspace/x-of-other")
 	})
 	t.Run("a session that worked in this folder is named first", func(t *testing.T) {
@@ -237,11 +237,11 @@ func TestEveryCommand_byWhom(t *testing.T) {
 	t.Parallel()
 	s, ann, _, _, _ := cast(t)
 	wrong := s.on("", "s-wrong")
-	wrong.settings(map[string]any{"server": wrong.server, "token": "another-key"})
+	wrong.settings(map[string]any{"server": wrong.server, "key": "another-key"})
 	nobody := s.on("", "s-nobody")
 	const (
 		works  = ""
-		noKey  = "the server does not take this key"
+		noKey  = "the server does not know this key"
 		noName = "you have no name here yet: `grelot register "
 		notIt  = "a helper reads, posts, answers and changes what it wrote"
 	)

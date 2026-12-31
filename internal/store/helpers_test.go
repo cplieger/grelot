@@ -17,6 +17,9 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
+// The day begins by the clock of the machine where nobody has set another, and that is this one in the tests.
+func init() { time.Local = time.UTC }
+
 const day = 24 * time.Hour
 
 // clock is the time of a test.

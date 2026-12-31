@@ -26,16 +26,17 @@ import (
 // version is set by the build with -ldflags "-X main.version=<tag>".
 var version = "dev"
 
-const usage = `usage: grelotd [health | version | help [<command>] | store ... | reset messages]
+const usage = `usage: grelotd [health | version | help [<command>] | admin ... | store ... | reset messages]
 
   Without a command it is the server and answers the agents.
 
   health          asks the running server whether it is well
   version         prints the version
   help <command>  explains a command
+  admin           lists what you can do on the server when nobody can sign in, and makes a key without a browser
   store help      lists what you can do with the store and its backups while the server is stopped
-  reset messages  ends all talk and all names while the server is stopped, after a backup, and keeps
-                  work, documents and the questions to you
+  reset messages  ends all talk and all names, after a backup, and keeps work, documents and the
+                  questions to you
 `
 
 const (
@@ -44,6 +45,7 @@ const (
 	wordHelp    = "help"
 	wordStore   = "store"
 	wordReset   = "reset"
+	wordAdmin   = "admin"
 )
 
 // helpOf explains each command. That of the store explains itself.
@@ -53,12 +55,18 @@ var helpOf = map[string]string{
   Asks the server in this container, at OPS_LISTEN_ADDR, whether it is well. It ends with 0 when it is,
   and with 1 and the reason when it is not or gives no answer within 4 seconds. The image runs it as its health check.
 `,
+	wordAdmin: `usage: grelotd admin <command>
+
+  Asks the running server for one of the commands that "grelotd admin" lists: a code for the first sign-in, a temporary
+  password, a second factor that is lost, a key for a machine, or another address. Run it as the user of the server.
+`,
 	wordVersion: "usage: grelotd version\n\n  Prints the version of this program.\n",
 	wordHelp:    usage,
 	wordReset: `usage: grelotd reset messages
 
-  Stop the server first. It makes a backup, and then ends all messages and all names. Work, documents and the questions
-  to you stay, with what you said in them. After that nobody has the unfinished work, and every agent registers again.
+  It makes a backup, and then ends all messages and all names, while the server runs or without it. Work, documents and
+  the questions to you stay, with what you said in them. After that nobody has the unfinished work, and every agent
+  registers again.
   "grelotd store restore" takes the backup back.
 `,
 }
@@ -87,10 +95,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	case word == wordStore || word == wordReset:
 		return storeCommand(word, rest, built(), stdout, stderr)
-	case word == wordHelp && len(rest) == 1 && rest[0] == wordStore:
-		return storeCommand(wordStore, []string{wordHelp}, version, stdout, stderr)
-	case word == wordHelp && len(rest) <= 1 && helpOf[append(rest, word)[0]] != "":
-		fmt.Fprint(stdout, helpOf[append(rest, word)[0]])
+	case word == wordAdmin:
+		return adminCommand(rest, stdout, stderr)
+	case word == wordHelp && len(rest) <= 1 && helps(append(rest, word)[0], stdout, stderr):
 		return 0
 	case word == wordHealth && len(rest) == 0:
 		log.SetOutput(io.Discard) // net/http would write what the port sent
@@ -101,6 +108,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(args, " "), usage)
 	return exitUnknown
+}
+
+// helps explains a command, if there is one of that name.
+func helps(word string, stdout, stderr io.Writer) bool {
+	if word == wordStore {
+		return storeCommand(wordStore, []string{wordHelp}, version, stdout, stderr) == 0
+	}
+	fmt.Fprint(stdout, helpOf[word])
+	return helpOf[word] != ""
 }
 
 func serveUntilStopped(stderr io.Writer) int {
@@ -114,7 +130,9 @@ func serveUntilStopped(stderr io.Writer) int {
 	stage := stageStart
 	c, err := readConfig()
 	if err == nil {
-		stage, err = serve(ctx, c, level, built())
+		for again := true; again; {
+			again, stage, err = serve(ctx, c, level, built())
+		}
 	}
 	if err != nil {
 		slog.Error("server.failed", "stage", stage, "error", err.Error())

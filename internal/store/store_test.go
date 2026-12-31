@@ -77,11 +77,11 @@ func TestOpen_firstStart(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	t.Run("a backup is there, so the file is lost", func(t *testing.T) {
+	t.Run("a backup of another server is there, for the first setup", func(t *testing.T) {
 		dir := t.TempDir()
 		touch(t, dir, "backups", "one.db")
-		if err := open(t, dir); !errors.Is(err, sqlitestore.ErrMissing) {
-			t.Errorf("Open() = %v, want ErrMissing", err)
+		if err := open(t, dir); err != nil {
+			t.Error(err)
 		}
 	})
 	t.Run("the key of the server is there, so there was a store", func(t *testing.T) {

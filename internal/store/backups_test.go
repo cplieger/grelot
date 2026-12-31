@@ -29,7 +29,7 @@ func (h *home) config() store.Config {
 
 func (h *home) backups() *backup.Backups {
 	h.t.Helper()
-	b, err := backup.New(h.config().Backup(func() *store.Store { return h.Store }))
+	b, err := backup.New(h.config().Backup(func() *sqlitestore.Set { return h.Files() }))
 	ok(h.t, err)
 	return b
 }
@@ -185,6 +185,7 @@ func TestBackup_comesBack(t *testing.T) {
 			want, last, newest := c.again(), int64(0), get[int64](c.home, "select max(id) from items")
 			if over == "an empty folder" {
 				c.stop()
+				want = regexp.MustCompile(`(?m)^(machines .*) key of \w+ `).ReplaceAllString(want, "$1 <nil> ") // the keys are those of the server that is gone
 				ok(t, errors.Join(os.RemoveAll(c.dir), os.MkdirAll(filepath.Join(c.dir, "backups"), 0o700), os.WriteFile(filepath.Join(c.dir, "backups", name), file, 0o600)))
 			} else {
 				last = c.post("ann", atX, "since then").Item.ID
@@ -208,6 +209,46 @@ func TestBackup_comesBack(t *testing.T) {
 				t.Errorf("it ran last at %v", n)
 			}
 		})
+	}
+}
+
+// "After a restore today's people and keys stay": each machine has the key of today and its agents, one that came since too. On
+// another server the first key of the same name has them.
+func TestBackup_keys(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	ann := c.id["ann"]
+	name, file := c.backup(backup.ByHand)
+	if bytes.Contains(file, []byte("key of")) {
+		t.Error("a key is in the backup")
+	}
+	renamed, err := c.Machine(t.Context(), "key of one", "the first")
+	ok(t, err)
+	_, err = c.Machine(t.Context(), "key of later", "later")
+	ok(t, err)
+	c.restore(name)
+	is := func(key, called string, want int64) {
+		t.Helper()
+		if id, err := c.Machine(t.Context(), key, called); err != nil || id != want {
+			t.Errorf("%s of %q is machine %d, %v, want %d", key, called, id, err, want)
+		}
+	}
+	is("key of one", "the first", renamed)
+	if n := get[int](c.home, "select count(*) from machines where key = 'key of later' and name = 'later'"); n != 1 {
+		t.Errorf("the machine that came since is there %d times", n)
+	}
+	if a, err := c.Behind(t.Context(), nil, "key of one", store.Session{Tool: "claude", ID: "ann"}); err != nil || a.ID != ann {
+		t.Errorf("ann is %d, %v, want %d", a.ID, err, ann)
+	}
+	c.stop()
+	ok(t, errors.Join(os.RemoveAll(c.dir), os.MkdirAll(filepath.Join(c.dir, "backups"), 0o700), os.WriteFile(filepath.Join(c.dir, "backups", name), file, 0o600)))
+	c.restore(name)
+	if a, err := c.Behind(t.Context(), nil, "key of one", store.Session{Tool: "claude", ID: "ann"}); err != nil || a.ID != 0 {
+		t.Errorf("on another server the old key is %d, %v", a.ID, err)
+	}
+	is("another key", "one", renamed)
+	if second, err := c.Machine(t.Context(), "a third key", "one"); err != nil || second == renamed {
+		t.Errorf("two keys are one machine: %d, %v", second, err)
 	}
 }
 

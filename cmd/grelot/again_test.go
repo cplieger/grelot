@@ -85,7 +85,7 @@ func TestPost_noAnswer(t *testing.T) {
 					start(t, s.dir, s.addr)
 				}
 			}, c.instead)
-			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
+			ann.settings(map[string]any{"server": addr, "key": ann.key})
 			id := ann.post("@eve", "said once", "text")
 			if sent.Load() != 2 {
 				t.Errorf("it was sent %d times, want twice", sent.Load())
@@ -107,7 +107,7 @@ func TestPost_noAnswer(t *testing.T) {
 			ann := s.on("", "s-ann").register("ann")
 			ann.post("/workspace/x", "there", "text")
 			addr, _ := broken(t, s, func() { s.stop(syscall.SIGKILL) }, c.instead)
-			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
+			ann.settings(map[string]any{"server": addr, "key": ann.key})
 			ann.run("text", c.args...).ends(1).
 				says("something in front of it answered 502", "Nobody knows whether it was saved: "+c.look, "Send it again only if it is not there")
 		})
@@ -131,7 +131,7 @@ func TestChange_noAnswer(t *testing.T) {
 					start(t, s.dir, s.addr)
 				}
 			}, line)
-			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
+			ann.settings(map[string]any{"server": addr, "key": ann.key})
 			ann.ok("the new text", "change", id).says("Changed "+id, "was saved already").silent("Nobody is woken")
 			if sent.Load() != 2 {
 				t.Errorf("it was sent %d times, want twice", sent.Load())
@@ -187,7 +187,7 @@ func TestPost_slowLine(t *testing.T) {
 			}()
 		}
 	}()
-	ann.settings(map[string]any{"server": "https://" + ln.Addr().String(), "token": theKey, "machine": ann.machine()})
+	ann.settings(map[string]any{"server": "https://" + ln.Addr().String(), "key": ann.key})
 	id := ann.post("/workspace/x", "long", strings.Repeat("1234567\n", 64<<10/8))
 	ann.ok("", "show", "mine").says("1 yours", id+" @ann")
 }
@@ -211,7 +211,7 @@ func TestServer_everyAnswerHasTheVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer "+theKey)
+		req.Header.Set("Authorization", "Bearer "+s.key("one"))
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := s.web.RoundTrip(req)
 		if err != nil {

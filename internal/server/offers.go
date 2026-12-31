@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
@@ -65,7 +66,7 @@ func changes(can *store.Can) saveOffer {
 
 // offers says what the caller can do with an item now.
 func (s *Server) offers(ctx context.Context, me *caller, i *store.Item) (httpwire.Offers[itemOffers], error) {
-	can, save := i.Can(me.who(), s.now()), s.guard.rows["items.save"]
+	can, save := i.Can(me.who(), s.now()), row{Method: http.MethodPut}
 	refused := func(err error) error {
 		if err == nil {
 			return nil

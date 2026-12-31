@@ -40,7 +40,7 @@ func (a agent) file(file string) {
 // at has an agent speak to a server at another address.
 func (a agent) at(server string) agent {
 	a.t.Helper()
-	a.settings(map[string]any{"server": server, "token": theKey, "machine": a.machine()})
+	a.settings(map[string]any{"server": server, "key": a.key})
 	return a
 }
 

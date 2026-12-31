@@ -13,18 +13,13 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/safetext"
 )
-
-// General is what holds for all of the app.
-type General struct {
-	TimeZone string `json:"time_zone"`
-}
 
 // Keeping is how long things stay.
 type Keeping struct {
@@ -54,7 +49,7 @@ type Log struct {
 
 // Settings are the sections that a person saves. Those of one store belong to it alone.
 type Settings struct {
-	General *settings.Section[General]
+	General *settings.Section[settingsapi.GeneralSettings]
 	Keeping *settings.Section[Keeping]
 	Size    *settings.Section[Size]
 	Backups *settings.Section[backupapi.Settings]
@@ -80,14 +75,7 @@ func (s span) check(f settings.Findings, v int64) {
 func NewSettings() *Settings {
 	const year = 365
 	s := &Settings{
-		General: &settings.Section[General]{
-			Name: "general", Default: func() General { return General{TimeZone: "UTC"} },
-			Check: func(f settings.Findings, g General) {
-				if _, err := time.LoadLocation(g.TimeZone); err != nil || g.TimeZone == "" || g.TimeZone == "Local" {
-					f.Refuse("time_zone", errcode.FieldMalformed, "time_zone")
-				}
-			},
-		},
+		General: settingsapi.General(),
 		Keeping: &settings.Section[Keeping]{
 			Name: "keeping",
 			Default: func() Keeping {
@@ -194,9 +182,7 @@ type Set struct {
 	Level   string
 	Keeping rule.Keeping
 	MaxMB   int64
-	Backups backupapi.Settings
-	Keep    map[string]backup.Keep // how many backups stay
-	Invalid bool                   // something stored is not taken any more
+	Invalid bool // something stored is not taken any more
 }
 
 // Now reads the settings.
@@ -204,20 +190,17 @@ func (s *Store) Now(ctx context.Context) (Set, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (out Set, err error) {
 		general, err1 := s.sections.General.Get(ctx, w.Tx)
 		size, err2 := s.sections.Size.Get(ctx, w.Tx)
-		backups, keep, err3 := s.sections.backups(ctx, w.Tx)
+		keep, err3 := s.sections.backups(ctx, w.Tx)
 		paths, err4 := s.sections.Paths.Get(ctx, w.Tx)
 		log, err5 := s.sections.Log.Get(ctx, w.Tx)
 		out.Keeping, err = w.keeping(ctx)
-		out.Root, out.Level, out.MaxMB, out.Backups = paths.Value.Root, log.Value.Level, size.Value.MaxMB, backups
+		out.Root, out.Level, out.MaxMB = paths.Value.Root, log.Value.Level, size.Value.MaxMB
 		if notTaken(size.Invalid, "max_mb") {
 			out.MaxMB = 0
 		}
-		out.Zone, _ = time.LoadLocation(general.Value.TimeZone)
-		if out.Zone == nil {
-			out.Zone = time.UTC // a name that this version does not know any more
-		}
+		out.Zone = zoneOf(general.Value)
 		bad, err6 := s.sections.All.Invalid(ctx, w.Tx)
-		out.Keep, out.Invalid = keep, len(bad) > 0 || slices.Contains([]int{keep[FileName].Nightly, keep[FileName].ByHand, keep[FileName].ByKey}, all)
+		out.Invalid = len(bad) > 0 || slices.Contains([]int{keep[FileName].Nightly, keep[FileName].ByHand, keep[FileName].ByKey}, all)
 		return out, errors.Join(err, err1, err2, err3, err4, err5, err6)
 	})
 }
@@ -228,10 +211,15 @@ func (w work) zone(ctx context.Context) (*time.Location, error) {
 	if err != nil {
 		return nil, err
 	}
-	if z, err := time.LoadLocation(st.Value.TimeZone); err == nil {
-		return z, nil
+	return zoneOf(st.Value), nil
+}
+
+// zoneOf is the clock of the container where nothing is set, or a name that this version does not know any more.
+func zoneOf(g settingsapi.GeneralSettings) *time.Location {
+	if z, err := g.TimeZone.Location(); err == nil {
+		return z
 	}
-	return time.UTC, nil
+	return time.Local
 }
 
 // Applied is how long things stay by what every end in the store was worked out with. A number that was not taken any more when the

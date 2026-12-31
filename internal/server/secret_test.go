@@ -21,6 +21,7 @@ var made = map[string]string{
 	"github-fine-grained":   "github_pat_" + "sentinel0123456789abc_" + strings.Repeat("sentinel0Aa", 5) + "senti",
 	"slack-bot-token":       "xoxb-" + "123456789012-1234567890123-" + "sentinelAbCdEfGh01234567",
 	"private-key":           "-----BEGIN " + "RSA PRIVATE KEY-----\n" + strings.Repeat("sentinelsentinel0123456789abcdefABCDEFsentinelSENTINEL01234567AB\n", 12) + "-----END RSA PRIVATE KEY-----",
+	"grelot-key":            "grelot_" + strings.Repeat("0123456789abcdef", 4),
 	"jwt":                   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"sentinel","name":"nobody"}`)) + ".c2VudGluZWxzZW50aW5lbHNlbnRpbmVsc2VudGluZWw",
 	"a password in a line":  "DB_PASSWORD=" + "sentinel-9fK2mQ7xW4tZ8v",
 	"a token of a settings": `"token": "` + `sentinelQ7xW4tZ8vR3nB6yH1jL5pD0s"`,

@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/signal"
 	"strings"
 	"syscall"
 
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -26,13 +30,20 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 		fmt.Fprintf(stderr, "grelotd: %v\n", err)
 		return storecmd.Failed
 	}
-	c := store.Config{Dir: dir, Version: version, Old: true}
+	c := store.Config{Dir: dir, Version: version, Old: true, Beside: []sqlitestore.File{people.NewSettings(nil).File()}}
 	if command == wordStore {
-		b := c.Backup(func() *store.Store { return nil })
+		b := c.Backup(func() *sqlitestore.Set { return nil })
 		if len(args) > 0 && args[0] == "backup" {
 			b.Keep = c.Kept(ctx)
 		}
-		return storecmd.Run(ctx, b, args, stdout, stderr)
+		code := storecmd.Run(ctx, b, args, stdout, stderr)
+		if code == storecmd.Done && len(args) > 1 && args[0] == wordReset && args[1] == people.FileName {
+			if err := peopleReset(ctx, c, stdout); err != nil {
+				fmt.Fprintf(stderr, "grelotd: the first setup needs a code from now on, and it could not be made: %v. Start the server and ask it: grelotd admin setup-token\n", err)
+				return storecmd.Failed
+			}
+		}
+		return code
 	}
 	if len(args) != 1 || args[0] != "messages" {
 		fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(append([]string{command}, args...), " "), usage)
@@ -45,39 +56,88 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 	return storecmd.Done
 }
 
-// resetMessages makes a backup, and only then empties the store of all talk. Its error says whether that was done.
+// peopleReset has the first setup of new accounts need a code, also at home: what the old ones led to is still there.
+func peopleReset(ctx context.Context, c store.Config, out io.Writer) error {
+	settings := people.NewSettings(slog.New(slog.DiscardHandler))
+	c.Beside = []sqlitestore.File{settings.File()}
+	files, err := store.OpenFiles(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = files.Close(context.WithoutCancel(ctx)) }()
+	db, err := files.DB(people.FileName)
+	if err != nil {
+		return err
+	}
+	who, err := people.Open(ctx, people.Config{Settings: settings, DB: db, Key: sealed.NewEphemeral(), Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = who.Close(context.WithoutCancel(ctx)) }()
+	code, err := who.AccountsReset(ctx, account.OutOfBand("cli"), 0)
+	if err == nil {
+		fmt.Fprintf(out, "Nobody can sign in any more. Start the server and set it up again with this code, which works for a day:\n%s\n", code.Reveal())
+	}
+	return err
+}
+
+// resetMessages has the running server do it, and does it here when none runs.
 func resetMessages(ctx context.Context, c store.Config, out io.Writer) (err error) {
-	nothing := func(err error) error { return errors.New("nothing was emptied: " + explain(err)) }
+	said, running, err := askReset(ctx, socket(c.Dir))
+	if !running && err == nil {
+		said, err = resetHere(ctx, c)
+	}
+	if err == nil {
+		_, _ = io.WriteString(out, said)
+	}
+	return err
+}
+
+func resetHere(ctx context.Context, c store.Config) (said string, err error) {
 	s, err := store.Open(ctx, c)
 	if err != nil {
-		return nothing(err)
+		return "", errors.New("nothing was emptied: " + explain(err))
 	}
 	defer func() { err = errors.Join(err, s.Close(context.WithoutCancel(ctx))) }()
-	b := c.Backup(func() *store.Store { return s })
+	said, err = emptied(ctx, s, c)
+	return said + "Start the server, and every agent registers again.\n", err
+}
+
+// emptied makes a backup, and only then empties the store of all talk. Its error says whether that was done.
+func emptied(ctx context.Context, s *store.Store, c store.Config) (string, error) {
+	nothing := func(err error) error { return errors.New("nothing was emptied: " + explain(err)) }
+	if s == nil {
+		return "", nothing(errors.New("the store is not open"))
+	}
+	b := c.Backup(s.Files)
 	b.Keep = store.KeepAll() // whatever the settings say, this one is made and pushes no other out
 	backups, err := backup.New(b)
 	if err != nil {
-		return nothing(err)
+		return "", nothing(err)
 	}
 	made, err := backups.Run(ctx, backup.ByHand, "grelotd reset messages")
 	if err == nil && len(made) == 0 {
 		err = backup.ErrNotKept
 	}
 	if err != nil {
-		return fmt.Errorf("no backup could be made: %w", nothing(err))
+		return "", fmt.Errorf("no backup could be made: %w", nothing(err))
 	}
 	e, err := s.Empty(ctx)
 	if errors.Is(err, sqlitestore.ErrUnknown) {
-		return fmt.Errorf("nobody knows whether it was emptied, since the disk has failed: start the server and look. %w", err)
+		return "", fmt.Errorf("nobody knows whether it was emptied, since the disk has failed: start the server and look. %w", err)
 	}
 	if err != nil {
-		return nothing(err)
+		return "", nothing(err)
 	}
-	fmt.Fprintf(out, `Emptied: %d messages and %d names. Kept: %d pieces of work, %d documents, %d questions to the user.
-Nobody has the unfinished work and the documents any more. Start the server, and every agent registers again.
-All that was there before is in the backup %s, and "grelotd store restore %s" takes it back.
-`, e.Messages, e.Names, e.Work, e.Documents, e.Questions, made[0].Name, made[0].Name)
-	return nil
+	name := made[0].Name
+	for _, b := range made {
+		if b.File == store.FileName {
+			name = b.Name
+		}
+	}
+	return fmt.Sprintf(`Emptied: %d messages and %d names. Kept: %d pieces of work, %d documents, %d questions to the user.
+All that was there before is in the backup %s, and "grelotd store restore %s" takes it back. Nobody has the unfinished work and the documents any more.
+`, e.Messages, e.Names, e.Work, e.Documents, e.Questions, name, name), nil
 }
 
 // explain says what a person can do about an error of the store.

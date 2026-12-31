@@ -22,7 +22,7 @@ func waitRows() []row {
 	return []row{
 		answers(row{
 			session: true,
-			Name:    "events.wait", Method: http.MethodPost, Path: pathWait, Held: true, Summary: "Wait until the agent has to be woken",
+			agents:  true, Name: "events.wait", Method: http.MethodPost, Path: pathWait, Held: true, Summary: "Wait until the agent has to be woken",
 			Description: explained("The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.",
 				"`started_at`: when the watcher started, the same in each of its calls.",
 				"`wait_ms`: how long to hold the call open, at most 55 seconds. Make the next one within 90 seconds, or nothing counts as there to wake the agent.",
@@ -33,7 +33,7 @@ func waitRows() []row {
 			Codes: []errcode.Code{codeReplaced, codeEnded, codeStops},
 		}, (*Server).wait),
 		answers(row{
-			Name: "events.hold", Method: http.MethodPost, Path: "/events/hold", Summary: "Ask whether a turn can end",
+			agents: true, Name: "events.hold", Method: http.MethodPost, Path: "/events/hold", Summary: "Ask whether a turn can end",
 			Description: explained("The call of the hook at the end of a turn. The turn goes on, once for each thing that is new and wakes, unless last says that it ends in any case. Then a wake can go out.",
 				"`last`: true when the turn ends in any case, so that the answer cannot hold it.",
 				"`hold`: true when something is unread that wakes and that no turn was held for yet: the agent reads its inbox before it stops.",
@@ -42,7 +42,7 @@ func waitRows() []row {
 		}, (*Server).hold),
 		answers(row{
 			session: true,
-			Name:    "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Say what has happened to a session",
+			agents:  true, Name: "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Say what has happened to a session",
 			Description: explained("The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. That holds once the session has reported the end of a turn. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.",
 				"`event`: `session_started`, when no turn runs in it yet, `session_ended`, `turn_started` or `turn_ended`.",
 				"`wake`: with `turn_started`, the word of the wake that began the turn.",

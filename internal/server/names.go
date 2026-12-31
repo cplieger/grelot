@@ -20,7 +20,7 @@ func nameRows() []row {
 	return []row{
 		answers(row{
 			session: true,
-			Name:    "agents.register", Method: http.MethodPost, Path: "/register", Summary: "Make a session known under a name",
+			agents:  true, Name: "agents.register", Method: http.MethodPost, Path: "/register", Summary: "Make a session known under a name",
 			Description: explained("The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back on its machine, for as long as the settings of the server say. Sent twice it changes nothing more.",
 				"`name`: a new one, or the one to come back to.",
 				"`description`: what the agent does, in one line of at most 280 characters. Only a new name needs it.",
@@ -31,13 +31,13 @@ func nameRows() []row {
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.HasName, store.NameTaken, store.NameWaits, store.RepositoryTaken},
 		}, (*Server).register),
 		answers(row{
-			Name: "me.get", Method: http.MethodGet, Path: "/me", Summary: "Read who one is",
+			agents: true, Name: "me.get", Method: http.MethodGet, Path: "/me", Summary: "Read who one is",
 			Description: "Gives the agent that calls, with its paths and all that it follows.",
 		}, func(_ *Server, _ context.Context, me *caller, _ call[none, none, none]) (wire.Me, error) {
 			return wire.Me{Agent: agentOf(&me.as)}, nil
 		}),
 		answers(row{
-			Name: "me.change", Method: http.MethodPost, Path: "/me/change", Summary: "Change what one says about oneself",
+			agents: true, Name: "me.change", Method: http.MethodPost, Path: "/me/change", Summary: "Change what one says about oneself",
 			Description: explained("The name of before leads to the agent for a day. Sent twice it changes nothing more.",
 				"`name`, `description`, `paths` with their `path`, `copy` and `repository`: as for agents.register. What is left out stays as it was.",
 			),
@@ -45,7 +45,7 @@ func nameRows() []row {
 		}, (*Server).changeMe),
 		once(row{
 			nameless: true,
-			Name:     "me.leave", Method: http.MethodPost, Path: "/me/leave", Summary: "End one's name",
+			agents:   true, Name: "me.leave", Method: http.MethodPost, Path: "/me/leave", Summary: "End one's name",
 			Description: explained("Ends the name of the agent at once, as a long time without a sign of life does: nobody has its work any more, its watcher stops, and it can come back for as long as the settings of the server say. Without a name it does nothing. Send it with an Idempotency-Key.",
 				"`name`, `until`: the name, left out without one, and until when its agent can come back to it.",
 				"`free`: the open work and the documents that nobody has now.",
@@ -110,7 +110,7 @@ type (
 )
 
 func (s *Server) agents(ctx context.Context, me *caller, c call[none, agentsQuery, none]) (agentsPage, error) {
-	at, back, err := c.OpenCursor(nil)
+	at, back, err := c.OpenCursor(me.bind())
 	if err != nil {
 		return agentsPage{}, err
 	}

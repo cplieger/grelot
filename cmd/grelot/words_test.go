@@ -124,7 +124,7 @@ func TestJSON(t *testing.T) {
 	t.Cleanup(page.Close)
 	behind := ann.in(ann.dir)
 	behind.home = t.TempDir()
-	behind.settings(map[string]any{"server": page.URL, "token": theKey})
+	behind.settings(map[string]any{"server": page.URL, "key": theKey})
 	for want, r := range map[string]result{
 		"no grelot server (403)": behind.run("", "who", "--json").ends(1),
 		"name the place":         ann.run("", "post", "--json").ends(2),
@@ -144,16 +144,18 @@ func TestSettings(t *testing.T) {
 	t.Parallel()
 	s := start(t, "", "")
 	ann := s.on("", "s-ann")
-	ann.settings(map[string]any{"server": ann.server, "token": "wrong"})
-	ann.run("", "who").ends(1).says("the server does not take this key", "config.json").silent("wrong")
-	ann.settings(map[string]any{"server": "http://127.0.0.1:1", "token": theKey})
+	ann.settings(map[string]any{"server": ann.server, "key": "wrong"})
+	ann.run("", "who").ends(1).says("the server does not know this key", "Ask the user", "config.json").silent("wrong")
+	ann.settings(map[string]any{"server": "http://127.0.0.1:1", "key": theKey})
 	ann.run("", "who").ends(1).says("the server http://127.0.0.1:1 cannot be reached: connection refused").silent(theKey)
 	ann.settings(map[string]any{"server": ann.server, "tokn": theKey})
 	ann.run("", "who").ends(1).says("tokn is no field").silent(theKey)
-	ann.settings(map[string]any{"server": ann.server, "token": theKey, "provider": "kiro-cli"})
+	ann.settings(map[string]any{"server": ann.server})
+	ann.run("", "register", "ann").ends(1).says("key is missing", "ask the user to make one for this machine")
+	ann.settings(map[string]any{"server": ann.server, "key": ann.key, "provider": "kiro-cli"})
 	ann.run("", "who").ends(1).says("provider kiro-cli keeps its session id in KIRO_SESSION_ID")
 	ann.run("", "--provider=claude-code", "register", "ann", "--desc", "x").ends(0).says("@ann on ", "without --provider=claude-code")
-	ann.settings(map[string]any{"server": ann.server, "token": theKey})
+	ann.settings(map[string]any{"server": ann.server, "key": ann.key})
 	ann.with("CLAUDE_CODE_SESSION_ID", "").run("", "who").ends(1).says("CLAUDE_CODE_SESSION_ID")
 	ann.ok("", "version").says("grelot client v9.8.7", "grelot server v9.8.7")
 	ann.ok("", "update").says("there is nothing to do")
@@ -162,7 +164,7 @@ func TestSettings(t *testing.T) {
 	if err := os.Rename(file, strings.TrimSuffix(file, "json")+"yaml"); err != nil {
 		t.Fatal(err)
 	}
-	ann.run("", "who").ends(1).says("config.yaml is of version 1", `{"server": "https://<host>", "token": "<key>"}`)
+	ann.run("", "who").ends(1).says("config.yaml is of version 1", `{"server": "https://<host>", "key": "<key>"}`)
 }
 
 // The files that the documents show are ones that the program takes.
@@ -185,7 +187,7 @@ func TestDocuments_files(t *testing.T) {
 		return all
 	}
 	for _, file := range examples("client.md", `"server"`) {
-		ann.settings(json.RawMessage(strings.ReplaceAll(file, "https://grelot.example.com", ann.server)))
+		ann.settings(json.RawMessage(strings.ReplaceAll(file, "https://grelot.example.com:29250", ann.server)))
 		ann.run("", "who").ends(1).silent("client config")
 	}
 	for _, file := range examples("providers.md", `"mytool"`) {
@@ -205,7 +207,7 @@ func (s *server) set(section, value string) {
 		if err != nil {
 			s.t.Fatal(err)
 		}
-		for name, v := range map[string]string{"Authorization": "Bearer " + theKey, "Grelot-Machine": "a script", "Grelot-Session": "script:1", "Content-Type": "application/json", "If-Match": tag} {
+		for name, v := range map[string]string{"Authorization": "Bearer " + s.key("a script"), "Grelot-Session": "script:1", "Content-Type": "application/json", "If-Match": tag} {
 			if v != "" && (method == http.MethodPut || name != "Content-Type") {
 				r.Header.Set(name, v)
 			}

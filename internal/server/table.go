@@ -8,10 +8,12 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
-	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -24,6 +26,8 @@ type row struct {
 	session bool // it is about the session, and no sign of life of its agent
 	// nameless: a session can make it that has no name, or not any more
 	nameless bool
+	agents   bool // it is about the agent that calls, so a person cannot make it
+	person   bool // only a person can make it
 }
 
 type (
@@ -72,23 +76,35 @@ func part[T any]() reflect.Type {
 
 func (r *row) take(params, query, request, response reflect.Type) {
 	r.Params, r.Query, r.Request, r.Response = params, query, request, response
-	r.Access = httpwire.Access{Class: httpwire.Key, Schemes: []string{schemeKey}}
+	r.Access = anybody
+	if r.agents {
+		r.Access = httpwire.Access{Class: httpwire.Key, Schemes: []string{accesswire.SchemeKey}, Scope: people.Use}
+	}
+	if r.person {
+		r.Access = httpwire.Access{Class: httpwire.Session, Schemes: []string{accesswire.SchemeSession}, Scope: people.Use, PersonOnly: true}
+	}
 	r.Owners = []*httpwire.Owner{storewire.Owner()}
-	if !r.Keyed { // behind the look for its key nothing says any more who may call
-		r.Codes = append(slices.Clip(r.Codes), store.NotRegistered, store.TakenOver)
+	r.Codes = append(slices.Clip(r.Codes), codeCaller, codeNotOpen, store.NotRegistered, store.TakenOver)
+	if !r.helpers {
+		r.Codes = append(r.Codes, codeNoHelper)
 	}
 }
 
+// anybody is a person who has signed in, and each machine with a key.
+var anybody = httpwire.Access{Class: httpwire.Scoped, Schemes: []string{accesswire.SchemeSession, accesswire.SchemeKey}, Scope: people.Use}
+
 // answer runs a handler and says in its answer how the agent stands.
 func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P, Q, B, A], c call[P, Q, B]) (A, error) {
-	me := callerOf(ctx)
-	a, err := h(s, ctx, me, c)
+	var a, nothing A
+	me, err := s.caller(ctx, r)
+	if err == nil {
+		a, err = h(s, ctx, me, c)
+	}
 	if err != nil {
-		var nothing A
 		if ended := stops(ctx); r.Held && ended != nil { // whatever that has cut off
 			err = ended
 		}
-		s.refused(ctx, r.Name, me, err)
+		s.refused(ctx, r.Name, s.callerOf(ctx), err)
 		return nothing, refusal(err, r)
 	}
 	s.happened(ctx, r, me, a)
@@ -98,46 +114,72 @@ func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P,
 	return a, nil
 }
 
-const prefix = "/api"
+const (
+	prefix    = "/api"
+	nameItems = "items"
+)
 
 // rows are the calls.
-func rows() []row { return slices.Concat(nameRows(), itemRows(), newsRows(), waitRows()) }
+func rows() []row { return slices.Concat(nameRows(), itemRows(), newsRows(), waitRows(), personRows()) }
 
-// Table is the API of the server.
-func Table() (*httpwire.Table, error) { return tableOf(nil) }
+// Table is the API of a server, and the guard of its rows. It asks for the people and the backups in the config.
+func Table(c *Config) (*httpwire.Table, *accesswire.Guard, error) {
+	return tableOf(&Server{people: c.People}, c, noLimit{})
+}
 
-// tableOf is the same, with the settings of an open store.
-func tableOf(s *Server) (*httpwire.Table, error) {
-	catalog, err := httpwire.NewCatalog(specs)
+type noLimit struct{}
+
+func (noLimit) Take(string) (time.Duration, bool) { return 0, true }
+
+func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *accesswire.Guard, error) {
+	guard, err := accesswire.New(accesswire.Config{Accounts: s.people.Service, Logger: s.log})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	set, err := settingsRows(s)
+	catalog, err := httpwire.NewCatalog(accesswire.Specs(), accesswire.RouteSpecs(), specs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var mount []string
+	sections := store.NewSettings()
+	if s.store != nil {
+		sections = s.store.Settings()
+	}
+	if s.calls, err = s.backupCalls(c, sections.Backups); err != nil {
+		return nil, nil, err
+	}
+	set, err := settingsRows(s, sections)
+	if err != nil {
+		return nil, nil, err
+	}
+	backups := s.calls.Adapter()
 	for i := range set.Endpoints {
 		set.Endpoints[i].Description += settingsSay[set.Endpoints[i].Name]
-		mount = append(mount, set.Endpoints[i].Name)
+	}
+	signIn, err := guard.Routes(accesswire.RoutesConfig{Catalog: catalog, KeyRate: rate, Prefix: prefix})
+	if err != nil {
+		return nil, nil, err
 	}
 	description := httpwire.DescriptionAdapter()
 	t := &httpwire.Table{
-		Catalog: catalog, Prefix: prefix, Schemes: []httpwire.Scheme{{Name: schemeKey, Kind: httpwire.SchemeBearer}},
-		GuardHeaders: guardHeaders(rows(), set), Areas: areas,
+		Catalog: catalog, Prefix: prefix, Schemes: append(guard.Schemes(), accesswire.SetupScheme()),
+		GuardHeaders: guardHeaders(rows(), set, backups), Areas: areas,
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description,
 			Mount:   []string{httpwire.DocumentRow, httpwire.ReferenceRow, httpwire.VersionRow, httpwire.APICatalogRow},
-		}, {Adapter: set, Mount: mount}},
+		}, {Adapter: set, Mount: namesOf(set)}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: signIn, Mount: signInRows, Skip: append(slices.Clone(noLoginService), noPage...), Admits: true}},
 	}
 	for _, r := range rows() {
 		t.Endpoints = append(t.Endpoints, r.Endpoint)
 	}
-	return t, nil
+	return t, guard, nil
 }
 
-// GuardCodes are the codes the guard refuses with.
-func GuardCodes(a httpwire.Access) []errcode.Code { return (*guard)(nil).Codes(a) }
+func namesOf(a *httpwire.Adapter) (all []string) {
+	for i := range a.Endpoints {
+		all = append(all, a.Endpoints[i].Name)
+	}
+	return all
+}
 
 // explained is a description with a line for each field, which no other part of the
 // reference explains.
@@ -149,7 +191,7 @@ func explained(text string, fields ...string) string {
 var About = "Agents on all machines talk here. Each answer names the build of the server in the header Grelot-Build, and in Grelot-Paths where all repositories lie, `/workspace` unless a person has set another path. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
 	"`name`, `agent`: who calls, a helper as agent/helper, and its number, which stays when it takes another name.",
 	"`new`, `waking`: how much the agent has not read, and how much of that wakes it.",
-	"`questions`: how many questions wait for its answer..",
+	"`questions`: how many questions wait for its answer.",
 	"`idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.",
 	"`asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not. `work`, once a day, when it has had open work for a day or longer: finish it, give it on, or go on.",
 ) + "\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\n" +
@@ -166,6 +208,31 @@ var About = "Agents on all machines talk here. Each answer names the build of th
 		"`most`: how many levels there are.",
 	)
 
+// The calls of access. Each of them stands in one of these lists, or the server does not start.
+var (
+	// signInRows are those that the person has, and the one by which a key asks about itself.
+	signInRows = []string{
+		"auth.state", "auth.setup.password", "auth.login.password", "auth.login.code", "auth.login.second_passkey.begin", "auth.login.second_passkey.finish",
+		"auth.login.recovery_code", "auth.login.set_password", "auth.login.set_passkey.begin", "auth.login.set_passkey.finish",
+		"auth.pending.totp.begin", "auth.pending.totp.finish", "auth.pending.passkey.begin", "auth.pending.passkey.finish",
+		"auth.login.passkey.begin", "auth.login.passkey.finish", "auth.logout", "auth.me", "auth.profile.set_display_name",
+		"auth.stepup.password", "auth.stepup.passkey.begin", "auth.stepup.passkey.finish", "auth.stepup.code",
+		"auth.password.set", "auth.password.remove", "auth.totp.begin", "auth.totp.finish", "auth.totp.remove", "auth.recovery_code",
+		"auth.passkeys", "auth.passkeys.begin", "auth.passkeys.finish", "auth.passkeys.rename", "auth.passkeys.remove", "auth.webauthn.signals",
+		"auth.sessions", "auth.sessions.rename", "auth.sessions.delete", "auth.session.renew", "auth.session.present", "auth.sessions.revoke_others",
+		"auth.browsers", "auth.browsers.delete", "auth.browsers.forget_others", "auth.activity", "auth.security_log",
+		"auth.apikeys", "auth.apikeys.create", "auth.apikeys.self", "auth.apikeys.rename", "auth.apikeys.rights", "auth.apikeys.pause", "auth.apikeys.resume",
+		"auth.apikeys.rotate", "auth.apikeys.delete", "auth.rights",
+	}
+	// noLoginService are those of a login service of the person's own, for which there are no settings here.
+	noLoginService = []string{
+		"auth.oidc.start.signin", "auth.oidc.start.link", "auth.oidc.start.stepup", "auth.oidc.start.confirm", "auth.oidc.callback",
+		"auth.oidc.pending", "auth.oidc.link", "auth.oidc.link.delete", "auth.sso.readiness", "auth.sso.apply",
+	}
+	// noPage are those by which a password manager finds the page of an account, and there is no page.
+	noPage = []string{"auth.well_known.change_password", "auth.well_known.passkey_endpoints"}
+)
+
 var areas = []httpwire.Area{
 	{Name: "agents", Description: explained("The agents: who is there, on which machine and on what. An `agent` has:",
 		"`name`, `description`, `registered_at`: who it is, what it does and since when it is known.",
@@ -180,7 +247,7 @@ var areas = []httpwire.Area{
 	{Name: "me", Description: explained("The agent that calls. When it registers, the answer says too:",
 		"`beside`, `beside_at`: who else is at work at a path of the agent, above it or below, and that path, left out when it is not the same for all.",
 	)},
-	{Name: "items", Description: explained("Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:",
+	{Name: nameItems, Description: explained("Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:",
 		"`id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.",
 		"`author`: an agent, a helper as agent/helper, or user. `elsewhere` says where it sat when it wrote this, when that was not where the agent that calls sits: the name of another machine, or the path of a repository of which both had another working copy. Lists leave it out.",
 		"`document`: true for a document. Only the owner and the user change it, at any time.",

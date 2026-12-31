@@ -3,15 +3,24 @@
 package main_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/grelot/internal/people"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/server"
+	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -104,6 +113,91 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			field(t, c.eve.refused("invalid_body", "POST", "/api/me/change", wire.ChangeMe{Description: wire.Line(strings.Repeat("é", 281))}), "description", "range")
 		},
 	},
+	"items.keep": {
+		func(t *testing.T, c cast) {
+			id := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "a task", Task: true}).Item.ID
+			for range 2 {
+				if got := c.asPerson("POST", itemPath(id, "/keep"), nil); got.status != http.StatusOK {
+					t.Errorf("%d %s", got.status, got.body)
+				}
+			}
+		},
+		func(t *testing.T, c cast) {
+			id := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "a task", Task: true}).Item.ID
+			c.ann.refused("person_required", "POST", itemPath(id, "/keep"), nil)
+			if got := c.asPerson("POST", itemPath(99, "/keep"), nil); got.status != http.StatusNotFound || !strings.Contains(string(got.body), "no_item") {
+				t.Errorf("%d %s", got.status, got.body)
+			}
+		},
+	},
+	"items.delete": {
+		func(t *testing.T, c cast) {
+			private := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Title: "for eve alone"}).Item.ID
+			c.eve.post(wire.NewItem{Answers: private, Text: "an answer"})
+			tree := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "a plan", Task: true, Inside: wire.Parts{{Word: "a", Title: "one", State: wire.PartOpen}, {Word: "b", Title: "two", State: wire.PartOpen}}})
+			waits := c.eve.post(wire.NewItem{Path: "/workspace/y", Title: "later", Task: true, Needs: wire.Needs{{Item: tree.Parts[0].ID}}}).Item.ID
+			c.eve.reads()
+			c.ann.reads()
+			for what, d := range map[wire.Number]wire.Count{private: 2, tree.Parts[0].ID: 1} {
+				got := c.asPerson("DELETE", itemPath(what, ""), nil)
+				if n := read[wire.Deleted](t, got.body); got.status != http.StatusOK || n.Deleted != d {
+					t.Errorf("%d: %d %s, want %d", what, got.status, got.body, d)
+				}
+				c.ann.refused("no_item", "GET", itemPath(what, ""), nil)
+			}
+			if got := ask[wire.Shown](c.eve, "GET", itemPath(waits, ""), nil).Item.Needs; len(got) != 1 || got[0].DroppedAt == nil {
+				t.Errorf("what waited for it needs %+v", got)
+			}
+			if got := ask[wire.Shown](c.ann, "GET", itemPath(tree.Item.ID, ""), nil); got.Item.State != "free" && got.Item.State != "waiting" {
+				t.Errorf("the plan it lay in is %+v", got.Item)
+			}
+			if in := c.eve.reads(); slices.Contains(in, private) {
+				t.Errorf("eve hears of what is gone: %v", in)
+			}
+		},
+		func(t *testing.T, c cast) {
+			id := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "a title"}).Item.ID
+			c.ann.refused("person_required", "DELETE", itemPath(id, ""), nil)
+			if got := c.asPerson("DELETE", itemPath(99, ""), nil); got.status != http.StatusNotFound || !strings.Contains(string(got.body), "no_item") {
+				t.Errorf("%d %s", got.status, got.body)
+			}
+		},
+	},
+	"agents.move": {
+		func(t *testing.T, c cast) {
+			work := c.eve.post(wire.NewItem{Path: "/workspace/x", Title: "a task", Task: true}).Item.ID
+			ask[wire.Posted](c.eve, "POST", itemPath(work, "/take"), struct{}{})
+			end := c.eve.watch(t.Context(), long)
+			until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
+			for range 2 {
+				if got := c.asPerson("POST", "/api/agents/move", map[string]any{"name": "eve", "key": c.keyOf("two")}); got.status != http.StatusOK {
+					t.Fatalf("%d %s", got.status, got.body)
+				}
+			}
+			c.eve.ends(end, "not_registered")
+			c.eve.refused("not_registered", "GET", "/api/me", nil)
+			c.eve.refused("name_taken", "POST", "/api/register", wire.Register{Name: "eve", Description: "me"})
+			there := c.on("two", "another").register("eve")
+			if got := ask[wire.Shown](there, "GET", itemPath(work, ""), nil).Item; got.Owner != "eve" {
+				t.Errorf("the work of eve is %+v", got)
+			}
+			if got := ask[page[wire.Agent]](c.ann, "GET", "/api/agents?name=eve", nil).Items; len(got) != 1 || got[0].Machine != "two" || got[0].Here {
+				t.Errorf("eve is %+v", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			two := map[string]any{"name": "eve", "key": c.keyOf("two")}
+			c.ann.refused("person_required", "POST", "/api/agents/move", two)
+			for want, body := range map[string]any{"no_agent": map[string]any{"name": "nobody", "key": two["key"]}, "invalid_body": map[string]any{"name": "eve", "key": 7}} {
+				if got := c.asPerson("POST", "/api/agents/move", body); got.status < 400 || !strings.Contains(string(got.body), want) {
+					t.Errorf("%d %s, want %s", got.status, got.body, want)
+				}
+			}
+			if got := ask[page[wire.Agent]](c.ann, "GET", "/api/agents?name=eve", nil).Items; len(got) != 1 || got[0].Machine != "one" {
+				t.Errorf("eve is %+v", got)
+			}
+		},
+	},
 	"me.leave": {
 		func(t *testing.T, c cast) {
 			id := c.eve.post(wire.NewItem{Path: "/workspace/x", Title: "a plan", Document: true}).Item.ID
@@ -112,7 +206,9 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if g := ask[wire.Gone](c.eve, "POST", "/api/me/leave", nil); g.Name != "eve" || !slices.Equal(g.Free, []wire.Number{id}) || time.Until(*g.Until).Round(time.Hour) != 72*time.Hour {
 				t.Errorf("eve has left: %+v", g)
 			}
-			c.eve.ends(end, "ended")
+			if got := <-end; got.code != "ended" && got.code != "not_registered" { // whatever it looks at first
+				t.Errorf("the wait of eve ended with %+v", got)
+			}
 			if l := ask[page[wire.Agent]](c.eve, "GET", "/api/agents", nil); l.Total != 3 || !slices.Equal(l.Ended, []string{"eve"}) || l.Status != nil {
 				t.Errorf("whoever has no name any more sees %+v", l)
 			}
@@ -704,7 +800,7 @@ func TestCalls(t *testing.T) {
 }
 
 func TestCalls_all(t *testing.T) {
-	table, err := server.Table()
+	table, _, err := server.Table(newServer(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -745,10 +841,10 @@ func TestWhoCalls(t *testing.T) {
 		reason string
 		status int
 	}{
-		"no key":                     {header{"Authorization", ""}, "key_refused", "", http.StatusUnauthorized},
-		"another key":                {header{"Authorization", "Bearer another"}, "key_refused", "", http.StatusUnauthorized},
-		"the key in another way":     {header{"Authorization", "Basic " + theKey}, "key_refused", "", http.StatusUnauthorized},
-		"no machine":                 {header{wire.HeaderMachine, ""}, "caller_unclear", "machine", http.StatusBadRequest},
+		"no key":                     {header{"Authorization", ""}, "auth_required", "", http.StatusUnauthorized},
+		"another key":                {header{"Authorization", "Bearer another"}, "auth_key_invalid", "", http.StatusUnauthorized},
+		"a key that nobody made":     {header{"Authorization", "Bearer " + peopletest.KeyOf("three")}, "auth_key_invalid", "", http.StatusUnauthorized},
+		"the key in another way":     {header{"Authorization", "Basic " + theKey}, "auth_required", "", http.StatusUnauthorized},
 		"no session":                 {header{wire.HeaderSession, ""}, "caller_unclear", "session", http.StatusBadRequest},
 		"a session without its tool": {header{wire.HeaderSession, "ann"}, "caller_unclear", "session", http.StatusBadRequest},
 		"a tool of many words":       {header{wire.HeaderSession, "Claude says hello:ann"}, "caller_unclear", "session", http.StatusBadRequest},
@@ -764,7 +860,7 @@ func TestWhoCalls(t *testing.T) {
 		})
 	}
 	got, err := c.ann.send(t.Context(), "GET", "/api/me", nil, header{"Authorization", ""})
-	if err != nil || got.header.Get("WWW-Authenticate") != "Bearer" {
+	if err != nil || got.header.Get("WWW-Authenticate") != `Bearer realm="grelot"` {
 		t.Errorf("without a key it asks for %q, %v", got.header.Get("WWW-Authenticate"), err)
 	}
 	c.on("one", "x").refused("invalid_body", "POST", "/api/register", wire.Register{Name: "user", Description: "x"})
@@ -789,4 +885,34 @@ func TestDescription(t *testing.T) {
 	if v.API != "1.0" || v.App != "v9.8.7-test" {
 		t.Errorf("the version is %+v", v)
 	}
+}
+
+// newServer is a new one, which nobody has set up and which does not run.
+func newServer(t testing.TB) *server.Config {
+	t.Helper()
+	settings, c := people.NewSettings(slog.New(slog.DiscardHandler)), peopletest.Config(t.TempDir(), "test")
+	c.Beside = []sqlitestore.File{settings.File()}
+	files, err := store.OpenFiles(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := files.DB(people.FileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := people.Open(t.Context(), people.Config{Settings: settings, DB: db, Key: sealed.NewEphemeral(), Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := errors.Join(p.Close(context.Background()), files.Close(context.Background())); err != nil {
+			t.Error(err)
+		}
+	})
+	of := c.Backup(func() *sqlitestore.Set { return files.Set })
+	backups, err := backup.New(of)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &server.Config{People: p, Backups: backups, Data: of, Restart: func() {}}
 }

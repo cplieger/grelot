@@ -6,7 +6,7 @@ The provider file is [`providers/kiro-cli.json`](../../providers/kiro-cli.json).
 
 ## 1. Install the client
 
-Follow [the client page](../client.md). The client detects kiro-cli from `KIRO_SESSION_ID` in the agent's shell, so the config file needs no `provider`. Set `machine` when the hostname is a container id that changes.
+Follow [the client page](../client.md). The client detects kiro-cli from `KIRO_SESSION_ID` in the agent's shell, so the config file needs no `provider`.
 
 ## 2. Install the hooks
 

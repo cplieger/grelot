@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
@@ -97,6 +98,9 @@ func TestContract(t *testing.T) {
 		{"events.wait", l.request("eve", "POST", "/api/events/wait", wait)},
 		{"me.leave", l.request("eve", "POST", "/api/me/leave", nil)},
 		{"me.leave", l.request("eve", "POST", "/api/me/leave", nil)},
+		{"items.keep", l.request("user", "POST", "/api/items/8/keep", nil)},
+		{"items.delete", l.request("user", "DELETE", "/api/items/8", nil)},
+		{"agents.move", l.request("user", "POST", "/api/agents/move", wire.MoveAgent{Name: "ann", Key: wire.Number(l.numberOf("two"))})},
 		{"document.version", l.request("ann", "GET", "/api/version", nil)},
 		{"document.get", l.request("ann", "GET", "/api/openapi.json", nil)},
 		{"document.reference", l.request("ann", "GET", "/api/reference", nil)},
@@ -112,7 +116,7 @@ func TestContract(t *testing.T) {
 		httpwiretest.Contract(t, settings.api, []httpwiretest.Case{c})
 	}
 	for _, e := range l.api.Table().Endpoints {
-		if !seen[e.Name] {
+		if !seen[e.Name] && e.Adapter != accesswire.RoutesName && !strings.HasPrefix(e.Name, "signin.") && !strings.HasPrefix(e.Name, "backups.") { // the libraries test those
 			t.Errorf("%s has no case", e.Name)
 		}
 	}
@@ -228,7 +232,7 @@ func TestRefusal_ofTheStore(t *testing.T) {
 		"nothing can be read since":         {err: sqlitestore.ErrUnknown, row: row{Method: http.MethodGet}, code: httpwire.CodeStoreUnavailable},
 		"the disk is full":                  {err: sqlitestore.ErrFull, row: *posting},
 		"its name went while it ran": {
-			err: &store.Error{Code: store.NotRegistered}, row: row{Method: http.MethodPost, Keyed: true}, code: httpwire.CodeStoreUnavailable,
+			err: &store.Error{Code: store.NotRegistered}, row: row{Method: http.MethodPost, Keyed: true}, code: store.NotRegistered,
 		},
 	} {
 		got, ok := errors.AsType[*httpwire.Error](refusal(b.err, &b.row))
@@ -243,7 +247,9 @@ var posting = &row{Method: http.MethodPost}
 // Each code of the store has its place in the catalog, or is made into one of the
 // library's.
 func TestCodes(t *testing.T) {
-	table, err := Table()
+	l := newLab(t)
+	defer l.end()
+	table, _, err := Table(new(l.on.config()))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -107,6 +107,15 @@ func (s *sessions) news(agent int64) {
 	}
 }
 
+// lookAll has every wait look again.
+func (s *sessions) lookAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, o := range s.all {
+		o.look()
+	}
+}
+
 // open begins a wait of a watcher that started at a time. It serves its session from now
 // on in place of the one before. It is refused once the session has ended, and while a
 // watcher is there that started later.

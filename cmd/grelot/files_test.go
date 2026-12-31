@@ -342,7 +342,7 @@ func TestChange_lineCannotBeWritten(t *testing.T) {
 					then(t, file, "one\ntwo\n", text)
 				}
 			}, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
-			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
+			ann.settings(map[string]any{"server": addr, "key": ann.key})
 			ann.run("", "change", id, "--file", file).ends(1).
 				says("Changed "+id, id+" is saved, but "+file+" cannot have its new first line", "write it anew: `grelot show "+id+" --to=")
 			ann.ok("", "show", id).says("| one\n", "| two\n")
