@@ -68,7 +68,7 @@ The server writes one line when something begins to be wrong (`condition.began`)
 | Code | What it means |
 | --- | --- |
 | `backup_folder_gone` | the folder for the backups is not there |
-| `backup_failed` | the last backup has failed. The next try comes within an hour |
+| `backup_failed` | the last backup has failed. The next try comes after 15 minutes |
 | `backup_late` | the backup of the last night is more than two hours late |
 | `backup_old_stay` | a backup that is too old cannot be removed |
 | `store_not_open` | the store is missing or cannot be read |

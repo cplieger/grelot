@@ -21,7 +21,7 @@ const App = "grelot"
 // Backup is how the backups of the store are made. open gives the store as it is open now, or nil.
 func (c Config) Backup(open func() *Store) backup.Config {
 	return backup.Config{
-		Store: c.library(), App: App, Dir: c.backups(), Logger: c.Logger,
+		Store: c.library(), App: App, Program: "grelotd", Dir: c.backups(), Logger: c.Logger,
 		Open: func() *sqlitestore.Set {
 			if s := open(); s != nil {
 				return s.set

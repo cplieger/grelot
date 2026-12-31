@@ -158,3 +158,8 @@ func guardHeaders(rows []row, others *httpwire.Adapter) []httpwire.GuardHeader {
 		},
 	}
 }
+
+// Person answers for one who has signed in, and nobody can yet.
+func (*guard) Person(context.Context, string) error {
+	return &httpwire.Error{Code: httpwire.CodePersonRequired}
+}

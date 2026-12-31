@@ -55,7 +55,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return serveUntilStopped(stderr)
 	case "health":
 		log.SetOutput(io.Discard) // net/http would write what the port sent
-		return probe.CheckSetting(stderr, probe.DefaultTimeout, keyOps.String(), opsAddr(), "/healthz")
+		return probe.CheckSetting(stderr, probe.Budget, keyOps.String(), opsAddr(), "/healthz")
 	case "version":
 		fmt.Fprintln(stdout, buildver.Build(version, debug.ReadBuildInfo))
 		return 0

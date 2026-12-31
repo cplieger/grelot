@@ -19,7 +19,7 @@ import (
 
 // The codes that the settings answer with, beside those of the library.
 const (
-	codePersonOnly  errcode.Code = "person_shortens"
+	codePersonOnly  errcode.Code = "person_shortens" // httpwire keeps person_required for itself, and a field cannot have it
 	codePathsStored errcode.Code = "paths_stored"
 	codeFull        errcode.Code = condFull
 
@@ -86,7 +86,7 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 				},
 			},
 			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store"},
-			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Rule: rules.backups, Codes: []errcode.Code{codePersonOnly}, SaveAccess: access},
+			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Removes: keepsFewer, RemoveAction: "keep_fewer_backups", SaveAccess: access},
 			&settingsapi.Section[store.Paths, settingsapi.NoSecrets]{Section: sections.Paths, Title: "Shared paths", Rule: rules.paths, Codes: []errcode.Code{codePathsStored}, Warns: []errcode.Code{codePathsStored}},
 			&settingsapi.Section[store.Log, settingsapi.NoSecrets]{Section: sections.Log, Title: "Log"},
 		},
@@ -129,15 +129,11 @@ func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *se
 	return nil
 }
 
-func (r *settingRules) backups(ctx context.Context, _ sqlitestore.Queryer, f *settingsapi.Findings, before *backupapi.Settings, now backupapi.Settings) error {
-	was := r.s.store.Settings().Backups.Default()
-	if before != nil {
-		was = *before
-	}
-	less(ctx, f, "nightly", now.Nightly < was.Nightly)
-	less(ctx, f, "by_hand", now.ByHand < was.ByHand)
-	less(ctx, f, "by_key", now.ByKey < was.ByKey)
-	return nil
+// keepsFewer says that the next run removes backups after this change, also of a kind that was off. It is the rule of
+// [backupapi.Calls.Row], which comes with the calls for the backups.
+func keepsFewer(was, now backupapi.Settings) bool {
+	fewer := func(was, now backupapi.Kept) bool { return now < was || was == 0 && now > 0 }
+	return fewer(was.Nightly, now.Nightly) || fewer(was.ByHand, now.ByHand) || fewer(was.ByKey, now.ByKey)
 }
 
 func (r *settingRules) paths(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, before *store.Paths, now store.Paths) error {
@@ -169,7 +165,7 @@ var settingsSay = map[string]string{
 		"`name_waits_days`: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.",
 	),
 	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first."),
-	"settings.backups.save": explained(" Only a person keeps fewer. They are:",
+	"settings.backups.save": explained(" Only a person keeps fewer, or has a kind made again of which none was kept: the next backup removes the older ones. They are:",
 		"`hour`: the hour of the backup of the night, 2 at first.",
 		"`nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",
 	),

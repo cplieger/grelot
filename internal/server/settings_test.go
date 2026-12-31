@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func (l *lab) settingsCases() (all []httpwiretest.Case) {
 	put("general", store.General{TimeZone: "Europe/Paris"})
 	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2, NameWaits: 1})
 	put("store", store.Size{MaxMB: 1000})
-	put("backups", backupapi.Settings{Hour: 4, Nightly: 1})
+	put("backups", backupapi.Settings{Hour: 4, Nightly: 8, ByHand: 7, ByKey: 3})
 	put("paths", store.Paths{Root: "/git"})
 	put("log", store.Log{Level: "debug"})
 	return append(all, httpwiretest.Case{Row: "settings.sections", Request: l.request("ann", "GET", "/api/settings/sections", nil)},
@@ -118,11 +119,28 @@ func TestSettings_whoMaySave(t *testing.T) {
 		t.Errorf("a person does: %d %s", w.Code, w.Body)
 	}
 	b := section[backupapi.Settings](l, "backups").Value
-	b.Hour, b.Nightly, b.ByHand, b.ByKey = 4, 0, 6, 9
-	if got := at(t, saves(l, "ann", "backups", b)); !slices.Equal(got, []string{"value.by_hand person_shortens", "value.nightly person_shortens"}) {
-		t.Errorf("a key keeps fewer backups: %v", got)
+	stored := func(s backupapi.Settings) {
+		t.Helper()
+		if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := l.store.Settings().Backups.Change(ctx, tx, "user", func(v *backupapi.Settings) error { *v = s; return nil })
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	b.Nightly, b.ByHand = 14, 7
+	for _, x := range []struct{ was, now backupapi.Settings }{
+		{b, backupapi.Settings{Nightly: 7, ByHand: 6, ByKey: 9}},
+		{b, backupapi.Settings{ByHand: 7, ByKey: 3}},
+		{backupapi.Settings{ByHand: 7, ByKey: 3}, b}, // the first one after that removes the old ones
+	} {
+		stored(x.was)
+		w := saves(l, "ann", "backups", x.now)
+		if e, _ := httpwire.DecodeEnvelope(w.Body.Bytes()); w.Code != http.StatusForbidden || e.Code != "person_required" || e.Reason != "keep_fewer_backups" {
+			t.Errorf("a key makes %+v of %+v: %d %s", x.now, x.was, w.Code, w.Body)
+		}
+	}
+	stored(b)
+	b.Hour, b.Nightly, b.ByHand, b.ByKey = 4, 14, 7, 9
 	for who, c := range map[string]func() *httptest.ResponseRecorder{
 		"more backups at another hour": func() *httptest.ResponseRecorder { return saves(l, "ann", "backups", b) },
 		"the size":                     func() *httptest.ResponseRecorder { return saves(l, "ann", "store", store.Size{MaxMB: 100}) },
@@ -273,7 +291,7 @@ func TestSettings_hourOfTheBackup(t *testing.T) {
 		l.person = func(*http.Request) bool { return true }
 		defer l.end()
 		time.Sleep(2 * beat)
-		for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "general", store.General{TimeZone: "Asia/Tokyo"}), saves(l, "user", "backups", backupapi.Settings{Hour: 5, Nightly: 7})} {
+		for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "general", store.General{TimeZone: "Asia/Tokyo"}), saves(l, "user", "backups", backupapi.Settings{Hour: 5, Nightly: 7, ByHand: 7, ByKey: 3})} {
 			if w.Code != http.StatusOK {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
@@ -297,6 +315,65 @@ func TestSettings_hourOfTheBackup(t *testing.T) {
 		}
 		if len(made) != 1 || made[0].Hour() != 20 || made[0].Minute() > 1 {
 			t.Errorf("made at %v, want one at 20:00 in UTC", made)
+		}
+	})
+}
+
+// A key that moves the hour and the zone on and on pushes no older night out: one date has one backup.
+func TestSettings_keyMovesTheNight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		l := newLabIn(t, dir, true)
+		defer l.end()
+		time.Sleep(2 * beat)
+		dates := func() (all []string) {
+			files, err := filepath.Glob(filepath.Join(dir, "backups", "grelot-*.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range files {
+				all = append(all, strings.TrimPrefix(filepath.Base(f), "grelot-")[:8])
+			}
+			return all
+		}
+		write := func() {
+			l.register("ann")
+			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"})
+		}
+		b := backupapi.Settings{Hour: 2, Nightly: 2, ByHand: 7, ByKey: 3} // two, so that a few days are enough
+		if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := l.store.Settings().Backups.Change(ctx, tx, "user", func(v *backupapi.Settings) error { *v = b; return nil })
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.takeOver(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for range 3 {
+			write()
+			time.Sleep(24 * time.Hour)
+		}
+		before := dates()
+		zones := []string{"Asia/Kolkata", "Europe/Paris", "UTC"}
+		l.log.Reset()
+		for n := range 12 {
+			write()
+			b.Hour = backupapi.Hour((time.Now().UTC().Hour() + 2) % 24)
+			for _, w := range []*httptest.ResponseRecorder{saves(l, "ann", "backups", b), saves(l, "ann", "general", store.General{TimeZone: zones[n%3]})} {
+				if w.Code != http.StatusOK {
+					t.Fatalf("%d %s", w.Code, w.Body)
+				}
+			}
+			time.Sleep(time.Hour)
+		}
+		synctest.Wait()
+		after := dates()
+		if made := len(l.told("backup.made")); made < 4 {
+			t.Fatalf("the key has had %d backups made, so nothing was asked", made)
+		}
+		if one := slices.Compact(slices.Clone(after)); len(before) != 2 || len(after) != 2 || len(one) != 2 || after[0] != before[1] {
+			t.Errorf("there were the nights %v, and after half a day of a key %v", before, after)
 		}
 	})
 }

@@ -45,9 +45,7 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 USER 65532:65532
 VOLUME /data
 EXPOSE 29251 29252
-# `grelotd health` GETs /healthz at OPS_LISTEN_ADDR and gives up at 5 s with its
-# reason, so the timeout sits above that budget and Docker never cuts it first.
-HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=15s \
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
     CMD ["/grelotd", "health"]
 ENTRYPOINT ["/grelotd"]
 CMD ["serve"]

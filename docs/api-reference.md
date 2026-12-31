@@ -122,6 +122,7 @@ Version\: `1.0`
   - [Shape `Envelope.not_yours`](#shape-envelopenot_yours)
   - [Shape `Envelope.other_readers`](#shape-envelopeother_readers)
   - [Shape `Envelope.over`](#shape-envelopeover)
+  - [Shape `Envelope.person_required`](#shape-envelopeperson_required)
   - [Shape `Envelope.repository_taken`](#shape-enveloperepository_taken)
   - [Shape `Envelope.right_missing`](#shape-enveloperight_missing)
   - [Shape `Envelope.someone_has_it`](#shape-envelopesomeone_has_it)
@@ -1843,7 +1844,7 @@ Errors of settings.backups.get
 
 Save the settings Backups
 
-Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. Only a person keeps fewer. They are\:
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. Only a person keeps fewer, or has a kind made again of which none was kept\: the next backup removes the older ones. They are\:
 
 - `hour`\: the hour of the backup of the night, 2 at first.
 - `nightly`, `by_hand`, `by_key`\: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.
@@ -1851,6 +1852,8 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 Access\: an API key
 
 Credentials\: `key` (HTTP bearer)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -1882,14 +1885,14 @@ Errors of settings.backups.save
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`caller_unclear`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`key_refused`](#errors) |
-| 403 Forbidden | [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`person_shortens`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -1941,7 +1944,7 @@ Errors of settings.backups.save.check
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`person_shortens`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2192,7 +2195,7 @@ Errors of settings.general.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: an API key
 
@@ -2962,6 +2965,7 @@ Every error code
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `over` | 409 | yes | no | | [the error envelope](#the-error-envelope) | What this lay in has ended, and it is what is left of it. Post something new. |
 | `paths_stored` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Paths are stored that begin with this. It can be changed only while there are none. |
+| `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Do this from a signed-in session; an API key cannot. |
 | `person_shortens` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Only a person can shorten this, since it deletes what is older. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `replaced` | 410 | yes | no | | [the error envelope](#the-error-envelope) | A newer watcher of this session has taken over. Stop this one. |
@@ -3782,6 +3786,24 @@ Members of Envelope.over
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"over"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.person_required`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.person\_required
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"person_required"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |

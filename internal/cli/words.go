@@ -166,6 +166,7 @@ var sentences = map[string]any{
 	"store_full":              "the server has no room left on its disk{nothing}. Tell the user",
 	"store_not_open":          "the store of the server is gone or cannot be read{nothing}. Tell the user: the log of the server says what helps",
 	"store_takes_nothing_new": "the store of the server is nearly full, so it takes nothing new{nothing}. Reading, finishing and deleting still work. Tell the user",
+	"person_required":         "only the user can do this, and no key",
 	"person_shortens":         "only a person can shorten this, since it deletes what is older",
 	"paths_stored":            "paths are stored that begin with this, and it can be changed only while there are none",
 	"settings_file_foreign":   "this file of settings is of another program, or of another version of grelot",

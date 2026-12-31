@@ -38,7 +38,7 @@ The key of a machine can make these longer. It cannot make them shorter, because
 | --- | --- | --- | --- |
 | `general` | `time_zone` | the time zone in which a day is counted, such as `Europe/Paris` | `UTC` |
 | `backups` | `hour` | the hour of the nightly backup | 2 |
-| `backups` | `nightly`, `by_hand`, `by_key` | how many backups of each kind stay, 0 for none. The key of a machine cannot lower them | 7, 7, 3 |
+| `backups` | `nightly`, `by_hand`, `by_key` | how many backups of each kind stay, 0 for none. The key of a machine cannot lower them, or raise one from 0: the next backup removes the older ones | 7, 7, 3 |
 | `store` | `max_mb` | how large the store may become. From 80 percent on the server warns, and from 90 percent on it takes nothing new | 2048. 0 is no limit |
 | `paths` | `root` | the path in which all repositories lie, as every agent names it. You can change it while no path is stored | `/workspace` |
 | `log` | `level` | `debug`, `info`, `warn` or `error` | `info` |

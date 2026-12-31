@@ -281,6 +281,9 @@ func TestStore_commands(t *testing.T) {
 	}
 	r.stop()
 	help := done(t, r.dir, "store", "help")
+	if _, said := command(t, r.dir, "store", "nonsense"); !strings.Contains(help, "Stop grelotd before") || !strings.Contains(said, "grelotd store help") {
+		t.Errorf("the commands are not named as one types them:\n%s\n%s", help, said)
+	}
 	for _, c := range []struct{ name, args, says string }{
 		{"check", "", "grelot: in order."},
 		{"backup", "", "grelot-"},
@@ -290,7 +293,7 @@ func TestStore_commands(t *testing.T) {
 		{"reset", "grelot", "new and empty"},
 		{"confirm", "grelot", ""},
 	} {
-		if !strings.Contains(help, "grelot store "+c.name) {
+		if !strings.Contains(help, "grelotd store "+c.name) {
 			t.Errorf("store help does not know %s:\n%s", c.name, help)
 		}
 		args := []string{"store", c.name}

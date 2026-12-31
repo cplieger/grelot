@@ -300,8 +300,12 @@ func TestSettings_checks(t *testing.T) {
 			return err
 		}, 1},
 	} {
-		if bad, is := errors.AsType[errcode.FieldErrors](set(c.do)); !is || len(bad) != c.fields {
+		bad, is := errors.AsType[errcode.FieldErrors](set(c.do))
+		if !is || len(bad) != c.fields {
 			t.Errorf("%s: %v", name, bad)
+		}
+		if name == "a time zone" && bad[0].Code != errcode.FieldMalformed {
+			t.Errorf("a name that is no time zone is %s", bad[0].Code)
 		}
 	}
 	now, err := h.Now(t.Context())

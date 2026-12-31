@@ -42,7 +42,7 @@ var helps = map[string]string{
 	sqlitestore.CondLogLong:  "the log of the store does not get shorter, as on a slow disk: start the server again if it stays so",
 
 	backup.CondFolderGone: "the folder for the backups is not there: mount it again",
-	backup.CondFailed:     "the last backup has failed: look for backup.failed in the log. The next try comes within an hour",
+	backup.CondFailed:     "the last backup has failed: look for backup.failed in the log. The next try comes after 15 minutes",
 	backup.CondLate:       "the backup of the last night is late: look for backup.failed in the log",
 	backup.CondOldStay:    "a backup that is too old cannot be removed, so the folder grows: delete it by hand, or let the server write there",
 }

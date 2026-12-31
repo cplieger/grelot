@@ -83,7 +83,7 @@ func NewSettings() *Settings {
 			Name: "general", Default: func() General { return General{TimeZone: "UTC"} },
 			Check: func(f settings.Findings, g General) {
 				if _, err := time.LoadLocation(g.TimeZone); err != nil || g.TimeZone == "" || g.TimeZone == "Local" {
-					f.Refuse("time_zone", errcode.FieldUnknown, "time_zone")
+					f.Refuse("time_zone", errcode.FieldMalformed, "time_zone")
 				}
 			},
 		},

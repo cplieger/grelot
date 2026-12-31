@@ -1976,6 +1976,51 @@
         ],
         "type": "object"
       },
+      "Envelope.person_required": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "person_required",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.repository_taken": {
         "additionalProperties": true,
         "properties": {
@@ -16999,7 +17044,7 @@
         "x-adapter": "settingsapi"
       },
       "put": {
-        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. Only a person keeps fewer. They are:\n\n- `hour`: the hour of the backup of the night, 2 at first.\n- `nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",
+        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. Only a person keeps fewer, or has a kind made again of which none was kept: the next backup removes the older ones. They are:\n\n- `hour`: the hour of the backup of the night, 2 at first.\n- `nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",
         "operationId": "settings.backups.save",
         "parameters": [
           {
@@ -17159,11 +17204,15 @@
                       "loopback_only": "#/components/schemas/Envelope.loopback_only",
                       "not_for_helpers": "#/components/schemas/Envelope.not_for_helpers",
                       "not_registered": "#/components/schemas/Envelope.not_registered",
+                      "person_required": "#/components/schemas/Envelope.person_required",
                       "taken": "#/components/schemas/Envelope.taken"
                     },
                     "propertyName": "code"
                   },
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.person_required"
+                    },
                     {
                       "$ref": "#/components/schemas/Envelope.not_for_helpers"
                     },
@@ -17191,6 +17240,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "person_required",
               "not_for_helpers",
               "not_registered",
               "taken",
@@ -17349,7 +17399,6 @@
                     "code": {
                       "enum": [
                         "secret_in_the_open",
-                        "person_shortens",
                         "settings_file_foreign"
                       ]
                     },
@@ -17363,7 +17412,6 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "secret_in_the_open",
-              "person_shortens",
               "settings_file_foreign"
             ]
           },
@@ -17531,6 +17579,12 @@
           "operation": "settings.backups.save.check"
         },
         "x-max-body-bytes": 65536,
+        "x-person-only": {
+          "actions": [
+            "keep_fewer_backups"
+          ],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
         "x-resend": {
           "by": "tag"
         }
@@ -17878,7 +17932,6 @@
                     "code": {
                       "enum": [
                         "secret_in_the_open",
-                        "person_shortens",
                         "settings_file_foreign"
                       ]
                     },
@@ -17892,7 +17945,6 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "secret_in_the_open",
-              "person_shortens",
               "settings_file_foreign"
             ]
           },
@@ -20347,7 +20399,7 @@
     },
     "/api/settings/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
         "operationId": "settings.import",
         "parameters": [
           {
@@ -27681,6 +27733,12 @@
       "no_effect": true,
       "remediation": "Paths are stored that begin with this. It can be changed only while there are none.",
       "status": 422
+    },
+    "person_required": {
+      "no_effect": true,
+      "pre_lookup": true,
+      "remediation": "Do this from a signed-in session; an API key cannot.",
+      "status": 403
     },
     "person_shortens": {
       "no_effect": true,

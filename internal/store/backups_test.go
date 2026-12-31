@@ -362,6 +362,19 @@ func TestOpen_old(t *testing.T) {
 	}
 }
 
+// A disk that does not give the file back has lost the store, as one that gives back something else.
+func TestOpen_unreadableDisk(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	h.agent("ann", "/workspace/x")
+	h.stop()
+	file := filepath.Join(h.dir, "sqlite-live", "grelot.db")
+	ok(t, errors.Join(os.Remove(file), os.Symlink("/proc/self/mem", file))) // its start cannot be read: EIO
+	if _, err := store.Open(t.Context(), store.Config{Dir: h.dir, Version: "test"}); !store.Lost(err) {
+		t.Errorf("Open() = %v, want what is lost", err)
+	}
+}
+
 // Nobody knows how many numbers a lost store has given out since its backup: the older that is, the further on they go.
 func TestBackup_numbersAfterALoss(t *testing.T) {
 	t.Parallel()

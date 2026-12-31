@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -48,7 +47,10 @@ func (s *Server) Run(ctx context.Context) error {
 		over := make(chan struct{})
 		go func() {
 			defer close(over)
-			s.backupNights(nights)
+			s.backups.Nights(nights, func() (int, *time.Location) {
+				set := s.set.Load()
+				return int(set.Backups.Hour), set.Zone
+			})
 		}()
 		defer func() { stop(); <-over }()
 	}
@@ -92,21 +94,6 @@ func (s *Server) pass(ctx context.Context) {
 		s.numbers.passed.Set(float64(s.now().Unix()))
 	}
 	s.clock.Set(saves)
-}
-
-// backupNights makes the backup of each night at the hour of the settings, in their time zone.
-func (s *Server) backupNights(ctx context.Context) {
-	for ctx.Err() == nil {
-		set := s.set.Load()
-		wait := time.Until(s.backups.Next(ctx, time.Now().In(set.Zone), int(set.Backups.Hour)))
-		if wait <= 0 && ctx.Err() == nil {
-			_, _ = s.backups.Run(ctx, backup.Nightly, "") // the library has logged it
-			wait = beat
-		}
-		if !rests(ctx, min(wait, time.Hour)) {
-			return
-		}
-	}
 }
 
 // untilNight is how long it is from now to the night after a time. It is over at once when the clock was set back since.
