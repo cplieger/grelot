@@ -1,0 +1,60 @@
+//go:build linux
+
+package server
+
+import (
+	"log/slog"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// A machine that calls too often is refused before any handler runs, and the log says which one it was.
+func TestLog_keyRate(t *testing.T) {
+	limit, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{Burst: 1, Interval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := &output{}
+	k := keyRate{limit, &Server{log: slog.New(slog.NewJSONHandler(log, nil))}}
+	for i, want := range []bool{true, false} {
+		if _, ok := k.Take("machine:one"); ok != want {
+			t.Errorf("call %d is taken: %t", i+1, ok)
+		}
+	}
+	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, `"msg":"calls.call.refused","code":"rate_limited","key":"machine:one"`) {
+		t.Errorf("the log says %q", got)
+	}
+}
+
+// What only the time brings: a wake that did not arrive goes out again, nobody reacts to it, and another session takes the name.
+func TestLog_wakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(time.Millisecond)
+		l.register("ann", "eve")
+		l.send()
+		time.Sleep(2 * time.Second)
+		l.wait(false)
+		l.got.Store("") // it did not arrive
+		l.wait(false)
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		say[wire.Me](l, "another", "POST", "/api/register", wire.Register{Name: "eve", Description: "works"})
+		for _, want := range []string{
+			`"msg":"agents.agent.woken","agent":"eve","via":"watcher","attempt":"first","new":1,"item_id":1,"delay_seconds":2`,
+			`"msg":"agents.agent.woken","agent":"eve","via":"watcher","attempt":"repeat","new":1,"item_id":1,"delay_seconds":2`,
+			`"msg":"agents.agent.unanswered","agent":"eve"`,
+			`"msg":"agents.name.moved","agent":"eve"`,
+		} {
+			if n := strings.Count(l.log.String(), want); n != 1 {
+				t.Errorf("%s stands %d times in\n%s", want, n, l.log.String())
+			}
+		}
+	})
+}

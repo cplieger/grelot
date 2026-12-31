@@ -11,7 +11,6 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
-	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
@@ -54,7 +53,7 @@ func isPerson(ctx context.Context) bool { return callerOf(ctx).as.ID == rule.Use
 // whoSaves is who stands in the history.
 func whoSaves(ctx context.Context) string {
 	if isPerson(ctx) {
-		return "user"
+		return userName
 	}
 	me := callerOf(ctx)
 	if me.as.Name == "" {
@@ -73,20 +72,18 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 	return settingsapi.Adapter(settingsapi.Set{
 		Name: "settings", Settings: sections.All, Read: access, Save: access, Who: whoSaves,
 		File:   func() (*sqlitestore.DB, error) { return s.store.DB(), nil },
-		Landed: func(ctx context.Context) error { return s.takeOver(ctx) },
+		Landed: func(ctx context.Context) error { return s.landed(ctx) },
 		Rows: []settingsapi.Row{
-			&settingsapi.Section[store.General, settingsapi.NoSecrets]{Section: sections.General, Title: "General"},
+			&settingsapi.Section[store.General, settingsapi.NoSecrets]{Section: sections.General, Title: "General", Saved: sectionSaved[store.General]("general", nil)},
 			&settingsapi.Section[store.Keeping, settingsapi.NoSecrets]{
 				Section: sections.Keeping, Title: "How long things stay", Rule: rules.keeping,
 				Codes: []errcode.Code{codePersonOnly}, Warns: []errcode.Code{codeEndsMessages, codeEndsEveryone, codeEndsWork, codeEndsRecord, codeEndsVersions, codeEndsNames, codeEndsWaiting},
-				Saved: func(ctx context.Context, tx *sqlitestore.Tx, _ settings.Stored[store.Keeping]) error {
-					return s.store.Resettle(ctx, tx)
-				},
+				Saved: sectionSaved[store.Keeping]("keeping", func(ctx context.Context, tx *sqlitestore.Tx) error { return s.store.Resettle(ctx, tx) }),
 			},
-			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store"},
-			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Removes: func(_, now backupapi.Settings) bool { return keepsFewer(s.set.Load().Keep, store.Keep(now, nil)) }, RemoveAction: "keep_fewer_backups", SaveAccess: access},
-			&settingsapi.Section[store.Paths, settingsapi.NoSecrets]{Section: sections.Paths, Title: "Shared paths", Rule: rules.paths, Codes: []errcode.Code{codePathsStored}, Warns: []errcode.Code{codePathsStored}},
-			&settingsapi.Section[store.Log, settingsapi.NoSecrets]{Section: sections.Log, Title: "Log"},
+			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store", Saved: sectionSaved[store.Size]("store", nil)},
+			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Removes: func(_, now backupapi.Settings) bool { return keepsFewer(s.set.Load().Keep, store.Keep(now, nil)) }, RemoveAction: "keep_fewer_backups", SaveAccess: access, Saved: sectionSaved[backupapi.Settings]("backups", nil)},
+			&settingsapi.Section[store.Paths, settingsapi.NoSecrets]{Section: sections.Paths, Title: "Shared paths", Rule: rules.paths, Codes: []errcode.Code{codePathsStored}, Warns: []errcode.Code{codePathsStored}, Saved: sectionSaved[store.Paths]("paths", nil)},
+			&settingsapi.Section[store.Log, settingsapi.NoSecrets]{Section: sections.Log, Title: "Log", Saved: sectionSaved[store.Log]("log", nil)},
 		},
 	})
 }

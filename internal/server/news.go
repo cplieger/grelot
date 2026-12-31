@@ -82,6 +82,9 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 		s.sessions.gave(me.on, false)
 		return out, err
 	}
+	if q.WaitMS > 0 && in.Entries[0].Wakes {
+		s.nudged(ctx, me.on, viaInbox, false)
+	}
 	out.Page = pageOf(in.Given)
 	return out, nil
 }

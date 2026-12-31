@@ -72,11 +72,17 @@ func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, err
 		switch {
 		case err != nil:
 		case a.ID != 0:
-			err = w.comeBack(ctx, a, on, same)
+			switch err = w.comeBack(ctx, a, on, same); {
+			case !a.Ended.IsZero():
+				w.happened("agents.name.came_back", "agent", a.Name, "moved", !same)
+			case !same:
+				w.happened("agents.name.moved", "agent", a.Name)
+			}
 		case d.Description == "":
 			err = invalid("description", errcode.FieldRequired)
 		default:
 			a.ID, err = w.newAgent(ctx, on, d.Name)
+			w.happened("agents.name.began", "agent", d.Name, "tool", on.Tool)
 		}
 		if err != nil {
 			return Agent{}, err
@@ -215,6 +221,7 @@ func (w work) rename(ctx context.Context, me Agent, name string) error {
 	if err != nil {
 		return err
 	}
+	w.happened("agents.name.changed", "agent", name, "was", me.Name)
 	return w.run(ctx, "update agents set name = ? where id = ?", name, me.ID)
 }
 

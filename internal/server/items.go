@@ -22,9 +22,10 @@ import (
 )
 
 const (
-	pathItems = "/items"
-	fieldTask = "task"
-	fieldIdea = "idea"
+	pathItems  = "/items"
+	fieldTask  = "task"
+	fieldIdea  = "idea"
+	fieldFirst = "first"
 
 	fieldTitle  = "title"
 	fieldText   = "text"
@@ -240,10 +241,10 @@ func onlyAnswers(b *wire.NewItem) error {
 		{"everyone", b.Everyone, errcode.FieldDuplicate},
 		{"title", b.Title != "", errcode.FieldUnknown},
 		{"keep_ms", b.KeepMS != 0, errcode.FieldUnknown},
-		{"document", b.Document, errcode.FieldUnknown},
+		{kindDocument, b.Document, errcode.FieldUnknown},
 		{fieldTask, b.Task, errcode.FieldUnknown},
 		{fieldIdea, b.Idea, errcode.FieldUnknown},
-		{"first", b.First, errcode.FieldUnknown},
+		{fieldFirst, b.First, errcode.FieldUnknown},
 		{"needs", b.Needs != nil, errcode.FieldUnknown},
 		{"inside", b.Inside != nil, errcode.FieldUnknown},
 		{"ask", askOf(&b.Asking) != nil, errcode.FieldUnknown},
@@ -458,7 +459,7 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 		out.Version = new(versionOf(v))
 	}
 	for _, s := range got.Said {
-		out.UserSaid = append(out.UserSaid, wire.Word{At: s.Created, Who: "user", Line: s.Line})
+		out.UserSaid = append(out.UserSaid, wire.Word{At: s.Created, Who: userName, Line: s.Line})
 	}
 	if got.More {
 		out.Next = out.Inside[len(out.Inside)-1].ID

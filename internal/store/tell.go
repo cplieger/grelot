@@ -143,7 +143,7 @@ func (w work) told(ctx context.Context, id int64, news []rule.News, cannot []int
 }
 
 func (w work) addNews(ctx context.Context, item int64, n rule.News) error {
-	return w.run(ctx, "insert into news(agent, item, why, wakes) values(?, ?, ?, ?)", n.Agent, item, n.Why, n.Wakes)
+	return w.run(ctx, "insert into news(agent, item, why, wakes, came_at) values(?, ?, ?, ?, ?)", n.Agent, item, n.Why, n.Wakes, w.now)
 }
 
 func (p *Posted) add(a Agent, n rule.News, old string) {

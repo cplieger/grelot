@@ -73,10 +73,7 @@ func (s *Server) Run(ctx context.Context) error {
 func (s *Server) pass(ctx context.Context) {
 	err := s.store.Beat(ctx)
 	saves := err == nil
-	names, nameErr := s.store.EndNames(ctx)
-	for _, n := range names {
-		s.log.InfoContext(ctx, "names.name.ended", "name", n.Name)
-	}
+	_, nameErr := s.store.EndNames(ctx)
 	workErr := s.store.Due(ctx)
 	roots, rootErr := s.store.Sweep(ctx)
 	if len(roots) > 0 {

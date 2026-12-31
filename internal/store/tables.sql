@@ -196,7 +196,7 @@ create table news(
   id integer primary key autoincrement,
   agent integer not null references agents(id) on delete no action,
   item integer not null references items(id) on delete cascade,
-  why text not null, wakes integer not null check(wakes in (0, 1)),
+  why text not null, wakes integer not null check(wakes in (0, 1)), came_at integer not null,
   printed_at integer, page integer,
   unique(item, agent),
   check((printed_at is null) = (page is null))

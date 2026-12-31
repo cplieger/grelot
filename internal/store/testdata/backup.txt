@@ -6,7 +6,7 @@ machines: id, name, key = NULL, created_at
 moves: id, item, happened_at, who, what, words
 names: name, agent, until_at
 needs: id, item, needed, day_at, words, met_at, dropped_at
-news: id, agent, item, why, wakes, printed_at, page
+news: id, agent, item, why, wakes, came_at, printed_at, page
 places: id, agent, path, item, wakes, copy
 receivers: item, agent
 repositories: path, address

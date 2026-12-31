@@ -105,7 +105,7 @@ func New(c Config) (*Server, error) {
 	s.api, err = httpwire.New(table, bindings,
 		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log), httpwire.WithSealer(c.Sealer),
 		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil })}),
-		httpwire.WithGuard(s.guard), httpwire.WithKeyRate(rate), httpwire.WithHold(newOpen().hold),
+		httpwire.WithGuard(s.guard), httpwire.WithKeyRate(keyRate{rate, s}), httpwire.WithHold(s.holdOne(newOpen())),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string {
 			me, ok := p.Ext().(*caller)
 			if !ok {
@@ -236,6 +236,17 @@ const (
 )
 
 func newOpen() *open { return &open{by: map[string]int{}} }
+
+// holdOne is [open.hold], and says in the log when that refuses.
+func (s *Server) holdOne(o *open) func(*http.Request) (func(), *httpwire.Error) {
+	return func(r *http.Request) (func(), *httpwire.Error) {
+		release, refusal := o.hold(r)
+		if refusal != nil {
+			s.refused(r.Context(), r.URL.Path, callerOf(r.Context()), refusal)
+		}
+		return release, refusal
+	}
+}
 
 // hold counts one that waits. An inbox that is only read does not.
 func (o *open) hold(r *http.Request) (release func(), refusal *httpwire.Error) {

@@ -570,12 +570,18 @@ func TestReset_removesNoBackup(t *testing.T) {
 // sets writes the section of the backups into a store that is closed.
 func sets(t *testing.T, dir, body string) {
 	t.Helper()
+	alter(t, dir, "insert into settings_sections(name, body, at, who, tag, was, mark) values('backups', ?1, 1, 'user', 'x', '', '') on conflict do update set body = ?1", body)
+}
+
+// alter runs a statement on a store that is closed.
+func alter(t *testing.T, dir, query string, args ...any) {
+	t.Helper()
 	s, err := store.Open(t.Context(), store.Config{Dir: dir, Version: "v9.8.7"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, "insert into settings_sections(name, body, at, who, tag, was, mark) values('backups', ?1, 1, 'user', 'x', '', '') on conflict do update set body = ?1", body)
+		_, err := tx.ExecContext(ctx, query, args...)
 		return err
 	})
 	if err = errors.Join(err, s.Close(t.Context())); err != nil {

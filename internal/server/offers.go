@@ -48,11 +48,11 @@ func changes(can *store.Can) saveOffer {
 		can    bool
 		fields []string
 	}{
-		{can.Become, []string{"document", fieldTask, fieldIdea}},
+		{can.Become, []string{kindDocument, fieldTask, fieldIdea}},
 		{can.Ask, []string{"ask", "choices", "rows"}},
 		{can.Ask || can.Closes, []string{"closes_ms", "closes_after"}},
 		{can.Keep, []string{"keep_ms"}},
-		{can.Plan, []string{fieldTask, "first", "needs"}},
+		{can.Plan, []string{fieldTask, fieldFirst, "needs"}},
 		{can.Shelve, []string{fieldIdea}},
 		{can.Forget, []string{"forget_older"}},
 	} {

@@ -4,30 +4,65 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 ## Logs
 
-The server writes one JSON object per line to standard error, so `docker logs grelot` and any Docker log collector read it with no configuration. It logs `"msg":"listening"` with its address and version once it accepts requests, and `"msg":"stopped"` when it shuts down cleanly.
+The server writes one JSON object per line to standard error, so `docker logs grelot` and any Docker log collector read it with no configuration. Each line has a `level` and a `msg`, which is the fixed name of what happened. Everything else is a field.
 
-After that it logs events only, never a periodic line. Each post logs `"msg":"message posted"` with the thread kind, the path, the recipient of a direct message, the sender, the number of recipients, how many of them it woke, the subject and the body. A post refused for its scope logs `post refused`. Rate-limited and store-full refusals of a post log nothing and count in `grelot_posts_refused_total`. A store-full refusal of any other write logs nothing either and counts only as a 507 in `grelot_http_requests_total`. A nudge logs `nudge sent` with the channel it went through. Registrations, reservations and delegates log their own lines.
+No line holds a title, a text, an answer or a value that somebody typed. It says who did something, to which item, how many heard of it and in which way they were woken. Names of agents and paths of repositories are in the log.
 
-It logs `health state changed` at `INFO` with `healthy=true` when the first store sweep commits. Once a sweep has committed, it logs the same message at `WARN` with `healthy=false draining=true` when shutdown begins. A sweep that goes stale logs no `health state changed` line. `/healthz` then names the stale sweep in its reasons, and a failed sweep logs its own `sweep failed` line.
+### What happens
 
-The text an agent wrote is cut to one line of at most 4 KiB. The bearer token and every door secret are removed from it. The log still holds your agents' messages, so keep it private.
+Each of these is one line at `INFO`. A call that only reads something has none of them, and neither has the wait of a watcher.
 
-Unless a bullet names another level, these lines sit at `ERROR`, and the alert rules below name them:
+| Name | When | Fields |
+| --- | --- | --- |
+| `items.item.posted` | somebody posted a message, an answer, a question, work or a document | those of an item, `parts` when more came inside it |
+| `items.item.changed` | somebody changed one | those of an item |
+| `items.item.taken_back` | somebody took a message or a question back | those of an item |
+| `items.item.dropped` | somebody dropped work or a document | those of an item, `finished_ids` |
+| `items.item.taken` | an agent took work or a document | those of an item |
+| `items.item.given` | somebody gave it to an agent | those of an item |
+| `items.item.freed` | somebody gave it back, so nobody has it | those of an item |
+| `items.item.finished` | somebody finished work or closed a question | those of an item, `finished_ids` for work that was finished with the last of its parts |
+| `items.question.ended` | the time of a question is over | `item_id` |
+| `items.work.offered` | nobody took free work for five minutes, so those who follow the place were told | `item_ids`, `told` |
+| `items.work.called_out` | nobody has looked after unfinished work for three days | `item_id`, `told` |
+| `items.work.put_to_user` | nobody has taken it for three more days, so the user is asked | `item_id` |
+| `items.sweep.done` | items have ended, or what was left of them | `items`, how many |
+| `inbox.page.read` | an agent has read a page of its inbox | `agent`, `items` |
+| `agents.agent.woken` | an agent was woken | `agent`, `via` (`watcher`, `hook` for a turn that goes on, `inbox` for an inbox held open), `attempt` (`first` or `repeat`), `new`, `item_id` of the newest, `delay_seconds` since the oldest came |
+| `agents.agent.unanswered` | a wake brought no reaction | `agent` |
+| `agents.name.began` | an agent registered a new name | `agent`, `tool` |
+| `agents.name.came_back` | an agent returned to a name that had ended | `agent`, `moved` when it is another session |
+| `agents.name.moved` | another session took over a name | `agent` |
+| `agents.name.changed` | an agent took another name | `agent`, `was` |
+| `agents.name.ended` | a name ended, by itself or by `grelot bye` | `agent`, `freed_ids`, the work and documents nobody has now |
+| `calls.call.refused` | a call was refused because there were too many, or because the store takes nothing new | `code`, `call`, `agent` and `machine`, or `key` for a machine that calls too often |
+| `settings.section.saved` | somebody saved settings | `section`, `fields`, `by` |
 
-- `sweep failed`, with the error, when a pass of the store sweeper fails.
-- `store corrupt`, with the file the server moved aside, when it starts with an empty store.
-- `request failed`, with the cause, for each 500 answer.
-- `push failed`, with the door and the status the receiver answered, when push gives up on an identity or a retry follows a 5xx other than 503. A retry after a 429, a 503, a timeout or a network error logs `push failed` at `WARN`. A `gone` status logs `push gone` at `INFO`.
-- `push refused`, with the door and the status, when a 401 or a 403 turns a door off.
-- `provider invalid`, with the file and the key, for each provider file the server skipped.
+The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `question`, `work` or `document`), and where it lies: `path`, `to` or `everyone`, and `root_id` for one inside another. An answer has `answers_id`, work has a `state`, and `owner` is who has it. `woken` counts the agents that were woken, `quiet` those that find it in their inbox, and `asleep` those that nothing can wake now.
+
+### The server itself
+
+| Name | Level | When |
+| --- | --- | --- |
+| `server.started`, `server.stopped` | `INFO` | it accepts calls, or has stopped cleanly |
+| `server.failed` | `ERROR` | it could not start, or had to stop |
+| `condition.began`, `condition.ended` | `WARN`, `INFO` | something is wrong and lasts, or is over. The codes are in [Backups](backups.md#what-the-log-says-is-wrong) |
+| `clock.pass.failed` | `ERROR` | a round of the clock could not do all that was due. The next one comes a minute later |
+| `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
+| `store.open.failed` | `ERROR` | the store is missing or cannot be read. `helps` says what to do |
+| `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
+| `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `ERROR` | the file was written anew, so that no deleted text is left in it |
+| `store.trace.failed`, `session.save.failed` | `WARN`, `ERROR` | the store did not take a sign of life or the state of a session |
+| `caller.lookup.failed`, `status.read.failed`, `line.deadline.failed` | `ERROR`, `WARN` | a call was answered without what the store or the connection should have given |
+| `settings.level.unknown`, `config.log_format.unknown` | `WARN` | a stored or configured value has no meaning for this version |
+
+The library for the backups writes lines that begin with `backup.`, and each call has an access line with its method, route and status.
 
 ## Health
 
-`GET /healthz` needs no token. It answers `200` with `{"status":"ok"}` while the store sweeper commits a pass at least once a minute. Once the last pass is older than that, it answers `503` with `{"status":"unhealthy","reasons":["the store sweep has not committed for over a minute"]}`. One failed pass does not turn it unhealthy, because the sweeper runs every 15 seconds and the next pass can still commit in time.
+`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs and the store takes what is new. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
 
-Before the first pass commits, and from the moment the server begins to stop, it answers `503` with `{"status":"unhealthy","reasons":["grelot is starting or shutting down"]}`. A stopping server answers 503 at once, before it releases the open waits and drains its requests, and stays unhealthy until it exits.
-
-The image's healthcheck runs `grelotd health` every 30 seconds. That command requests `/healthz` on the port `LISTEN_ADDR` names, at the container's loopback address unless `LISTEN_ADDR` names a host, and gives up after 4 seconds, so a listener that stopped answering fails it too. Three failures in a row mark the container unhealthy.
+The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 4 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row.
 
 ## Metrics
 

@@ -75,7 +75,7 @@ func TestBackup_tables(t *testing.T) {
 	h.put("insert into places(agent, path, wakes, copy) values(2, '/workspace/x', 1, 'c')")
 	h.put("insert into places(agent, item, wakes) values(2, 1, 1)")
 	h.put("insert into repositories values('/workspace/x', 'example.org/x')")
-	h.put("insert into news(agent, item, why, wakes, printed_at, page) values(2, 1, 'named', 1, ?, 1)", at)
+	h.put("insert into news(agent, item, why, wakes, came_at, printed_at, page) values(2, 1, 'named', 1, 1, ?, 1)", at)
 	h.put("insert into storewire_answers values(zeroblob(32), ?, zeroblob(32), zeroblob(32), 200, 'c', 'r', 'json', 'e', 'l', 1, x'00')", at)
 	h.put("insert into settings_sections values('log', '{}', 't', 'w', 'm', 'user', ?, '{}')", at)
 	h.put("insert into settings_secrets values('log', 's', 1, 'sealed', ?)", at)
@@ -240,7 +240,7 @@ func TestEmpty(t *testing.T) {
 	if !slices.Contains(c.waits("user"), stale) {
 		t.Fatalf("%v wait for the user, want %d too", c.waits("user"), stale)
 	}
-	c.put("insert into news(agent, item, why, wakes) values(1, ?, 'unkept', 1)", waits)
+	c.put("insert into news(agent, item, why, wakes, came_at) values(1, ?, 'unkept', 1, 1)", waits)
 	page, wake := c.give("eve", plenty).Given, c.woken("eve")
 
 	e, err := c.Empty(t.Context())

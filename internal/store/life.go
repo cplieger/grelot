@@ -240,6 +240,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	if err != nil {
 		return g, err
 	}
+	w.happened("agents.name.ended", "agent", name, "freed_ids", append([]int64{}, g.Free...)) // [] and not null
 	return g, w.calledAtOnce(ctx, g.Free, id)
 }
 

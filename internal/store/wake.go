@@ -42,6 +42,28 @@ func (s *Store) Newest(ctx context.Context, agent int64) (int64, error) {
 	})
 }
 
+// Cause is what wakes an agent.
+type Cause struct {
+	Name   string    // of the agent
+	Oldest time.Time // when the oldest of it came
+	Item   int64     // the newest of it
+	News   int       // how much of it there is
+}
+
+// Cause is what wakes the agent of a session now.
+func (s *Store) Cause(ctx context.Context, on Session) (Cause, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (c Cause, err error) {
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return c, err
+		}
+		var oldest maybe
+		_, err = scanned(ctx, w, []any{&c.News, &oldest, &c.Item}, "select count(*), min(n.came_at), coalesce(max(n.item), 0)"+unreadWakes, me.ID)
+		c.Name, c.Oldest = me.Name, oldest.Time
+		return c, err
+	})
+}
+
 // Took notes that the watcher of a session has a wake. A wake of another store is none.
 func (s *Store) Took(ctx context.Context, on Session, wake Wake) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
@@ -73,8 +95,15 @@ func (s *Store) NoReaction(ctx context.Context, on Session, wake Wake) error {
 		if err := w.marked(ctx, wake.Mark); err != nil {
 			return err
 		}
-		_, err := w.life(ctx, on, `update agents set missed_at = signalled_at, ends_at = ?2 + ?4
-			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at`, wake.Number, w.forNames())
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return err
+		}
+		name, silent, err := one[string](ctx, w, `update agents set missed_at = signalled_at, ends_at = ?2 + ?4
+			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at returning name`, me.ID, w.now, wake.Number, w.forNames())
+		if err == nil && silent {
+			w.happened("agents.agent.unanswered", "agent", name)
+		}
 		return err
 	})
 }

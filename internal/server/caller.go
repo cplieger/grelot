@@ -24,8 +24,9 @@ type caller struct {
 	machine string
 	as      store.Agent // nobody while the call is about the session itself
 	helper  string
-	passive bool // the program asks by itself
-	unasked bool // a program reads the answer, and no agent
+	passive bool           // the program asks by itself
+	unasked bool           // a program reads the answer, and no agent
+	saved   []savedSection // of the settings, by this call
 }
 
 func (c *caller) who() rule.Who { return rule.Who{Agent: c.as.ID, Helper: c.helper} }

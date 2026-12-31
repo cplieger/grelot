@@ -444,6 +444,9 @@ func TestStore_nearlyFull(t *testing.T) {
 			t.Errorf("%s of %s: %q, want %q", c.method, c.at, got, c.want)
 		}
 	}
+	if n := strings.Count(l.log.String(), `"msg":"calls.call.refused","call":"items.create","code":"store_takes_nothing_new","agent":"ann","machine":"one"`); n != 2 {
+		t.Errorf("the log has %d of two posts that were refused", n)
+	}
 	for range 20 { // more than any hole in the file
 		if got := refused("user", "POST", "/api/items", wire.NewItem{Answers: doc.Item.ID, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 3000))}, ""); got != "" {
 			t.Errorf("the user cannot answer any more: %s", got)

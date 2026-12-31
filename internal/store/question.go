@@ -325,6 +325,7 @@ func (w work) questionEnds(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
+	w.happened("items.question.ended", "item_id", id)
 	return w.reckonAll(ctx, "select root from items where id = ?", id)
 }
 

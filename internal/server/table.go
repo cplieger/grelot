@@ -85,8 +85,10 @@ func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P,
 	a, err := h(s, ctx, me, c)
 	if err != nil {
 		var nothing A
+		s.refused(ctx, r.Name, me, err)
 		return nothing, refusal(err, r)
 	}
+	s.happened(ctx, r, me, a)
 	if says, ok := any(&a).(interface{ Say(*wire.Status) }); ok && !r.Keyed {
 		says.Say(s.status(ctx, me))
 	}

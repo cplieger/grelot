@@ -109,6 +109,7 @@ func (s *Store) Printed(ctx context.Context, on Session, g Given) error {
 		if err != nil {
 			return err
 		}
+		w.happened("inbox.page.read", "agent", me.Name, "items", len(read))
 		return w.reckonAll(ctx, privateRoots, list(read)) // they may have waited for this one
 	})
 }

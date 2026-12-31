@@ -42,7 +42,7 @@ func TestWhoCanRead(t *testing.T) {
 	// Whatever goes wrong elsewhere, nobody gets news of what it cannot read.
 	for _, i := range items {
 		for reader := range i.readers {
-			c.put("insert into news(agent, item, why, wakes) values(?, ?, 'planted', 1) on conflict do nothing", c.id[reader], i.id)
+			c.put("insert into news(agent, item, why, wakes, came_at) values(?, ?, 'planted', 1, 1) on conflict do nothing", c.id[reader], i.id)
 		}
 	}
 	type way struct {
@@ -201,7 +201,7 @@ func TestWhoCanRead_wake(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
-	c.put("insert into news(agent, item, why, wakes) values(?, ?, 'planted', 1)", c.id["joe"], private)
+	c.put("insert into news(agent, item, why, wakes, came_at) values(?, ?, 'planted', 1, 1)", c.id["joe"], private)
 	if c.wake("joe") {
 		t.Error("joe was woken by what it cannot read")
 	}

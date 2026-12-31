@@ -105,6 +105,7 @@ func (w work) tellsFree(ctx context.Context, root int64) error {
 		}
 		err = cmp.Or(knowErr, w.says(ctx, id, tell, rule.Frees))
 	}
+	w.happened("items.work.offered", "item_ids", free, "told", len(told))
 	return err
 }
 
@@ -144,6 +145,7 @@ func (w work) callsOut(ctx context.Context, root int64) error {
 		return err
 	}
 	news, _ := e.Heard()
+	w.happened("items.work.called_out", "item_id", root, "told", len(news))
 	return w.says(ctx, root, news, rule.Unkept)
 }
 
@@ -156,6 +158,7 @@ func (w work) asksUser(ctx context.Context, root int64) error {
 	if err != nil {
 		return err
 	}
+	w.happened("items.work.put_to_user", "item_id", root)
 	return w.says(ctx, root, []rule.News{{Agent: rule.User, Wakes: true}}, rule.Unkept)
 }
 

@@ -100,7 +100,8 @@ func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error
 	if err != nil || wake.Number == 0 {
 		return "", err
 	}
-	switch w.give(wake, b.Exits) {
+	gives := w.give(wake, b.Exits)
+	switch gives {
 	case 0:
 		return "", nil
 	case 1:
@@ -108,6 +109,7 @@ func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error
 	default:
 		s.numbers.wakes.Inc(wakeAgain)
 	}
+	s.nudged(ctx, w.on, viaWatcher, gives > 1)
 	return wakeOf(wake), nil
 }
 
@@ -174,6 +176,9 @@ func (s *Server) hold(ctx context.Context, me *caller, c call[none, none, wire.E
 	s.noted(ctx, s.turn(ctx, me.on, goesOn))
 	if err != nil || c.Body.Last {
 		return wire.Held{}, err
+	}
+	if goesOn {
+		s.nudged(ctx, me.on, viaHook, false)
 	}
 	return wire.Held{Hold: goesOn, WatcherGone: s.sessions.tellGone(me.on)}, nil
 }
