@@ -317,7 +317,7 @@ func TestBack_sameKey(t *testing.T) {
 }
 
 // "Until somebody has confirmed the settings the app deletes nothing by age or number": after a restore everything stays, also a
-// name and an item with a lifetime of its own, however long that takes, and every backup. With the yes the old times count at once.
+// name and an item with a lifetime of its own, however long that takes, and every backup. After the yes there is a day to put a time right.
 func TestBackup_asksForTheSettings(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
@@ -346,18 +346,20 @@ func TestBackup_asksForTheSettings(t *testing.T) {
 		pass(10 * day)
 	}
 	there(1)
-	now, err := c.Now(t.Context())
-	ok(t, err)
 	goesBy, err := c.Keeping(t.Context())
 	ok(t, err)
 	c.stop()
 	keep := store.Config{Dir: c.dir, Now: c.now, Version: "test"}.Kept(t.Context())
 	c.open()
-	if keep[store.FileName].Nightly < 1000 || goesBy != (rule.Keeping{}) || now.Invalid {
+	if keep[store.FileName].Nightly < 1000 || goesBy != (rule.Keeping{}) {
 		t.Errorf("nobody has seen the settings, and it goes by %+v and keeps %+v", goesBy, keep)
 	}
-	ok(t, c.Confirm(t.Context()))
-	pass(0)
+	c.yes()
+	for range 23 {
+		pass(time.Hour)
+	}
+	there(1)
+	pass(2 * time.Hour)
 	there(0)
 }
 

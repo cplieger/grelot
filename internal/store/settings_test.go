@@ -23,19 +23,32 @@ func (h *home) keeps(k store.Keeping) {
 	h.t.Helper()
 	ok(h.t, h.DB().Save(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		section := h.Settings().Keeping
-		was, err := section.Get(ctx, tx)
+		was, err := section.Stored(ctx, tx)
 		if err == nil {
 			_, err = section.Set(ctx, tx, "user", settings.Input[store.Keeping]{Tag: was.Tag, Value: k})
 		}
 		is, before := h.Settings().Rule(k), was.Value.Rule(was.Invalid)
 		if err == nil && is.Shorter(&before) { // as the library does before it calls Resettle
-			_, err = tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('keeping', ?, 0)", h.now().UnixMilli())
+			err = h.spare(ctx, tx)
 		}
 		if err != nil {
 			return err
 		}
 		return h.Resettle(ctx, tx)
 	}))
+}
+
+// spare begins the day in which what is there stays, by the clock of the test.
+func (h *home) spare(ctx context.Context, tx *sqlitestore.Tx) error {
+	_, err := tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('keeping', ?, 0)", h.now().UnixMilli())
+	return err
+}
+
+// says yes to the settings as they are, as the call for that does.
+func (h *home) yes() {
+	h.t.Helper()
+	ok(h.t, h.Confirm(h.t.Context()))
+	ok(h.t, h.DB().Save(h.t.Context(), h.spare))
 }
 
 // losing is what a save of these numbers ends by one of them.

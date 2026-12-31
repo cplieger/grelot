@@ -45,7 +45,7 @@ type commands struct {
 	http.Server
 }
 
-func openCommands(path string, s *store.Store, who *people.People, srv *server.Server, c store.Config, newKey func(context.Context) (int64, error)) (*commands, error) {
+func openCommands(path string, s *store.Store, who *people.People, srv *server.Server, c store.Config, newKey func(context.Context) (int, error)) (*commands, error) {
 	ln, err := ownersock.Listen(ownersock.Config{Path: path})
 	if err != nil {
 		return nil, err

@@ -33,7 +33,8 @@ func (s *Server) Healthz() http.Handler {
 	return health.CheckHandler(
 		health.Check{Name: condPeople, Signal: is(func() bool { return !s.unread.Load() }), Reason: "nobody can read the file with the account and the keys, so nobody can call, and nothing ends meanwhile"},
 		health.Check{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
-		health.Check{Name: condKey, Signal: is(func() bool { return !s.keyGone }), Reason: keyGone},
+		health.Check{Name: condKey, Signal: is(func() bool { return s.keyWrong != condKey }), Reason: keyGone},
+		health.Check{Name: condForeign, Signal: is(func() bool { return s.keyWrong != condForeign }), Reason: keyForeign},
 		health.Check{Name: condClock, Signal: is(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
 	)
 }

@@ -87,8 +87,8 @@ func TestOpen_firstStart(t *testing.T) {
 	t.Run("the key of the server is there, so there was a store", func(t *testing.T) {
 		dir := t.TempDir()
 		touch(t, store.Config{Dir: dir}.KeyFile())
-		if err := open(t, dir); !errors.Is(err, sqlitestore.ErrMissing) {
-			t.Errorf("Open() = %v, want ErrMissing", err)
+		if err := open(t, dir); !errors.Is(err, sqlitestore.ErrLost) || !store.Lost(err) {
+			t.Errorf("Open() = %v, want ErrLost", err)
 		}
 	})
 	t.Run("the log is there, so the file is lost", func(t *testing.T) {

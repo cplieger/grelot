@@ -525,7 +525,7 @@ func TestSettings_notTaken(t *testing.T) {
 	if set.MaxMB != 0 || set.Zone != time.Local {
 		t.Errorf("it goes by %+v", set)
 	}
-	if got := l.told("condition.state.began"); !slices.Equal(got, []string{"condition.state.began settings_not_taken"}) {
+	if got := l.told("condition.state.began"); !slices.Equal(got, slices.Repeat([]string{"condition.state.began settings_invalid"}, 3)) {
 		t.Errorf("it says %v", got)
 	}
 	b := section[backupapi.Settings](l, "backups").Value
@@ -534,7 +534,7 @@ func TestSettings_notTaken(t *testing.T) {
 		t.Errorf("a key has the older backups removed: %d %s", w.Code, w.Body)
 	}
 	stored(l, `delete from settings_sections`)
-	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil || !slices.Equal(l.told("condition.state.ended"), []string{"condition.state.ended settings_not_taken"}) {
+	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil || !slices.Equal(l.told("condition.state.ended"), slices.Repeat([]string{"condition.state.ended settings_invalid"}, 3)) {
 		t.Errorf("once all is right again: %v, %v", l.told("condition.state.ended"), err)
 	}
 }

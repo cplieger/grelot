@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -96,16 +97,18 @@ var Deletes = []settingsapi.SectionEffect{{
 func (s *Settings) ask(ctx context.Context, tx *sqlitestore.Tx, holds bool) error {
 	set := settingsapi.Set{Settings: s.All, Rows: []settingsapi.Row{
 		&settingsapi.Section[Keeping, settingsapi.NoSecrets]{Section: s.Keeping, Effects: Deletes},
-		&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: s.Backups, Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{"nightly", "by_hand", "by_key"}}}}, // as in the row of backupapi
+		&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: s.Backups, Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: backupNumbers}}}, // as in the row of backupapi
 	}}
 	return set.Begin(ctx, tx, holds)
 }
 
-// Unconfirmed is the condition that somebody has to say that the settings are right, or nothing.
-func (s *Store) Unconfirmed(ctx context.Context) (all []health.Condition, err error) {
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		all, err = settingsapi.Conditions(ctx, tx)
-		return err
+// ofSettings are what is wrong with the settings: one that is not valid any more, and that somebody has to say that they are right.
+func (s *Store) ofSettings(ctx context.Context) (all []health.Condition, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		asks, err1 := settingsapi.Conditions(ctx, tx)
+		invalid, err2 := s.sections.All.Conditions(ctx, tx)
+		all = slices.Concat(asks, invalid)
+		return errors.Join(err1, err2)
 	})
 	return all, err
 }
@@ -154,7 +157,7 @@ func NewSettings() *Settings {
 		},
 	}
 	var err error
-	s.All, err = settings.New(App, nil, s.General, s.Keeping, s.Size, s.Backups, s.Paths, s.Log)
+	s.All, err = settings.New(App, nil, httpwire.FieldsRefused, s.General, s.Keeping, s.Size, s.Backups, s.Paths, s.Log)
 	if err != nil {
 		panic(err) // the sections above do not fit, whatever is stored
 	}
@@ -187,11 +190,28 @@ func (w work) keeping(ctx context.Context) (rule.Keeping, error) {
 	if ok, err := settingsapi.Confirmed(ctx, w.Tx, settingsapi.Deletes); err != nil || !ok {
 		return rule.Keeping{}, err
 	}
-	st, err := w.sections.Keeping.Get(ctx, w.Tx)
+	k, bad, err := taken(ctx, w.Tx, w.sections.Keeping, Deletes[0].Fields)
 	if err != nil {
 		return rule.Keeping{}, err
 	}
-	return st.Value.Rule(st.Invalid), nil
+	return k.Rule(bad), nil
+}
+
+// taken is a section with those of these fields that this version does not take, or cannot read. Nothing is deleted by one of them,
+// and the others count.
+func taken[T any](ctx context.Context, q sqlitestore.Queryer, s *settings.Section[T], fields []string) (v T, bad errcode.FieldErrors, err error) {
+	if v, err = s.Get(ctx, q, fields...); !errors.Is(err, settings.ErrInvalid) {
+		return v, nil, err
+	}
+	for _, field := range fields {
+		if _, err = s.Get(ctx, q, field); errors.Is(err, settings.ErrInvalid) {
+			bad = append(bad, errcode.Field{Path: field})
+		} else if err != nil {
+			return v, nil, err
+		}
+	}
+	st, err := s.Stored(ctx, q)
+	return st.Value, bad, err
 }
 
 // Rule is what a section says that was stored before.
@@ -219,47 +239,37 @@ func (s *Store) Settings() *Settings { return s.sections }
 
 // Set are the settings of a store as they are now. Of a number that this version no longer takes nothing is deleted or refused.
 type Set struct {
-	Zone    *time.Location
-	Root    string
-	Level   string
-	MaxMB   int64
-	Invalid bool // something stored is not taken any more
+	Zone  *time.Location
+	Root  string
+	Level string
+	MaxMB int64
 }
 
 // Now reads the settings.
 func (s *Store) Now(ctx context.Context) (Set, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (out Set, err error) {
-		general, err1 := s.sections.General.Get(ctx, w.Tx)
-		size, err2 := s.sections.Size.Get(ctx, w.Tx)
-		keep, err3 := s.sections.kept(ctx, w.Tx)
-		paths, err4 := s.sections.Paths.Get(ctx, w.Tx)
-		log, err5 := s.sections.Log.Get(ctx, w.Tx)
-		out.Root, out.Level, out.MaxMB = paths.Value.Root, log.Value.Level, size.Value.MaxMB
-		if notTaken(size.Invalid, "max_mb") {
-			out.MaxMB = 0
+		size, err1 := s.sections.Size.Get(ctx, w.Tx, "max_mb")
+		if errors.Is(err1, settings.ErrInvalid) {
+			err1 = nil // no limit then
 		}
-		out.Zone = zoneOf(general.Value)
-		bad, err6 := s.sections.All.Invalid(ctx, w.Tx)
-		out.Invalid = len(bad) > 0 || slices.Contains([]int{keep[FileName].Nightly, keep[FileName].ByHand, keep[FileName].ByKey}, all)
-		return out, errors.Join(err1, err2, err3, err4, err5, err6)
+		paths, err2 := s.sections.Paths.Stored(ctx, w.Tx)
+		log, err3 := s.sections.Log.Stored(ctx, w.Tx)
+		var err4 error
+		if out.Zone, err4 = w.zone(ctx); errors.Is(err4, settings.ErrInvalid) {
+			out.Zone, err4 = time.Local, nil
+		}
+		out.Root, out.Level, out.MaxMB = paths.Value.Root, log.Value.Level, size.MaxMB
+		return out, errors.Join(err1, err2, err3, err4)
 	})
 }
 
-// zone is the one that a day of the user is counted in.
+// zone is the one that a day of the user is counted in, and the clock of the container where nothing is set.
 func (w work) zone(ctx context.Context) (*time.Location, error) {
-	st, err := w.sections.General.Get(ctx, w.Tx)
+	g, err := w.sections.General.Get(ctx, w.Tx, "time_zone")
 	if err != nil {
 		return nil, err
 	}
-	return zoneOf(st.Value), nil
-}
-
-// zoneOf is the clock of the container where nothing is set, or a name that this version does not know any more.
-func zoneOf(g settingsapi.GeneralSettings) *time.Location {
-	if z, err := g.TimeZone.Location(); err == nil {
-		return z
-	}
-	return time.Local
+	return g.TimeZone.Location()
 }
 
 // Applied is how long things stay by what every end in the store was worked out with. A number that was not taken any more when the

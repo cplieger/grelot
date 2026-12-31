@@ -52,7 +52,11 @@ These commands work on the Docker host while the server runs. `docker exec grelo
 
 The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. If it is gone for good, run `admin new-key` and start the server again. Then sign in with your recovery code and add the authenticator app anew.
 
+When you change your password, the keys of your machines end too, because whoever knew the old password could have made one. To keep them, send `"keep_keys": true` with the new password. Otherwise make new keys with the same labels, and the agents go on.
+
 `store back` undoes a reset of the accounts, as long as nobody has made an account since. Your password and every key are then what they were just before the reset. If you did the reset because somebody else had one of them, change the password and delete those keys at once.
+
+If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Put the right file in its place and start the server again. If that one is lost, move the wrong file away before you run `admin new-key`.
 
 Keep a copy of this file apart from the backups. No backup of grelot contains it. To keep it apart from the data as well, set `KEY_PATH` to a file on another mount.
 
@@ -60,7 +64,7 @@ Keep a copy of this file apart from the backups. No backup of grelot contains it
 
 - **29250** has everything, encrypted. A page of another website gets nothing here, even in a browser in which you are signed in.
 - **29252** has no encryption. It sends a browser to the encrypted port, and refuses each call with a key, a password or a cookie. You can leave it out of the compose file.
-- **29251** answers `GET /healthz` and `GET /metrics` without a key. The answers hold counts and no agent name, path or message. The compose example does not publish it, so only containers in the same Docker network reach it. The server answers there to an address in numbers and refuses a name.
+- **29251** answers `GET /healthz` and `GET /metrics` without a key. The answers hold counts and no agent name, path or message. The compose example does not publish it, so only containers in the same Docker network reach it. The server answers there to an address in numbers, and to each name that you save in [`monitoring_names`](settings.md#how-the-server-is-reached).
 
 `GET /api/version` needs no key, so that `grelot update` can find the version to install.
 

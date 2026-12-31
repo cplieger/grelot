@@ -14,10 +14,12 @@ import (
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore/settings"
 )
 
 // Every rule reads what the server serves, every condition has a rule or a reason, and no name of a released rule is lost.
 func TestAlerts(t *testing.T) {
+	const noService = "there is no login service in this version"
 	const person, push = "it waits for the person, in what waits for them", "removed: the server sends to no tool's own API in this version"
 	l := newLab(t)
 	defer l.end()
@@ -34,7 +36,7 @@ func TestAlerts(t *testing.T) {
 			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
 		},
 		NoRule: map[string]string{
-			"settings_unconfirmed": person, condInvalid: person, condReach: person,
+			"settings_unconfirmed": person, settings.CondInvalid: person, "login_service_silent": noService, "login_service_not_asked": noService, condReach: person,
 			"host_list_empty": person, "host_list_refused": person, "host_setting_refused": person, "trusted_proxies_refused": person, "trusted_proxies_unverifiable": person,
 			condWords:                    "the night tries again, and store.rewrite.failed says why it could not",
 			"store_log_long":             "the disk is slow and nothing is lost: GrelotDiskLow and GrelotStoreFailing come when it matters",

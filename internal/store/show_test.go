@@ -166,7 +166,7 @@ func TestList_tooSlow(t *testing.T) {
 	c.put(`insert into items(id, root, author, path, title, text, said_at, created_at)
 		with recursive n(i) as (select 1 union all select i + 1 from n where i < 5000)
 		select i, i, ?, '/workspace/x', 't', hex(randomblob(500)), 1, 1 from n`, c.id["ann"])
-	store.SearchLasts(t, 2*time.Millisecond)
+	store.SearchLasts(t, time.Nanosecond) // over before a fast machine has read the rows
 	at := store.Which{At: "/workspace", Find: []string{"word"}}
 	_, err := c.List(t.Context(), c.id["eve"], at, store.Page{})
 	says(t, err, store.SearchTooSlow, store.Facts{})

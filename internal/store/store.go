@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -151,7 +150,7 @@ func (c Config) with(s *Settings) sqlitestore.Config {
 	ours.Restored = func(ctx context.Context, today, tx *sqlitestore.Tx) error { return anew(ctx, today, tx, now()) }
 	ours.WentBack = ours.Restored
 	return sqlitestore.Config{
-		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
+		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger, Signs: []string{c.KeyFile()},
 		Files: append([]sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), settingsapi.Part(), needsapi.Part(), ours}}}, c.Beside...),
 	}
 }
@@ -165,7 +164,6 @@ type Store struct {
 
 	sections *Settings
 	spared   sparing
-	most     atomic.Int64 // how many bytes the store may have, 0 for no limit
 
 	started int64
 	ran     time.Time     // see Ran
@@ -183,9 +181,16 @@ type Files struct {
 // of the library.
 func OpenFiles(ctx context.Context, c Config) (*Files, error) {
 	sections := NewSettings()
-	set, err := sqlitestore.Open(ctx, c.with(sections))
+	config := c.with(sections)
+	set, err := sqlitestore.Open(ctx, config)
 	if errors.Is(err, sqlitestore.ErrMissing) && !c.Old {
-		set, err = create(ctx, c, sections, err)
+		missing := err
+		if set, err = sqlitestore.Create(ctx, config); errors.Is(err, sqlitestore.ErrLost) && c.keyless() {
+			set, err = sqlitestore.CreateAnew(ctx, config) // beside backups that somebody brings along: the first setup shows them
+		}
+		if errors.Is(err, sqlitestore.ErrExists) { // the other files are there
+			err = missing
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -246,17 +251,10 @@ func (c Config) holds(ctx context.Context, tx *sqlitestore.Tx) bool {
 	return is || len(backups) > 0 || errors.Join(err, unread) != nil
 }
 
-// create makes the store of a first start. Where the server has a key, or a file that belongs to a store, it was no first start, and
-// missing says so. A backup alone is what somebody brings along from another server.
-func create(ctx context.Context, c Config, sections *Settings, missing error) (*sqlitestore.Set, error) {
-	if _, err := os.Lstat(c.KeyFile()); !errors.Is(err, fs.ErrNotExist) { // the server makes it once there is a store
-		return nil, missing
-	}
-	set, err := sqlitestore.CreateAnew(ctx, c.with(sections)) // the first setup shows the backups that lie there
-	if errors.Is(err, sqlitestore.ErrExists) {
-		return nil, missing
-	}
-	return set, err
+// keyless says that there is no key of a server, which makes its own once there is a store. With one the store was here, and is lost.
+func (c Config) keyless() bool {
+	_, err := os.Lstat(c.KeyFile())
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // Close waits for what runs and closes the store.

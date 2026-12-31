@@ -11,11 +11,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
@@ -38,8 +40,8 @@ const (
 	condWords   = "store_words_stay"
 	condClock   = "clock_failing"
 	condFull    = "store_takes_nothing_new"
-	condInvalid = "settings_not_taken"
 	condKey     = "key_file_missing"
+	condForeign = "key_file_foreign"
 	condReach   = "data_reach_wide"
 )
 
@@ -48,10 +50,9 @@ var codes = slices.Concat(health.Codes{
 	{Name: condPeople, Level: health.LevelProblem, Urgent: true, Meaning: "The file with the account and the keys is gone or cannot be read, so nobody can call, and nothing ends meanwhile."},
 	{Name: condClock, Level: health.LevelProblem, Urgent: true, Meaning: "For three minutes no round of the clock has done all that was due, so some names or messages do not end in time."},
 	{Name: condFull, Level: health.LevelProblem, Urgent: true, Meaning: "The store has nine tenths of its largest size, and takes nothing new."},
-	{Name: condInvalid, Level: health.LevelWarning, Meaning: "This version does not take a stored setting any more, so nothing is deleted or refused by it until somebody saves it again."},
 	{Name: condWords, Level: health.LevelWarning, Meaning: "The words of a message that was taken back are still in the file of the store."},
-	health.KeyFileMissing(), health.DataReachWide(),
-}, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes())
+	health.KeyFileMissing(), health.KeyFileForeign(), health.DataReachWide(),
+}, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settings.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 
 // helps says for each code what helps. They are all that there are.
 var helps = map[string]string{
@@ -61,8 +62,9 @@ var helps = map[string]string{
 	condWords:               "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
 	condClock:               "some names or messages do not end in time: look for clock.pass.failed in the log",
 
-	condKey:     keyGone,
-	condInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it: GET /api/settings/sections says which section it is in, and saving that one puts it right",
+	condKey:              keyGone,
+	condForeign:          keyForeign,
+	settings.CondInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it. The id is its section, and GET /api/settings/sections has the way to it: saving that one puts it right",
 
 	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back, and do not start the server again before that. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
@@ -80,6 +82,9 @@ var helps = map[string]string{
 
 	settingsapi.CondUnconfirmed: "nobody has seen the settings that came with a restore or lie beside older data, so nothing ends and no backup is removed: read GET /api/settings/sections and the sections it names, put them right, and send its tag to POST /api/settings/confirm",
 	condReach:                   "others than the server can read the folder: look at its mode and its access list, or mute this if you want it so",
+
+	"login_service_silent":    "the login service has said nothing about somebody for three days, who is signed out after a week: look whether it runs and answers",
+	"login_service_not_asked": "the login service does not let the server ask whether people are still there: allow it the scope offline_access",
 
 	"tls_root_expiring":            "the root certificate of the server ends in some months: when it has made the next one, give each machine tls-public/bundle.pem from the data folder once more",
 	"tls_reissue_failed":           "the server cannot renew its own certificate: look whether the disk is full or the folder tls can be written",
@@ -111,6 +116,9 @@ const peopleGone = "the file with the account and the keys is gone or cannot be 
 
 // keyGone is what helps when the key file is not there.
 const keyGone = "the key file of the server is gone, so no code of an authenticator app is right and no new key is made: put the file back where KEY_PATH says, and start the server again. If it is lost for good, grelotd admin new-key makes another one"
+
+// keyForeign is what helps when the key file is that of another server.
+const keyForeign = "the key file belongs to another server, so no code of an authenticator app is right: put the right file where KEY_PATH says, and start the server again. If that is lost for good, move this one away, start the server again, and then grelotd admin new-key makes another one"
 
 // found is since when this start of the server knows each condition.
 type found struct {
@@ -149,8 +157,8 @@ func condition(code string) health.Condition {
 // can tell now is among them as it was, and err says why nobody can.
 func (s *Server) Conditions(ctx context.Context) (all []health.Condition, err error) {
 	var unasked []string
-	if s.keyGone {
-		c := condition(condKey)
+	if s.keyWrong != "" {
+		c := condition(s.keyWrong)
 		c.Facts.SetText("path", health.Text(s.keyFile))
 		all = append(all, c)
 	}
@@ -165,7 +173,8 @@ func (s *Server) Conditions(ctx context.Context) (all []health.Condition, err er
 		all = append(all, s.backups.State(s.now()).Conditions...)
 	}
 	if s.people != nil {
-		all = append(all, s.people.OfPorts()...)
+		its, unread, failed := s.people.Conditions(ctx)
+		all, unasked, err = slices.Concat(all, s.people.OfPorts(), its), append(unasked, unread...), errors.Join(err, failed)
 	}
 	all = append(all, s.reaches()...)
 	return s.found.all(s.now(), s.known.Fill(all, unasked...)), err
@@ -186,17 +195,12 @@ func (s *Server) ofStore(ctx context.Context) (all []health.Condition, unasked [
 		{condFull, unknown == nil && full},
 		{condWords, s.words.Load()},
 		{condClock, s.people != nil && s.late()},
-		{condInvalid, s.set.Load().Invalid},
 	} {
 		if x.is {
 			all = append(all, condition(x.code))
 		}
 	}
-	asks, unread := s.store.Unconfirmed(ctx)
-	if unread != nil {
-		unasked = append(unasked, settingsapi.CondUnconfirmed)
-	}
-	return append(all, asks...), unasked, errors.Join(err, unread)
+	return all, unasked, err
 }
 
 // lastGood is when the last good backup was made, of the file for which that is longest ago, and zero while one has none.

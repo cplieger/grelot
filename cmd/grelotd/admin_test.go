@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -332,6 +331,7 @@ func TestTrouble_isTold(t *testing.T) {
 		lose(t, r.dir, "accounts")
 		r = start(t, r.dir)
 		says(t, r, ann, http.StatusServiceUnavailable, "store_not_open", `grelot_condition{code="accounts_not_open",id=""}`)
+		r.unwell("accounts_not_open", "grelotd store restore")
 	})
 	t.Run("the folder is gone", func(t *testing.T) {
 		t.Parallel()
@@ -362,24 +362,39 @@ func TestTrouble_isTold(t *testing.T) {
 		}
 		r = start(t, r.dir)
 		says(t, r, ann, http.StatusOK, "store_not_open", `grelot_condition{code="store_not_open",id=""}`)
+		r.unwell("store_not_open", "grelotd store restore")
 		ann.at(r).refused("store_not_open", "GET", "/api/me", nil)
-		if got := r.asPerson("GET", "/api/backups/runs", nil); got.status != http.StatusOK || !strings.Contains(string(got.body), run) {
-			t.Errorf("the list of the backups is %d %s", got.status, got.body)
+		if got := r.asPerson("GET", "/api/backups/state", nil); got.status != http.StatusOK {
+			t.Errorf("the state of the backups is %d %s", got.status, got.body)
+		}
+		var list struct {
+			Runs []struct {
+				Run  string   `json:"run"`
+				Asks []string `json:"asks"`
+			} `json:"runs"`
+		}
+		got := r.asPerson("GET", "/api/backups/runs", nil)
+		if err := json.Unmarshal(got.body, &list); err != nil {
+			t.Fatal(err)
+		}
+		var asks []string // that night can have made another one
+		for _, r := range list.Runs {
+			if r.Run == run {
+				asks = r.Asks
+			}
+		}
+		if !slices.Equal(asks, []string{"today_unreadable:grelot"}) {
+			t.Fatalf("of the backup the list asks %v: %d %s", asks, got.status, got.body)
 		}
 		wish := map[string]any{"run": run, "wish": strings.Repeat("sentinel", 3)}
-		if got := r.asPerson("POST", "/api/backups/restore", wish); got.status != http.StatusConflict || !strings.Contains(string(got.body), `"reason":"other_store"`) {
-			t.Errorf("nobody can tell whose store the damaged one was, and the restore is answered %d %s", got.status, got.body)
+		if got := r.asPerson("POST", "/api/backups/restore", wish); got.status != http.StatusConflict || !strings.Contains(string(got.body), `"reason":"today_unreadable"`) {
+			t.Errorf("nobody has said that what came since can go, and the restore is answered %d %s", got.status, got.body)
 		}
-		for i, agreed := range [][]string{{"other_store"}, {"other_store", "today_unreadable:grelot"}} { // what was saved since the backup is lost
-			wish["agreed"], wish["wish"] = agreed, strings.Repeat("sentinel", 3)+strconv.Itoa(i)
-			if got := r.asPerson("POST", "/api/backups/restore", wish); got.status != http.StatusAccepted {
-				t.Fatalf("with a yes to %v it is answered %d %s", agreed, got.status, got.body)
-			}
-			r.waits()
-			if is := strings.Contains(r.log.String(), `"refused":"today_unreadable"`); !is {
-				t.Error("the first yes does not say that what came since is lost, and nobody is asked for it")
-			}
+		wish["agreed"] = asks // the one answer that it needs
+		if got := r.asPerson("POST", "/api/backups/restore", wish); got.status != http.StatusAccepted {
+			t.Fatalf("with a yes to %v it is answered %d %s", asks, got.status, got.body)
 		}
+		r.waits()
 		if got := ask[wire.Me](ann.at(r), "GET", "/api/me", nil); got.Status.Name != "ann" {
 			t.Errorf("ann is %+v", got)
 		}

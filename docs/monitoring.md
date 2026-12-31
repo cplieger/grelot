@@ -58,6 +58,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `httpserver.ports.opened` | `INFO` | it accepts calls, at the addresses in `https`, `plain` and `ops` |
 | `server.stopped` | `INFO` | it has stopped cleanly |
 | `server.failed` | `ERROR` | it could not start, or had to stop |
+| `key.file.foreign` | `ERROR` | the key file is that of another server, and something is locked with the right one. `detail` says what to do |
 | `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `detail` says what to do |
 | `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |
@@ -96,6 +97,8 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `clock_failing` | problem | For three minutes no round of the clock has done all that was due, so some names or messages do not end in time. Look for `clock.pass.failed` in the log |
 | `store_takes_nothing_new` | problem | The store has nine tenths of its largest size, and takes nothing new. Raise `max_mb` in the [settings](settings.md) |
 | `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
+| `key_file_foreign` | problem | The key file is that of another server, so nobody can sign in with a second factor. Put the right file in its place, and start the server again |
+| `settings_invalid` | problem | This version does not take a stored setting any more, for example after an update. Nothing is deleted or refused by it until somebody saves it again. `id` is its [section](settings.md) |
 | `store_gone` | problem | The files of the store were deleted or replaced while the server ran, or their disk is gone. Agents can still read, and nothing new is kept until the same files are back. Do not start the server again before that |
 | `store_end_unknown` | problem | The disk failed in the middle of a save. Look at the disk, then start the server again |
 | `store_damaged` | problem | The nightly check has found damage in the store. Bring a backup back |
@@ -110,8 +113,9 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `trusted_proxies_refused` | problem | An entry of the trusted proxies is neither an address nor a network, so it does not count |
 | `trusted_proxies_unverifiable` | problem | The routes of the machine cannot be read, so no network of proxies is trusted. Name each proxy by its address |
 | `host_list_empty` | problem | No name that you gave the server can be used, so it can be reached by its number alone. `grelotd admin set-address` gives it a good one |
-| `settings_not_taken` | warning | This version does not take a stored setting any more, so nothing is deleted by it until somebody saves it again |
 | `settings_unconfirmed` | warning | The settings came with a restore, or lie beside older backups. Nothing ends until you [have confirmed them](settings.md#after-a-restore) |
+| `login_service_silent` | warning | A login service has said nothing about somebody for three days. After a week that person is signed out. This version has no login service, so it never says this |
+| `login_service_not_asked` | warning | A login service does not let the server ask whether people are still there. This version has no login service, so it never says this |
 | `store_words_stay` | warning | The text of messages that were taken back is still in the file of the store. Look for `store.rewrite.failed` in the log |
 | `store_limit_near` | warning | The store has more than four fifths of its largest size |
 | `store_disk_low` | warning | The disk has too little room for a backup or an update |
@@ -126,7 +130,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 
 ## Metrics
 
-`GET /metrics` on the port for monitoring needs no key and serves the Prometheus text format. That port is 29251, which the compose example does not publish. The server answers there to an address in numbers, such as `192.0.2.10:29251`, and refuses a name. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. No label holds the name of an agent, a path, a session or a word that somebody wrote. Besides the standard `go_*` and `process_*` families, it serves these:
+`GET /metrics` on the port for monitoring needs no key and serves the Prometheus text format. That port is 29251, which the compose example does not publish. The server answers there to an address in numbers, such as `192.0.2.10:29251`. To let Prometheus ask by a name, such as `grelot:29251` in the same Docker network, save the name in [`monitoring_names`](settings.md#how-the-server-is-reached). Any other name is refused. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. No label holds the name of an agent, a path, a session or a word that somebody wrote. Besides the standard `go_*` and `process_*` families, it serves these:
 
 | Metric | Type | What it says |
 | --- | --- | --- |
@@ -149,7 +153,16 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `grelot_http_requests_total{method,route,code,refusal}` | counter | Calls by route and status. An unknown path counts as `unmatched`. `refusal` is the code of a check that refused the call before its handler, such as `host_not_allowed`, and empty for all others |
 | `grelot_http_request_duration_seconds{method,route}` | histogram | How long calls took. A call that waits for something new counts with its whole wait |
 | `grelot_condition{code,id}` | gauge | `1` while something is wrong, with its [code](#what-is-wrong-and-what-waits). `id` says which one, such as the file, where there can be more than one |
-| `grelot_store_max_bytes` | gauge | How large the store may become, the setting `max_mb`. `0` is without a limit |
+| `grelot_store_file_bytes{file}` | gauge | Size of a file of the store with its log. `file` is `grelot` for everything that agents write, and `accounts` for your account and the keys |
+| `grelot_store_unused_bytes{file}` | gauge | Room inside the file that new items use again |
+| `grelot_store_max_bytes{file}` | gauge | How large the store may become, the setting `max_mb`. Without a limit it is left out, as it always is for `accounts` |
+| `grelot_store_log_bytes{file}` | gauge | Size of the log of SQLite beside the file |
+| `grelot_store_disk_free_bytes` | gauge | Room left on the disk of the store |
+| `grelot_store_saves_total{file,result}` | counter | Saves. `saved` are on the disk, `failed` were refused by the disk, and `refused` by the server itself |
+| `grelot_backup_last_success_timestamp_seconds{file}` | gauge | Unix time of the last good backup, `0` before the first |
+| `grelot_backup_failures_total{file}` | counter | Backups that failed |
+| `grelot_backup_deadline_timestamp_seconds` | gauge | Unix time by which the next nightly backup has to be over, `0` while there are none |
+| `grelot_backup_enabled` | gauge | `1` while nightly backups are on |
 | `grelot_build_info{version}` | gauge | Always `1`, labelled with the running version |
 
 To see the work that is in progress, read `grelot_items{kind="work",state="taken"}`.
@@ -169,9 +182,9 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotStoreNearlyFull` | the store has more than 80 % of its largest size for 10 minutes | warning |
 | `GrelotStoreFull` | the store has more than 90 % of its largest size, so agents post nothing new and change no text | critical |
 | `GrelotDiskLow` | the disk of the store has too little room for a backup or an update for 10 minutes | warning |
-| `GrelotBackupFailing` | the last backup failed, is late, or its folder is gone, for an hour | warning |
+| `GrelotBackupFailing` | for an hour, the last backup failed or is late, or its folder is gone | warning |
 | `GrelotCertificateFailing` | a certificate of the server fails or ends soon | warning |
-| `GrelotKeyFileMissing` | the server's key file is gone, so nobody can sign in with an authenticator app | warning |
+| `GrelotKeyFileMissing` | the server's key file is gone or is that of another server, so nobody can sign in with an authenticator app | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |
 | `GrelotSignInsRefused` | more than 20 sign-ins were refused in 10 minutes | warning |

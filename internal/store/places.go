@@ -128,7 +128,7 @@ func (p Place) repository(root string) string {
 // workAt makes these the paths an agent works at.
 func (w work) workAt(ctx context.Context, agent int64, at []Place) error {
 	said := map[string]string{}
-	paths, err := w.sections.Paths.Get(ctx, w.Tx)
+	paths, err := w.sections.Paths.Stored(ctx, w.Tx)
 	if err != nil {
 		return err
 	}

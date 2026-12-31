@@ -67,6 +67,26 @@ The key of a machine can make these longer. Only you can make them shorter, beca
 
 Only you can change the section `backups`, with a sign-in that is less than 10 minutes old.
 
+## How the server is reached
+
+`/api/signin/reach` says which proxies the server trusts, which certificate it uses and which names your monitoring may call it by. Only you can change it, with a sign-in that is less than 10 minutes old. A save counts at once, on all ports.
+
+| Field | What it means |
+| --- | --- |
+| `trusted_proxies` | the address of each reverse proxy in front of the server, such as `172.20.0.5`. The server then takes the address of a visitor from the proxy. `172.20.0.0/16` trusts a whole network, and every device in it can claim to be somebody else |
+| `certificate_path`, `key_path` | the two files of a certificate that another program renews, as the container sees them. The server takes new files by itself. While both are empty it uses its own certificate |
+| `monitoring_names` | the names by which Prometheus may ask on port 29251. An address in numbers needs no entry |
+
+Everything is empty at first. Send all four fields with each save:
+
+```sh
+ask $url/api/signin/reach
+ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' \
+  -d '{"value": {"trusted_proxies": [], "certificate_path": "", "key_path": "", "monitoring_names": ["grelot"]}}' $url/api/signin/reach
+```
+
+The server refuses a save that would close the way you came by, and says which other way to take. It also refuses a file that it cannot use as a certificate, and says why.
+
 ## After a restore
 
 A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds for a new store beside older backups. `GET /api/status` has the condition `settings_unconfirmed` until then.
@@ -92,7 +112,7 @@ A backup brings the settings of its day back, and they can keep things for a sho
    ask -H "Account-Expect: $me" -H 'If-Match: "<tag>"' -X POST $url/api/settings/confirm
    ```
 
-What is over by then ends at once. A save that makes a time shorter still gives you its day.
+After that, everything that is there stays for one more day. So you can still put a number right.
 
 ## Move the settings to another server
 

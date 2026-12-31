@@ -249,6 +249,36 @@ tests:
                 folder is gone. The backup.failed line in the log
                 names the cause. grelot tries again every 15 minutes.
 
+  - name: GrelotBackupFailing fires when no night has run, once for each server
+    interval: 1m
+    input_series:
+      - series: 'grelot_backup_deadline_timestamp_seconds{job="grelot"}'
+        values: "120x70"
+      - series: 'grelot_backup_deadline_timestamp_seconds{job="without nights"}'
+        values: "0x70"
+      - series: 'grelot_backup_deadline_timestamp_seconds{job="known to be late"}'
+        values: "120x70"
+      - series: 'grelot_condition{job="known to be late",code="backup_late"}'
+        values: "0x1 1x68"
+    alert_rule_test:
+      - eval_time: 62m
+        alertname: GrelotBackupFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: known to be late, code: backup_late}
+            exp_annotations: &no_backup
+              summary: "grelot has no new backup"
+              description: >
+                The last try failed, the nightly backup is late or its
+                folder is gone. The backup.failed line in the log
+                names the cause. grelot tries again every 15 minutes.
+      - eval_time: 63m
+        alertname: GrelotBackupFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: known to be late, code: backup_late}
+            exp_annotations: *no_backup
+          - exp_labels: {severity: warning, job: grelot}
+            exp_annotations: *no_backup
+
   - name: GrelotCertificateFailing fires for each of its conditions once it has lasted
     interval: 1m
     input_series:
@@ -301,6 +331,8 @@ tests:
     input_series:
       - series: 'grelot_condition{job="grelot",code="key_file_missing"}'
         values: "0x1 1x5"
+      - series: 'grelot_condition{job="grelot",code="key_file_foreign"}'
+        values: "0x1 1x5"
     alert_rule_test:
       - eval_time: 1m
         alertname: GrelotKeyFileMissing
@@ -310,10 +342,17 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: grelot, code: key_file_missing}
             exp_annotations:
-              summary: "grelot's key file is missing"
+              summary: "grelot's key file is missing or the wrong one"
               description: >
                 Nobody can sign in with an authenticator app until the
-                file is back. Agents go on. The condition.state.began line
+                right file is back. Agents go on. The condition.state.began line
+                says what to do.
+          - exp_labels: {severity: warning, job: grelot, code: key_file_foreign}
+            exp_annotations:
+              summary: "grelot's key file is missing or the wrong one"
+              description: >
+                Nobody can sign in with an authenticator app until the
+                right file is back. Agents go on. The condition.state.began line
                 says what to do.
 
   - name: GrelotClockFailing fires for each of its conditions once it has lasted

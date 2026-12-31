@@ -12,12 +12,12 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
@@ -27,6 +27,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/reachapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -58,8 +59,8 @@ func Rights() []account.Right {
 type Config struct {
 	Settings *Settings
 	DB       *sqlitestore.DB // the file of [Settings.File]
-	// Key is the server's own, nil while its file is gone and [Sealed] counts something that only it opens. Whoever has an
-	// authenticator app is asked for it then, and no code is right.
+	// Key is the server's own, nil while its file is gone, or is that of another server, and something is sealed that only the right
+	// one opens. Whoever has an authenticator app is asked for it then, and no code is right.
 	Key *sealed.Sealer
 	// Logger is slog.Default() when nil.
 	Logger *slog.Logger
@@ -68,11 +69,12 @@ type Config struct {
 // Settings are those of the sign-in, before their file is open.
 type Settings struct {
 	set   *signin.Set
+	reach *reachapi.Section // the proxies in front, a certificate from outside, and the names for monitoring
+	db    atomic.Pointer[sqlitestore.DB]
 	ports atomic.Pointer[httpserver.Ports]
 	copy  atomic.Pointer[func(context.Context) bool]
 	names atomic.Pointer[signin.Address]
 	log   *slog.Logger
-	turn  sync.Mutex // to apply names, so that the last ones land last
 }
 
 // NewSettings builds them. Those of one file belong to it alone.
@@ -83,10 +85,26 @@ func NewSettings(logger *slog.Logger) *Settings {
 	}
 	home := account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: s.copyFound}
 	var err error
-	s.set, err = signin.New(signin.Config{
-		App: store.App, Title: title, ReadRight: Use, Named: s.named, Logger: logger,
-		Rules: account.Rules{KeyPrefix: KeyPrefix, SetupTokenRequired: home.TokenRequired},
+	s.reach, err = reachapi.New(&reachapi.Config{
+		Logger: logger,
+		File: func() (*sqlitestore.DB, error) {
+			if db := s.db.Load(); db != nil {
+				return db, nil
+			}
+			return nil, sqlitestore.ErrClosed
+		},
+		Names: s.called,
+		Save: httpwire.Access{ // as the sections beside it ask for
+			Class: httpwire.Session, Schemes: []string{accesswire.SchemeSession}, Scope: access.RightOwner, PersonOnly: true, RecentAuth: httpwire.RecentFullSignIn,
+		},
 	})
+	if err == nil {
+		s.set, err = signin.New(signin.Config{
+			App: store.App, Title: title, ReadRight: Use, Named: s.named, Logger: logger,
+			Rules:    account.Rules{KeyPrefix: KeyPrefix, SetupTokenRequired: home.TokenRequired},
+			Sections: []settings.Definition{s.reach.Definition()}, Rows: []settingsapi.Row{s.reach.Row()}, Landed: s.apply,
+		})
+	}
 	if err != nil {
 		panic(err) // what stands above does not fit, whatever is stored
 	}
@@ -119,6 +137,7 @@ type People struct {
 // Open opens the accounts in their file.
 func Open(ctx context.Context, c Config) (*People, error) {
 	p := &People{Settings: c.Settings, db: c.DB}
+	p.Settings.db.Store(c.DB)
 	var err error
 	if p.stop, err = p.set.Open(ctx, c.DB); err != nil {
 		return nil, err
@@ -218,13 +237,18 @@ func (p *People) Logs(ctx context.Context, who access.Principal, kind, detail st
 	})
 }
 
-// Sealed is how much in the file of the people only the key of the server opens. With an error nobody knows.
-func Sealed(ctx context.Context, db *sqlitestore.DB) (n int, err error) {
-	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		n, err = settings.Sealed(ctx, tx, "access_totp.sealed", "access_provider_checks.sealed")
-		return err
-	})
-	return n, err
+// Conditions are what is wrong with the settings of the sign-in, and with what a login service says of people. unasked are the codes
+// of which nobody can tell.
+func (p *People) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+	all, err1 := p.set.Conditions(ctx)
+	if err1 != nil {
+		unasked = settings.ConditionCodes().Names()
+	}
+	more, err2 := accesswire.Conditions(ctx, p.Service)
+	if err2 != nil {
+		unasked = append(unasked, accesswire.ConditionCodes().Names()...)
+	}
+	return append(all, more...), unasked, errors.Join(err1, err2)
 }
 
 // Close ends what the accounts do beside the calls. Their file stays open.
@@ -238,32 +262,46 @@ func (p *People) Close(ctx context.Context) (err error) {
 	return err
 }
 
-// Reach is how the ports of the server can be reached.
-func (s *Settings) Reach() httpserver.PortSettings {
-	var out httpserver.PortSettings
+// called is what the server is called, by the settings that were read last.
+func (s *Settings) called(context.Context) (public, aliases []string, err error) {
 	names := s.names.Load()
 	if names == nil {
-		return out
+		return nil, nil, sqlitestore.ErrClosed
 	}
 	if names.Address != "" {
-		out.PublicURLs = []string{string(names.Address)}
+		public = []string{string(names.Address)}
 	}
 	for _, name := range names.Aliases {
-		out.Aliases = append(out.Aliases, string(name))
+		aliases = append(aliases, string(name))
 	}
-	return out
+	return public, aliases, nil
 }
 
-// Behind has the ports answer to the names that a person saves, from now on.
-func (s *Settings) Behind(ports *httpserver.Ports) {
-	s.ports.Store(ports)
-	s.reach()
+// OpenPorts opens the ports of the server by what is saved. They go by what a person saves from then on.
+func (s *Settings) OpenPorts(ctx context.Context, c *httpserver.PortsConfig) (*httpserver.Ports, error) {
+	ports, err := s.reach.OpenPorts(ctx, c)
+	if err == nil {
+		s.ports.Store(ports)
+	}
+	return ports, err
 }
 
 // named runs inside a save, so the certificate for new names is made beside it.
 func (s *Settings) named(names signin.Address) {
 	s.names.Store(&names)
-	go s.reach()
+	go func() {
+		if err := s.apply(context.Background()); err != nil {
+			s.log.Error("names.apply.failed", "error", err.Error())
+		}
+	}()
+}
+
+// apply has the ports go by what is saved now.
+func (s *Settings) apply(ctx context.Context) error {
+	if s.ports.Load() == nil {
+		return nil // they open with it
+	}
+	return s.reach.Apply(ctx)
 }
 
 // OfPorts are what is wrong with the certificates and the names of the server.
@@ -273,19 +311,6 @@ func (s *Settings) OfPorts() []health.Condition {
 		return nil
 	}
 	return ports.Conditions()
-}
-
-func (s *Settings) reach() {
-	ports := s.ports.Load()
-	if ports == nil {
-		return
-	}
-	s.turn.Lock()
-	defer s.turn.Unlock()
-	now := s.Reach()
-	if err := ports.Apply(context.Background(), &now); err != nil {
-		s.log.Error("names.apply.failed", "error", err.Error())
-	}
 }
 
 // Visitor is the address that a call comes from, behind a proxy that is trusted that of whoever called the proxy.

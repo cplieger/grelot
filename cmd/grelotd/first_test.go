@@ -232,14 +232,7 @@ func TestFirstStart(t *testing.T) {
 		t.Errorf("somebody is signed in: %d %s", status, got)
 	}
 	ask[wire.Me](r.on("", "ann"), "GET", "/api/me", nil, withKey(key))
-	resp, err := http.Get(r.ops + "/healthz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if says, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != "key_file_missing" || !strings.Contains(string(says), "grelotd admin new-key") {
-		t.Errorf("its health is %d of %q: %s", resp.StatusCode, resp.Header.Get("Health-Failing"), says)
-	}
+	r.unwell("key_file_missing", "grelotd admin new-key")
 	if _, err := os.Stat(file); err == nil {
 		t.Error("it has made another key by itself")
 	}
@@ -263,6 +256,74 @@ func TestFirstStart(t *testing.T) {
 		if strings.Contains(r.log.String(), secret) {
 			t.Error("a secret is in the log")
 		}
+	}
+}
+
+// unwell looks whether the health of the server names this check, with what helps.
+func (r *running) unwell(check, helps string) {
+	r.t.Helper()
+	resp, err := http.Get(r.ops + "/healthz")
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if says, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != check || !strings.Contains(string(says), helps) {
+		r.t.Errorf("its health is %d of %q: %s", resp.StatusCode, resp.Header.Get("Health-Failing"), says)
+	}
+}
+
+// "A foreign one before the second start": the server says whose key it is, goes on without it and makes no other. With its own file
+// back everything opens as before.
+func TestKeyFile_foreign(t *testing.T) {
+	r := start(t, nobody(t))
+	b := r.browser()
+	b.setUp("")
+	other := start(t, nobody(t))
+	r.stop()
+	other.stop()
+	file := filepath.Join(r.dir, "keys", "grelot.key")
+	own, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := os.ReadFile(filepath.Join(other.dir, "keys", "grelot.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := func(r *running) signIn {
+		b.url, b.client = r.url, r.browser().client
+		first := b.step("login/password", map[string]string{"username": me, "password": password})
+		if first.Pending == nil {
+			t.Fatalf("the password alone answers %+v", first)
+		}
+		return b.step("login/code", map[string]string{"ticket": first.Pending.Ticket, "code": b.code()})
+	}
+
+	if err := os.WriteFile(file, foreign, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = start(t, r.dir)
+	if s := signIn(r); s.Code != "auth_second_factor_unavailable" {
+		t.Errorf("a code with the key of another server is answered %+v", s)
+	}
+	b.used-- // nobody has looked at that code
+	r.unwell("key_file_foreign", "belongs to another server")
+	if !strings.Contains(r.log.String(), `"msg":"key.file.foreign"`) {
+		t.Errorf("the log does not say it: %s", r.log)
+	}
+	if code, said := command(t, r.dir, "admin", "new-key"); code == 0 || !strings.Contains(said, "key_there") {
+		t.Errorf("it makes another key while a file is there: %d %s", code, said)
+	}
+	r.stop()
+	if is, err := os.ReadFile(file); err != nil || !bytes.Equal(is, foreign) {
+		t.Errorf("the file is another one now, %v", err)
+	}
+
+	if err := os.WriteFile(file, own, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := signIn(start(t, r.dir)); s.SignedIn == nil {
+		t.Errorf("with its own key again a code is answered %+v", s)
 	}
 }
 

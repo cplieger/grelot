@@ -55,8 +55,9 @@ type Config struct {
 	Level *slog.LevelVar
 	// Sealer makes the marks by which a repeat of a save is known, also after a restart.
 	Sealer *sealed.Sealer
-	// KeyGone says that the key file of the server is not there while something is sealed with it.
-	KeyGone bool
+	// KeyWrong is the condition of the key file, empty when nothing is wrong: it is gone while something is sealed with it, or it is
+	// that of another server.
+	KeyWrong string
 	// KeyFile is where that has to be.
 	KeyFile string
 	// Version is the app's.
@@ -78,13 +79,14 @@ type Server struct {
 	machines sync.Map // each [machine] by the number of its key
 	clock    *health.Status
 	version  string
-	keyGone  bool
+	keyWrong string
 	keyFile  string
 	private  map[string]string // the folders that the server alone should read, by the id of their condition
 
 	set      atomic.Pointer[store.Set] // the settings as they are now
 	logLevel *slog.LevelVar
 	backups  *backup.Backups
+	files    func() *sqlitestore.Set // as they are open now
 	calls    *backupapi.Calls
 	nightly  func(context.Context, func() (int, *time.Location)) // makes the backups
 	needs    *needsapi.Needs[NeedCode]
@@ -99,7 +101,7 @@ type Server struct {
 
 // New builds the server of an open store.
 func New(c Config) (*Server, error) {
-	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, people: c.People, keyGone: c.KeyGone, keyFile: c.KeyFile}
+	s := &Server{store: c.Store, backups: c.Backups, files: c.Data.Open, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, people: c.People, keyWrong: c.KeyWrong, keyFile: c.KeyFile}
 	s.private = map[string]string{"data_dir:store": c.Data.Store.Dir, "data_dir:keys": filepath.Dir(c.KeyFile)}
 	if s.now == nil {
 		s.now = time.Now

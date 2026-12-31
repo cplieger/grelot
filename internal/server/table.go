@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/reachapi"
 	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -136,7 +137,7 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 	if err != nil {
 		return nil, nil, err
 	}
-	catalog, err := httpwire.NewCatalog(accesswire.Specs(), accesswire.RouteSpecs(), specs)
+	catalog, err := httpwire.NewCatalog(accesswire.Specs(), accesswire.RouteSpecs(), reachapi.Specs(), specs)
 	if err != nil {
 		return nil, nil, err
 	}

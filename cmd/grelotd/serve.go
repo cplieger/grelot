@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
@@ -59,7 +60,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	if err != nil {
 		return openError(err)
 	}
-	key, err := openKey(ctx, c.keyFile, d.accounts)
+	key, err := openKey(ctx, c.keyFile, d.files)
 	if err != nil {
 		return err
 	}
@@ -75,17 +76,16 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	if marks == nil {
 		marks = sealed.NewEphemeral() // for repeats and pages, until the next start
 	}
-	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, KeyGone: key.gone, KeyFile: c.keyFile, Version: version})
+	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, KeyWrong: key.wrong, KeyFile: c.keyFile, Version: version})
 	if err != nil {
 		return err
 	}
-	ports, err := httpserver.OpenPorts(ctx, &httpserver.PortsConfig{
-		Name: "grelot", DataDir: c.dir, Addrs: c.addrs, Settings: settings.Reach(), Metrics: srv.Metrics(), Healthz: srv.Healthz(), Readyz: srv.Readyz(),
+	ports, err := settings.OpenPorts(ctx, &httpserver.PortsConfig{
+		Name: "grelot", DataDir: c.dir, Addrs: c.addrs, Metrics: srv.Metrics(), Healthz: srv.Healthz(), Readyz: srv.Readyz(),
 	})
 	if err != nil {
 		return err
 	}
-	settings.Behind(ports)
 	asked, err := openCommands(socket(c.dir), d.store, who, srv, files, key.anew)
 	if err != nil { // the server can do without
 		slog.Error("admin.open.failed", "error", err.Error())
@@ -151,45 +151,54 @@ func openStore(ctx context.Context, c store.Config) (d data, err error) {
 // ownKey is the server's own key. It lies in a folder that is readable for the server alone, and is in no backup.
 type ownKey struct {
 	*sealed.KeyFile
-	people *sqlitestore.DB // what is sealed with it
-	turn   sync.Mutex
-	gone   bool
+	files *store.Files // what is sealed with it, nil when they are not open
+	turn  sync.Mutex
+	wrong string // the condition that says what is wrong with the file
+	made  bool   // a person has another one now, which the store may not know yet
 }
 
 // openKey opens the key, which the first start makes. One that is gone is made anew only while nothing is sealed with it: the disk
-// it lies on can come back, and only a person knows that it does not.
-func openKey(ctx context.Context, file string, accounts *sqlitestore.DB) (*ownKey, error) {
+// it lies on can come back, and only a person knows that it does not. That of another server opens nothing and seals nothing.
+func openKey(ctx context.Context, file string, files *store.Files) (*ownKey, error) {
 	ctx, cancel := context.WithTimeout(ctx, keyWait)
 	defer cancel()
-	k := &ownKey{people: accounts}
+	k := &ownKey{files: files}
 	var err error
 	if k.KeyFile, err = sealed.OpenKeyFile(ctx, file); err != nil {
 		return nil, fmt.Errorf("the key in %s cannot be used: %w", filepath.Dir(file), err)
 	}
-	if k.Sealer().KeyIDs().Current != "" {
-		return k, nil
-	}
-	n, err := k.sealed(ctx)
-	if k.gone = err != nil || n > 0; k.gone {
-		slog.Error("key.file.missing", "file", file, "sealed", n, "detail", "Put the file back and start the server again. If it is lost for good: grelotd admin new-key.")
-		return k, nil
-	}
-	if err = k.Create(ctx); err != nil {
-		return nil, errors.Join(fmt.Errorf("no key can be made in %s: %w", filepath.Dir(file), err), k.Close())
+	there := k.Sealer().KeyIDs().Current != ""
+	fits, unsure := k.fits(ctx)
+	switch {
+	case there && unsure == nil && fits.Foreign:
+		k.wrong = health.KeyFileForeign().Name
+		slog.Error("key.file.foreign", "file", file, "sealed", fits.Sealed, "detail", "This is the key of another server. Put the right file in its place and start the server again. If that is lost for good, move this one away, start the server again, and then: grelotd admin new-key.")
+	case there:
+	case unsure != nil || fits.Sealed > 0:
+		k.wrong = health.KeyFileMissing().Name
+		slog.Error("key.file.missing", "file", file, "sealed", fits.Sealed, "detail", "Put the file back and start the server again. If it is lost for good: grelotd admin new-key.")
+	default:
+		if err = k.Create(ctx); err == nil {
+			err = files.NewKey(ctx, k.Sealer()) // or a foreign file before the next start would be taken for the right one
+		}
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("no key can be made in %s: %w", filepath.Dir(file), err), k.Close())
+		}
 	}
 	return k, nil
 }
 
-func (k *ownKey) sealed(ctx context.Context) (int, error) {
-	if k.people == nil {
-		return 0, errors.New("the accounts are not open")
+// fits says how much is sealed, and whether with this key.
+func (k *ownKey) fits(ctx context.Context) (sqlitestore.Key, error) {
+	if k.files == nil {
+		return sqlitestore.Key{}, errors.New("the store is not open")
 	}
-	return people.Sealed(ctx, k.people)
+	return k.files.CheckKey(ctx, k.Sealer())
 }
 
-// sealer is nil while the key is gone.
+// sealer is nil while the key is gone, or is that of another server.
 func (k *ownKey) sealer() *sealed.Sealer {
-	if k.gone {
+	if k.wrong != "" {
 		return nil
 	}
 	return k.Sealer()
@@ -197,17 +206,22 @@ func (k *ownKey) sealer() *sealed.Sealer {
 
 // anew makes another key for good, for a person who says that the old one is lost. It counts what has to be given again. The server
 // goes by it from its next start on.
-func (k *ownKey) anew(ctx context.Context) (int64, error) {
+func (k *ownKey) anew(ctx context.Context) (int, error) {
 	k.turn.Lock()
 	defer k.turn.Unlock()
-	if k.Sealer().KeyIDs().Current != "" {
+	if k.Sealer().KeyIDs().Current != "" && !k.made {
 		return 0, accessadmin.ErrKeyThere
 	}
-	n, err := k.sealed(ctx)
-	if err == nil {
+	fits, err := k.fits(ctx)
+	if err == nil && !k.made {
 		err = k.Create(ctx)
+		k.made = err == nil
 	}
-	return int64(n), err
+	if err == nil { // until the store knows it, the command can be sent again
+		err = k.files.NewKey(ctx, k.Sealer())
+		k.made = err != nil
+	}
+	return fits.Sealed, err
 }
 
 // openError says what to do about a store that does not open, where waiting for a person would not help.

@@ -99,7 +99,12 @@ groups:
             takes nothing. Make room on the disk.
 
       - alert: GrelotBackupFailing
-        expr: grelot_condition{code=~"backup_failed|backup_late|backup_folder_gone"} == 1
+        expr: >
+          grelot_condition{code=~"backup_failed|backup_late|backup_folder_gone"} == 1
+          or on (job, instance) (
+            grelot_backup_deadline_timestamp_seconds > 0
+            and time() > grelot_backup_deadline_timestamp_seconds
+          )
         for: 1h
         labels:
           severity: warning
@@ -122,15 +127,15 @@ groups:
             any more. The condition.state.began line says what to do.
 
       - alert: GrelotKeyFileMissing
-        expr: grelot_condition{code="key_file_missing"} == 1
+        expr: grelot_condition{code=~"key_file_missing|key_file_foreign"} == 1
         for: 0m
         labels:
           severity: warning
         annotations:
-          summary: "grelot's key file is missing"
+          summary: "grelot's key file is missing or the wrong one"
           description: >
             Nobody can sign in with an authenticator app until the
-            file is back. Agents go on. The condition.state.began line says
+            right file is back. Agents go on. The condition.state.began line says
             what to do.
 
       - alert: GrelotClockFailing

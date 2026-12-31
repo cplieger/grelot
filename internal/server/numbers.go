@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -57,7 +58,7 @@ func newNumbers(s *Server, version string, look func(context.Context) ([]health.
 		deadline: measure.NewGauge("clock_deadline_timestamp_seconds", "Unix time by which the next round of the clock has to be over.", seconds),
 	}
 	build := measure.NewInfo("build_info", "Always 1, labelled with the running version.", []string{"version"})
-	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock(), s.most(), troubles(look))
+	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock(), sqlitestore.Metrics(s.files), s.backups.Metrics(), troubles(look))
 	build.Set(version)
 	return n
 }
@@ -118,17 +119,6 @@ func (s *Server) stock() *measure.Collector {
 	}, identities, online, items, unowned, asked, unread, oldest)
 }
 
-// most is how large the store may become.
-func (s *Server) most() *measure.Collector {
-	most := measure.NewGaugeDesc("store_max_bytes", "How large the store may become, 0 without a limit.", measure.UnitBytes, nil)
-	return measure.NewCollector(func(_ context.Context, e *measure.Emitter) error {
-		if set := s.set.Load(); set != nil {
-			e.Emit(most, float64(set.MaxMB<<20))
-		}
-		return nil
-	}, most)
-}
-
 // troubles are the conditions that a look finds, each 1 while it lasts.
 func troubles(look func(context.Context) ([]health.Condition, map[string][]string, error)) *measure.Collector {
 	is := measure.NewGaugeDesc("condition", "1 while the condition with this code and id lasts, 0 otherwise.", measure.UnitNone, []string{byCode, "id"})
@@ -148,7 +138,11 @@ func troubles(look func(context.Context) ([]health.Condition, map[string][]strin
 // look has the conditions with the names of the files they can be about.
 func (s *Server) look(ctx context.Context) (all []health.Condition, ids map[string][]string, err error) {
 	all, _ = s.Conditions(ctx) // what could not be asked is a condition itself, and the round of the clock logs it
-	return all, map[string][]string{"store_file": {store.FileName, store.PeopleName}}, nil
+	ids = map[string][]string{"store_file": {store.FileName, store.PeopleName}}
+	if s.store != nil {
+		ids["settings_section"] = s.store.Settings().All.Names()
+	}
+	return all, ids, nil
 }
 
 // Metrics serves the numbers.
