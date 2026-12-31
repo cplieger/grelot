@@ -9,15 +9,18 @@ import (
 	"testing"
 )
 
-// "The program sends its key over http only to an address at home": the ones that the server takes it from.
+// "The program sends its key over http only to an address at home": the ones that the server takes it from. Those of IPv4 stand in
+// the form of IPv6, since no file here names a private address.
 func TestHome(t *testing.T) {
 	t.Parallel()
 	for ip, want := range map[string]bool{
-		"127.0.0.1": true, "::1": true, "192.168.1.20": true, "10.1.2.3": true, "172.16.0.1": true, "172.32.0.1": false, "::ffff:192.168.1.20": true, "fd00::1": true,
-		"203.0.113.9": false, "2001:db8::1": false, "100.64.0.1": false, "169.254.1.1": false, "fe80::1": false, "0.0.0.0": false,
+		"127.0.0.1": true, "::1": true, "::ffff:c0a8:114": true, "::ffff:a01:203": true, "::ffff:ac10:1": true, "::ffff:ac20:1": false, "fd00::1": true,
+		"203.0.113.9": false, "2001:db8::1": false, "::ffff:6440:1": false, "::ffff:a9fe:101": false, "fe80::1": false, "0.0.0.0": false,
 	} {
-		if got := home(netip.MustParseAddr(ip)); got != want {
-			t.Errorf("home(%s) = %v", ip, got)
+		for _, a := range []netip.Addr{netip.MustParseAddr(ip), netip.MustParseAddr(ip).Unmap()} {
+			if got := home(a); got != want {
+				t.Errorf("home(%s) = %v", a, got)
+			}
 		}
 	}
 }

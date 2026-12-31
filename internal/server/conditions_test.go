@@ -209,7 +209,7 @@ func TestConditions_folderGone(t *testing.T) {
 			t.Fatal(err)
 		}
 		l.log.Reset()
-		time.Sleep(200 * time.Hour)
+		time.Sleep(30 * time.Hour) // a name ends after 24
 		synctest.Wait()
 		if said := l.told("condition.began", "agents.name.ended"); !slices.Contains(said, "condition.began store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
 			t.Errorf("without its folder it says %v", said)
