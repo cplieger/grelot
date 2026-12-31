@@ -106,6 +106,7 @@ create index items_closes on items(closes_at) where closes_at is not null and cl
 create index items_answers on items(answers, author) where answers is not null;
 create index items_path on items(path, id, said_at, state, left_over) where path is not null;
 create index items_left on items(root) where left_over = 1 and (asks = 1 or state is not null);
+create index items_places on items(root) where left_over = 1 and asks = 0 and state is null; -- empty, for what lies in them
 create index items_left_by on items(author) where left_over = 1 and (asks = 1 or state is not null);
 create index items_everyone on items(everyone, id, said_at, left_over) where everyone = 1;
 create index items_author on items(author, id);

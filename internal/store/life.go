@@ -219,7 +219,7 @@ func (s *Store) Leave(ctx context.Context, on Session, last func(context.Context
 // endName ends a name when its time is still over.
 func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	name, over, err := one[string](ctx, w, `update agents set ended_at = ?1, ends_at = ?1 + ?3
-		where id = ?2 and ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?4 <= ?1 returning name`,
+		where id = ?2 and ended_at is null and ends_at <= ?1 and (turn_ends_at is null or turn_ends_at + ?4 <= ?1) returning name`,
 		w.now, id, millis(w.keep.ForWaits()), w.forNames())
 	if err != nil || !over {
 		return g, err
@@ -250,5 +250,5 @@ const (
 	takenFrom  = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
 	agentsHere = agentFields + "where a.machine = ?1 and a.tool = ?2 and (a.ended_at is null or a.ends_at > ?3) order by a.heard_at desc limit 50"
 	// a turn keeps a name as well, and its 24 hours count from when it does no longer
-	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?2 <= ?1 order by ends_at limit 1000"
+	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and (turn_ends_at is null or turn_ends_at + ?2 <= ?1) order by ends_at limit 1000"
 )

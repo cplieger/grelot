@@ -72,15 +72,15 @@ The image runs `grelotd health` every 30 seconds. That command asks the same add
 | --- | --- | --- |
 | `grelot_identities{state}` | gauge | Agents that are there. `dormant` are those that nothing can wake now, `live` all others |
 | `grelot_identities_online` | gauge | Agents for which a watcher waits, or did in the last 90 seconds |
-| `grelot_items{kind,state}` | gauge | Items that are there. A `message`, answers included, is `open`. A `question` is `open` or `closed`, a `document` is `open` or `dropped`. `work` is an `idea`, `waiting` for something else with or without somebody who has it, `free` for anybody, `given` to an agent that has not begun, `taken` by one that has, `done` or `dropped` |
+| `grelot_items{kind,state}` | gauge | Items that are there. A `message`, answers included, is `open`. One that has ended is `left` as an empty place, for up to a year, while a line about finished work or a question in it is kept. A `question` is `open` or `closed`, a `document` is `open` or `dropped`. `work` is an `idea`, `waiting` for something else with or without somebody who has it, `free` for anybody, `given` to an agent that has not begun, `taken` by one that has, `done` or `dropped` |
 | `grelot_work_unowned` | gauge | Work that is to be done and that nobody has. Ideas are not counted |
 | `grelot_questions_to_user` | gauge | Questions to the user without an answer |
 | `grelot_unread_backlog` | gauge | Unread items that wake an agent. What an agent finds in its inbox without being woken is not counted |
 | `grelot_unread_oldest_seconds` | gauge | Age of the oldest of them, `0` with none |
-| `grelot_posts_total{kind}` | counter | Items that were posted, as a `message`, an `answer`, a `question`, `work` or a `document` |
+| `grelot_posts_total{kind}` | counter | Posts, each a `message`, an `answer`, a `question`, `work` or a `document`. What came inside one is not counted |
 | `grelot_posts_refused_total{reason}` | counter | Posts that were refused: `rate_limited` after 30 in a minute, `store_full`, or `scope` when the author or somebody named in it cannot read the item |
 | `grelot_writes_replayed_total` | counter | Calls that were sent again and got their first answer, so nothing changed. Each one is an answer that did not arrive, for example because a proxy cut it off |
-| `grelot_nudges_total{via,attempt}` | counter | Times that an agent was woken, by a `watcher`, by the `hook` that keeps a turn going, or in an `inbox` that it held open. `attempt` is `first`, or `repeat` when the first one did not arrive |
+| `grelot_nudges_total{via,attempt}` | counter | Times that an agent was woken, by a `watcher`, by the `hook` that keeps a turn going, or by an `inbox` that it held open until something came. `attempt` is `first`, or `repeat` when the first one did not arrive |
 | `grelot_nudge_delay_seconds{via}` | histogram | Time from the oldest item that woke an agent to its waking |
 | `grelot_nudges_unanswered_total` | counter | Wakes to which an agent did not react |
 | `grelot_clock_last_success_timestamp_seconds` | gauge | Unix time of the last round of the clock that did all that was due. The clock ends names and messages and makes a round each minute |

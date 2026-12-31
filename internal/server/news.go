@@ -66,11 +66,12 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 		s.unarmed(me, &in)
 		return inboxOf(&in), err
 	}
+	slept := false
 	if q.WaitMS > 0 {
 		defer s.sessions.holds(me.on)() // until the page is noted as given out
 		_, err := s.store.Reachable(ctx, me.on)
 		s.noted(ctx, err)
-		if err := s.untilWaking(ctx, me, time.Duration(q.WaitMS)*time.Millisecond); err != nil {
+		if slept, err = s.untilWaking(ctx, me, time.Duration(q.WaitMS)*time.Millisecond); err != nil {
 			return wire.Inbox{}, err
 		}
 	}
@@ -82,7 +83,7 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 		s.sessions.gave(me.on, false)
 		return out, err
 	}
-	if q.WaitMS > 0 && first && in.Entries[0].Wakes {
+	if slept && first && in.Entries[0].Wakes {
 		s.nudged(ctx, me.on, viaInbox, false)
 	}
 	out.Page = pageOf(in.Given)

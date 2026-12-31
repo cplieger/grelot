@@ -45,7 +45,7 @@ func newNumbers(s *Server, version string) *numbers {
 		all:      measure.NewRegistry("grelot"),
 		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", "code", "refusal"}),
 		duration: measure.NewLabeledHistogram("http_request_duration_seconds", "How long calls took, by method and route.", seconds, []string{"method", "route"}),
-		posts:    measure.NewLabeledCounter("posts_total", "Items that were posted, by what they were then.", count, []string{labelKind}, measure.WithValues(labelKind, kindMessage, kindAnswer, kindQuestion, kindWork, kindDocument)),
+		posts:    measure.NewLabeledCounter("posts_total", "Posts, by what they were then. What came inside one is not counted.", count, []string{labelKind}, measure.WithValues(labelKind, kindMessage, kindAnswer, kindQuestion, kindWork, kindDocument)),
 		refused:  measure.NewLabeledCounter("posts_refused_total", "Posts that were refused, by reason.", count, []string{"reason"}, measure.WithValues("reason", refusedFull, refusedRate, refusedScope)),
 		replayed: measure.NewCounter("writes_replayed_total", "Calls that were sent again and got their first answer, changing nothing.", count),
 		nudges:   measure.NewLabeledCounter("nudges_total", "Times that an agent was woken, by the way and by whether it was the first time for the same.", count, []string{"via", "attempt"}, ways, measure.WithValues("attempt", attemptFirst, attemptRepeat)),

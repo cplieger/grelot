@@ -60,6 +60,7 @@ type Posted struct {
 	Item    Item     // as it is now
 	Part    *Item    // the part that [New.Shows] names
 	Again   bool     // this change was saved before, and nothing happened now
+	Already bool     // it was so before the call, and nothing happened
 	Away    int      // how many of those who hear of it sit elsewhere: on another machine, or in another working copy
 	Outside int      // how many of them cannot read its author's files: another machine or container, or the user
 	Same    string   // another agent that just this text went to before, alone, when it goes to one alone

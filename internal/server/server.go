@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -132,7 +133,7 @@ func (s *Server) Handler() http.Handler {
 	wait := prefix + pathWait
 	return httpserver.Chain(s.built(s.patient(ownKeys(s.api))),
 		httpserver.Logging(
-			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called),
+			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called), httpserver.WithPathFunc(loggedPath),
 			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
 				if r.URL.Path == wait && status < http.StatusBadRequest {
 					return slog.LevelDebug
@@ -141,6 +142,21 @@ func (s *Server) Handler() http.Handler {
 			}),
 		),
 		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()))
+}
+
+// loggedPath is a call as the log has it: its route with the number of the item, and no text that a caller has put into the address.
+func loggedPath(r *http.Request) string {
+	at := strings.Index(r.Pattern, "/")
+	if at < 0 {
+		return "(unmatched)"
+	}
+	route, sent := strings.Split(r.Pattern[at:], "/"), strings.Split(r.URL.Path, "/")
+	for i, part := range route {
+		if strings.HasPrefix(part, "{") && i < len(sent) && strings.Trim(sent[i], "0123456789") == "" {
+			route[i] = sent[i]
+		}
+	}
+	return strings.Join(route, "/")
 }
 
 // built names the build of the server in each answer. One with the same API can still do something that the one before did not.

@@ -519,17 +519,17 @@ func TestUnanswered_twoShortStops(t *testing.T) {
 	c.post("ann", toEve, "")
 	w := c.woken("eve")
 	ok(t, c.Took(t.Context(), c.session("eve"), w))
+	c.clock.forward(time.Minute)
 	ok(t, c.Beat(t.Context()))
 	for range 2 {
-		c.clock.forward(20 * time.Second)
 		c.stop()
 		c.clock.forward(5 * time.Second)
 		c.open()
 	}
 	_, since, err := c.Unanswered(t.Context(), c.session("eve"))
 	ok(t, err)
-	if waited := c.now().Sub(since); waited < 0 || waited > 50*time.Second {
-		t.Errorf("without an answer for %v of 50 s", waited)
+	if waited := c.now().Sub(since); waited != time.Minute {
+		t.Errorf("without an answer for %v, want the minute that the server ran", waited)
 	}
 }
 

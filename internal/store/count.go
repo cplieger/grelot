@@ -55,10 +55,12 @@ const stock = `with work(state, n) as (
 		union all select case when ready_at is null then 'waiting' when owner is null then 'free' else 'given' end, count(*) from items indexed by items_unbegun where state = 'open' and begun_at is null group by 1),
 	dropped(n) as (select count(*) from items indexed by items_work where state = 'dropped' and document = 1),
 	open_documents(n) as (select count(*) from items indexed by items_documents where document = 1 and state is null),
+	places(n) as (select count(*) from items indexed by items_places where left_over = 1 and asks = 0 and state is null),
 	questions(closed, n) as (select closed_at is not null, count(*) from items indexed by items_asks where asks = 1 group by 1)
 	select 'work', s.value, coalesce((select n from work where state = s.value), 0) - iif(s.value = 'dropped', (select n from dropped), 0) from json_each('["idea","waiting","free","given","taken","done","dropped"]') s
 	union all select 'document', 'open', n from open_documents
 	union all select 'document', 'dropped', n from dropped
 	union all select 'question', 'open', coalesce((select n from questions where not closed), 0)
 	union all select 'question', 'closed', coalesce((select n from questions where closed), 0)
-	union all select 'message', 'open', (select count(*) from items) - (select coalesce(sum(n), 0) from work) - (select n from open_documents) - (select coalesce(sum(n), 0) from questions)`
+	union all select 'message', 'left', n from places
+	union all select 'message', 'open', (select count(*) from items) - (select n from places) - (select coalesce(sum(n), 0) from work) - (select n from open_documents) - (select coalesce(sum(n), 0) from questions)`

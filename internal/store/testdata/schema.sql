@@ -196,6 +196,7 @@ CREATE INDEX items_over on items(over_at) where over_at is not null;
 CREATE INDEX items_owner on items(owner, state) where owner is not null;
 CREATE INDEX items_parent on items(parent, state) where parent is not null;
 CREATE INDEX items_path on items(path, id, said_at, state, left_over) where path is not null;
+CREATE INDEX items_places on items(root) where left_over = 1 and asks = 0 and state is null;
 CREATE INDEX items_root on items(root);
 CREATE INDEX items_unbegun on items(id) where state = 'open' and begun_at is null;
 CREATE INDEX items_unowned on items(free_at) where free_at is not null and state in ('idea', 'open');

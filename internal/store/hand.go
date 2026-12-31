@@ -32,7 +32,7 @@ func (s *Store) Take(ctx context.Context, h Hand) (Posted, error) {
 			}
 			return w.take(ctx, &n, h.By)
 		}
-		p := Posted{}
+		p := Posted{Already: true}
 		var err error
 		if p.Item, err = w.as(ctx, n.id); err == nil {
 			p.AtWork, err = w.atWork(ctx, h.By.Agent, n.root)
@@ -196,6 +196,7 @@ func (s *Store) Give(ctx context.Context, h Hand) (Posted, error) {
 			}
 		}
 		if to == n.Owner { // the user can give it to who has it
+			p.Already = true
 			p.Item, err = w.as(ctx, n.id)
 			return p, err
 		}

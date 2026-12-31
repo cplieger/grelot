@@ -147,19 +147,19 @@ func (s *Server) sleep(ctx context.Context, changed <-chan struct{}, at, deadlin
 }
 
 // untilWaking returns when something is new for an agent that wakes it, or when there
-// is nothing left to wait for.
-func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration) error {
-	for deadline := s.now().Add(long); ; {
+// is nothing left to wait for. slept says that it was not there from the beginning.
+func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration) (slept bool, err error) {
+	for deadline := s.now().Add(long); ; slept = true {
 		l := s.sessions.outlook(me.on, nil)
 		if l.ended {
-			return &httpwire.Error{Code: codeEnded}
+			return slept, &httpwire.Error{Code: codeEnded}
 		}
 		n, err := s.store.Unread(ctx, me.as.ID)
 		if err != nil || n.Waking > 0 {
-			return err
+			return slept, err
 		}
 		if !s.sleep(ctx, l.changed, deadline, deadline) {
-			return s.stops()
+			return slept, s.stops()
 		}
 	}
 }

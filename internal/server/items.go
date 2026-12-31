@@ -347,7 +347,7 @@ func handed(ctx context.Context, me *caller, h store.Hand, do func(context.Conte
 	h.By = me.who()
 	warned := me.secret(written{field: fieldResult, text: h.Result})
 	h.Last = func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
-		out = postedOf(p, warned)
+		out, me.already = postedOf(p, warned), p.Already
 		out.Say(me.stands(st))
 		return storewire.Keep(ctx, tx, out, nil)
 	}

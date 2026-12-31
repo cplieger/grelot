@@ -68,7 +68,7 @@ func (s *Server) posted(ctx context.Context, r *row, me *caller, p *wire.Posted)
 	case p.Again: // it was logged before
 		s.numbers.replayed.Inc()
 		return
-	case event == "":
+	case event == "" || me.already:
 		return
 	case event == "items.item.posted":
 		s.numbers.posts.Inc(itemKind(i))

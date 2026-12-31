@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,10 @@ func TestLog_events(t *testing.T) {
 		for deadline := time.Now().Add(20 * time.Second); len(got) < len(want) && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 			got = r.events()[next:]
 		}
-		if next += len(got); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		next += len(got)
+		slices.Sort(got) // who is woken can be faster than who has posted
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
 			t.Errorf("%s: the log says\n%s\nwant\n%s", what, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 	}
@@ -70,6 +74,12 @@ func TestLog_events(t *testing.T) {
 	ann.register("ann", "/workspace/x")
 	ask[wire.Me](ann, "GET", "/api/me", nil)
 	ann.list("at", "/workspace/x", "q", written)
+	for _, path := range []string{"/" + written, "/api/" + written, "/api/items/" + written, "/api/items/77"} {
+		if got, err := ann.send(t.Context(), "GET", path, nil); err != nil || got.status < 400 {
+			t.Errorf("%s: %d, %v", path, got.status, err)
+		}
+	}
+	until(t, "the line of a call says which item", func() bool { return strings.Contains(r.log.String(), `"path":"/api/items/77"`) })
 	quiet("the same session again, and calls that read")
 
 	watching := eve.watch(t.Context(), wire.Wait{StartedAt: time.Now(), WaitMS: 20_000})
@@ -84,16 +94,30 @@ func TestLog_events(t *testing.T) {
 	quiet("an empty inbox")
 	ann.helper("scout").post(wire.NewItem{Answers: m, Text: written})
 	said("an answer of a helper", `items.item.posted {"agent":"ann/scout","answers_id":1,"asleep":1,"item_id":2,"kind":"answer","path":"/workspace/x","quiet":0,"root_id":1,"woken":0}`)
+	held := make(chan int, 1)
+	go func() {
+		got, err := eve.send(t.Context(), "GET", "/api/inbox?wait_ms=20000", nil)
+		if err != nil {
+			got.status = 0
+		}
+		held <- got.status
+	}()
+	until(t, "eve holds its inbox open", func() bool { return ann.watched("eve") })
+	time.Sleep(100 * time.Millisecond) // it waits then, and has not only begun
 	ann.post(wire.NewItem{To: wire.Names{"eve"}, Title: written})
-	said("one that nobody waits for", `items.item.posted {"agent":"ann","asleep":0,"item_id":3,"kind":"message","quiet":0,"to":["eve"],"woken":1}`)
+	if status := <-held; status != http.StatusOK {
+		t.Fatalf("the inbox is answered %d", status)
+	}
+	said("one that comes into an open inbox", `items.item.posted {"agent":"ann","asleep":0,"item_id":3,"kind":"message","quiet":0,"to":["eve"],"woken":1}`,
+		`agents.agent.woken {"agent":"eve","attempt":"first","item_id":3,"new":1,"via":"inbox"}`)
+	if in := ask[wire.Inbox](eve, "GET", "/api/inbox?wait_ms=1000", nil); len(in.News) == 0 {
+		t.Fatal("nothing is new")
+	}
+	quiet("an inbox with something in it already")
 	if held := ask[wire.Held](eve, "POST", "/api/events/hold", wire.EndOfTurn{}); !held.Hold {
 		t.Fatal("the turn is not held")
 	}
 	said("a turn that goes on for it", `agents.agent.woken {"agent":"eve","attempt":"first","item_id":3,"new":1,"via":"hook"}`)
-	if in := ask[wire.Inbox](eve, "GET", "/api/inbox?wait_ms=1000", nil); len(in.News) == 0 {
-		t.Fatal("nothing is new")
-	}
-	said("an inbox that is held open", `agents.agent.woken {"agent":"eve","attempt":"first","item_id":3,"new":1,"via":"inbox"}`)
 
 	ann.refused("no_item", "POST", "/api/items", wire.NewItem{Answers: 99, Text: written})
 	said("a post to what its author cannot see", `calls.call.refused {"agent":"ann","call":"items.create","code":"no_item","machine":"one"}`)
@@ -109,6 +133,8 @@ func TestLog_events(t *testing.T) {
 		ask[wire.Posted](eve, "POST", itemPath(5, "/take"), nil, key)
 	}
 	said("taken, and sent twice", `items.item.taken {"agent":"eve","asleep":0,"item_id":5,"kind":"work","owner":"eve","path":"/workspace/x","quiet":0,"root_id":4,"state":"taken","woken":0}`)
+	call(eve, 5, "/take", nil)
+	quiet("what one has already")
 	call(eve, 5, "/give", wire.GiveItem{To: "ann"})
 	said("given", `items.item.given {"agent":"eve","asleep":1,"item_id":5,"kind":"work","owner":"ann","path":"/workspace/x","quiet":0,"root_id":4,"state":"given","woken":0}`)
 	call(ann, 5, "/give", wire.GiveItem{})

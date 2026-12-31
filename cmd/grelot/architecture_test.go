@@ -129,7 +129,7 @@ func source(t *testing.T, do func(path string, src []byte)) {
 // The server's files build on Linux only, so that nothing else is looked at on the other
 // systems.
 func TestServerFilesAreLinuxOnly(t *testing.T) {
-	server := []string{"cmd/grelotd/", "cmd/wiregen/", "internal/server/", "internal/store/", "internal/obs/", "internal/push/"}
+	server := []string{"cmd/grelotd/", "cmd/wiregen/", "internal/server/", "internal/store/", "internal/push/"}
 	seen := map[string]bool{}
 	source(t, func(path string, src []byte) {
 		for _, dir := range server {

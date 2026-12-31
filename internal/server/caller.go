@@ -28,6 +28,7 @@ type caller struct {
 	passive bool           // the program asks by itself
 	unasked bool           // a program reads the answer, and no agent
 	saved   []savedSection // of the settings, by this call
+	already bool           // what it asked for was so before
 }
 
 func (c *caller) who() rule.Who { return rule.Who{Agent: c.as.ID, Helper: c.helper} }

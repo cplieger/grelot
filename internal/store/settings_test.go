@@ -184,6 +184,9 @@ func TestKeeping_noLongerTaken(t *testing.T) {
 	if names, err := c.Waiting(t.Context()); err != nil || !slices.Equal(names, []string{"joe"}) {
 		t.Errorf("%v can come back, %v", names, err)
 	}
+	if g, err := c.leave(c.session("follows")); err != nil || g.Name != "follows" {
+		t.Errorf("a name that is left on purpose: %+v, %v", g, err)
+	}
 	_, err = c.Night(t.Context())
 	ok(t, err)
 	if n := len(c.versions("ann", d)); n != 1 {
