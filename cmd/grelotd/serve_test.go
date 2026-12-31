@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -191,6 +192,18 @@ func TestServe_ops(t *testing.T) {
 	}
 	if !strings.Contains(r.log.String(), `"msg":"server.stopped"`) {
 		t.Errorf("it does not say that it has stopped:\n%s", r.log)
+	}
+}
+
+// A server that takes some seconds for its answer is slow and not ill.
+func TestHealth_slow(t *testing.T) {
+	t.Parallel()
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(5 * time.Second) }))
+	defer slow.Close()
+	c := exec.Command(program, "health")
+	c.Env = []string{"OPS_LISTEN_ADDR=" + slow.Listener.Addr().String()}
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Errorf("%v: %s", err, out)
 	}
 }
 

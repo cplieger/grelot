@@ -69,7 +69,7 @@ The library for the backups writes lines that begin with `backup.`, and each cal
 
 `GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs, the store takes what is new and the server's key file is there. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
 
-The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 4 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row.
+The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row.
 
 ## Metrics
 

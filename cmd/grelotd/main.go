@@ -16,6 +16,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/core/slogx"
@@ -53,7 +54,7 @@ var helpOf = map[string]string{
 	wordHealth: `usage: grelotd health
 
   Asks the server in this container, at OPS_LISTEN_ADDR, whether it is well. It ends with 0 when it is,
-  and with 1 and the reason when it is not or gives no answer within 4 seconds. The image runs it as its health check.
+  and with 1 and the reason when it is not or gives no answer within 9 seconds. The image runs it as its health check.
 `,
 	wordAdmin: `usage: grelotd admin <command>
 
@@ -78,6 +79,9 @@ func built() string {
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
+// healthWait is more than the library gives: a slow server has had ten seconds in this image so far, one of them to start the command.
+const healthWait = 9 * time.Second
+
 const (
 	exitUnknown = 2  // there is no such command
 	exitUsage   = 64 // EX_USAGE of sysexits.h
@@ -101,7 +105,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case word == wordHealth && len(rest) == 0:
 		log.SetOutput(io.Discard) // net/http would write what the port sent
-		return probe.CheckSetting(stderr, probe.Budget, keyOps.String(), opsAddr(), "/healthz")
+		return probe.CheckSetting(stderr, healthWait, keyOps.String(), opsAddr(), "/healthz")
 	case word == wordVersion && len(rest) == 0:
 		fmt.Fprintln(stdout, built())
 		return 0

@@ -45,6 +45,6 @@ COPY --from=builder --chmod=1777 /out/data /data
 
 USER 65532:65532
 EXPOSE 29250 29251 29252
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=15s \
     CMD ["/grelotd", "health"]
 ENTRYPOINT ["/grelotd"]
