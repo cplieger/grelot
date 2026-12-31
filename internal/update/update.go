@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -52,6 +53,15 @@ const Release = "https://github.com/cplieger/grelot/releases/download/"
 
 // releaseHosts are the hosts GitHub redirects a release download to.
 var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
+
+const (
+	// movedTo is the path on github.com that GitHub redirects a download from Release to once the
+	// repository has moved.
+	movedTo = "/escarcelle/grelot/releases/download/"
+	// legacy starts the tags of this line of versions there, since the moved repository counts from
+	// v1.0.0 again. It is asked first, so a new version of the same number is never taken for it.
+	legacy = "legacy/"
+)
 
 // ErrNotPublic is a server whose GET /api/version answers this caller no
 // version: one from before the route answers 404, and one whose limit this
@@ -177,13 +187,14 @@ type redirectError string
 func (e redirectError) Error() string { return string(e) }
 
 // checkRedirect follows at most maxRedirects redirects, each to an https
-// URL with no user on a host of releaseHosts.
+// URL with no user, on a host of releaseHosts or below movedTo on github.com.
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) > maxRedirects {
 		return redirectError(fmt.Sprintf("the download was redirected more than %d times; nothing was changed", maxRedirects))
 	}
 	u := req.URL
-	if u.Scheme != "https" || u.User != nil || !slices.ContainsFunc(releaseHosts, func(h string) bool { return strings.EqualFold(h, u.Hostname()) }) {
+	moved := u.Host == "github.com" && strings.HasPrefix(path.Clean(u.Path), movedTo)
+	if u.Scheme != "https" || u.User != nil || !moved && !slices.ContainsFunc(releaseHosts, func(h string) bool { return strings.EqualFold(h, u.Hostname()) }) {
 		return redirectError("the download was redirected off GitHub's release hosts; nothing was changed")
 	}
 	return nil
@@ -280,12 +291,22 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// download stages the release's binary for this system after checking it
-// against the release's checksum file; errNoAsset when either is absent.
+// download stages the binary of target's release for this system; errNoAsset
+// when it has none.
 func (u *Updater) download(ctx context.Context, target string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
-	base := u.Release + target + "/" + u.asset()
+	staged, err := u.downloadTag(ctx, legacy+target)
+	if errors.Is(err, errNoAsset) {
+		return u.downloadTag(ctx, target)
+	}
+	return staged, err
+}
+
+// downloadTag stages the binary of tag's release after checking it against
+// the release's checksum file; errNoAsset when either is absent.
+func (u *Updater) downloadTag(ctx context.Context, tag string) (string, error) {
+	base := u.Release + tag + "/" + u.asset()
 	var sum bytes.Buffer
 	if err := u.get(ctx, base+".sha256", maxSum, &sum); err != nil {
 		return "", err

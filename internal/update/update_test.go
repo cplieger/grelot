@@ -208,6 +208,10 @@ func TestInstallRefusesABadBinary(t *testing.T) {
 	} {
 		t.Run(test, func(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/rel/legacy/") {
+					http.NotFound(w, r)
+					return
+				}
 				if strings.HasSuffix(r.URL.Path, ".sha256") {
 					_, _ = w.Write([]byte(sum("new", name)))
 					return
@@ -223,6 +227,31 @@ func TestInstallRefusesABadBinary(t *testing.T) {
 			unchanged(t, u)
 		})
 	}
+}
+
+// A moved repository keeps this line's releases below legacy/, and a release of the same number there is another program.
+func TestInstallAfterTheMove(t *testing.T) {
+	name := "grelot-linux-amd64"
+	files := map[string]string{
+		"legacy/" + target + "/" + name: "this line's", "legacy/" + target + "/" + name + ".sha256": sum("this line's", name),
+		target + "/" + name: "the new line's", target + "/" + name + ".sha256": sum("the new line's", name),
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if body, ok := files[strings.TrimPrefix(r.URL.Path, "/rel/")]; ok {
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(ts.Close)
+	u, _ := newUpdater(t, ts, "linux")
+	if err := u.Install(t.Context(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if got := body(t, u.Exe); got != "this line's" {
+		t.Errorf("binary %q, want the one of this line", got)
+	}
+	noStaged(t, u)
 }
 
 // With no binary for this system, update builds the server's version with
@@ -438,6 +467,15 @@ func TestCheckRedirect(t *testing.T) {
 		"http://objects.githubusercontent.com/a":                                         false,
 		"https://user@objects.githubusercontent.com/a":                                   false,
 		"https://evil.example/objects.githubusercontent.com":                             false,
+		// where the repository moves to
+		"https://github.com/escarcelle/grelot/releases/download/legacy/v1.3.0/grelot-linux-amd64": true,
+		"https://github.com/escarcelle/grelot/releases/download/v1.3.0/grelot-linux-amd64":        true,
+		"http://github.com/escarcelle/grelot/releases/download/v1.3.0/grelot-linux-amd64":         false,
+		"https://user@github.com/escarcelle/grelot/releases/download/v1.3.0/grelot-linux-amd64":   false,
+		"https://github.com:444/escarcelle/grelot/releases/download/v1.3.0/grelot-linux-amd64":    false,
+		"https://github.com/escarcelle/other/releases/download/v1.3.0/grelot-linux-amd64":         false,
+		"https://github.com/escarcelle/grelot/releases/download/../../../../evil/x/releases/x":    false,
+		"https://github.com.evil.example/escarcelle/grelot/releases/download/v1.3.0/grelot":       false,
 	} {
 		req := httptest.NewRequest(http.MethodGet, to, http.NoBody)
 		if err := checkRedirect(req, make([]*http.Request, 1)); (err == nil) != ok {
