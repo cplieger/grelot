@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/grelot/internal/rule"
 )
 
 // SearchLasts has a search end after another time, for the rest of a test.
@@ -29,6 +30,11 @@ func (s *Store) SpareBy(now func() time.Time) {
 		saved, _, err := sqlitestore.One(ctx, q, value[int64], "select saved_at from settingsapi_shorter where section = ?", section)
 		return at(saved), err
 	}
+}
+
+// Keeping is how long things stay as of now.
+func (s *Store) Keeping(ctx context.Context) (rule.Keeping, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (rule.Keeping, error) { return w.keeping(ctx) })
 }
 
 // Tables is what makes the tables.

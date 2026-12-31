@@ -124,6 +124,8 @@ func (s *Set) Get(name string) (*Provider, error) {
 }
 
 // Names lists every provider in the set, valid or not, sorted.
+//
+//deadset:ignore DS1102 -- the test of the shipped files asks for all of them, in another package
 func (s *Set) Names() []string {
 	names := append(slices.Collect(maps.Keys(s.valid)), slices.Collect(maps.Keys(s.invalid))...)
 	slices.Sort(names)

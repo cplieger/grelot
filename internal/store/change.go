@@ -128,7 +128,7 @@ func (w work) allowed(n *node, e Edit) error {
 
 // goesWith refuses what is meant for another kind of item.
 func (e *Edit) goesWith(n *node) error {
-	field := ""
+	var field string
 	switch {
 	case n.State == "" && e.Needs != nil:
 		field = "needs"

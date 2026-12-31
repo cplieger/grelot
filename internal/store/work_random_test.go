@@ -103,7 +103,7 @@ func (p *player) step() string {
 	p.deed = d
 	mine := func(i *piece) bool { return i.unfinished() && i.owner == h.By.Agent }
 	var err error
-	what := ""
+	var what string
 	n := p.IntN(120)
 	if p.calm && p.IntN(2) == 0 { // what was begun is finished or given back, or what nobody has is moved, and time passes
 		n = []int{55, 75, 80, 100}[p.IntN(4)]

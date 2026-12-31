@@ -82,6 +82,7 @@ type Told struct {
 	Ended time.Time // when its name ended: it reads this when it comes back
 	Name  string
 	Old   string // the name it was called by, when that is an old one
+	//deadset:ignore DS1301 -- by it the tests of who is woken tell one reason from another
 	Why   rule.Why
 	Agent int64
 }

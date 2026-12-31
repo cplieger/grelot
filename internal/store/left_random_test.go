@@ -438,7 +438,8 @@ func (p *everybody) step() string {
 	open := func(i row) bool { return i.asks && i.closed == 0 }
 	var err error
 	var got store.Posted
-	what, said := "", true // said: it is a word in its root
+	var what string
+	said := true // it is a word in its root
 	switch n := p.IntN(100); {
 	case n < 22:
 		new := store.New{By: by, Title: "title " + text, Text: text, Where: p.where(names)}

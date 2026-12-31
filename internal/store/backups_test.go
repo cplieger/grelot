@@ -348,11 +348,13 @@ func TestBackup_asksForTheSettings(t *testing.T) {
 	there(1)
 	now, err := c.Now(t.Context())
 	ok(t, err)
+	goesBy, err := c.Keeping(t.Context())
+	ok(t, err)
 	c.stop()
 	keep := store.Config{Dir: c.dir, Now: c.now, Version: "test"}.Kept(t.Context())
 	c.open()
-	if keep[store.FileName].Nightly < 1000 || now.Keeping != (rule.Keeping{}) || now.Invalid {
-		t.Errorf("nobody has seen the settings, and it goes by %+v and keeps %+v", now, keep)
+	if keep[store.FileName].Nightly < 1000 || goesBy != (rule.Keeping{}) || now.Invalid {
+		t.Errorf("nobody has seen the settings, and it goes by %+v and keeps %+v", goesBy, keep)
 	}
 	ok(t, c.Confirm(t.Context()))
 	pass(0)

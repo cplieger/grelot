@@ -482,6 +482,8 @@ func at(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
 // maybe reads a time that a row may lack, as the zero time then.
 type maybe struct{ time.Time }
 
+var _ sql.Scanner = (*maybe)(nil) // rows take it as any
+
 // Scan takes a count of milliseconds or NULL.
 func (m *maybe) Scan(v any) error {
 	var ms sql.Null[int64]

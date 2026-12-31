@@ -258,9 +258,9 @@ func TestLeft_isOver(t *testing.T) {
 	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
 	c.done("ann", w)
 	c.done("ann", q)
-	other := c.post("ann", atX, "").Item.ID
+	c.post("ann", atX, "")
 	c.passes(14 * day)
-	other = c.post("ann", atX, "").Item.ID
+	other := c.post("ann", atX, "").Item.ID
 	before := c.dump()
 	for _, id := range []int64{w, q} {
 		hand := store.Hand{By: c.by("ann"), Item: id, Result: "x"}

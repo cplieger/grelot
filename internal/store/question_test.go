@@ -34,13 +34,6 @@ func (c *cast) choose(by string, id int64, choice string) store.Posted {
 	return p
 }
 
-// minute lets a minute pass, with all that it brings.
-func (c *cast) minute() {
-	c.t.Helper()
-	c.forward(time.Minute)
-	ok(c.t, c.Due(c.t.Context()))
-}
-
 // silent are those who were asked and have not answered.
 func (c *cast) silent(id int64) (all []string) {
 	c.t.Helper()

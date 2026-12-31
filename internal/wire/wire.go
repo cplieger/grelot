@@ -75,12 +75,6 @@ func (t Tag) Parts() (count int64, mark string) {
 	return count, mark
 }
 
-// Words are what a search looks for, as they stand.
-type Words string
-
-// Bytes is the length of what one can look for.
-func (Words) Bytes() (lo, hi int) { return 1, 200 }
-
 // Number is the number of an item.
 type Number int64
 
@@ -636,14 +630,18 @@ type OfferedItem struct {
 // would answer. With BlockedFrom it can until then.
 type Offer struct {
 	BlockedFrom *time.Time `json:"blocked_from,omitempty"`
-	WordsUntil  *time.Time `json:"words_until,omitempty"`
-	Detail      *Facts     `json:"detail,omitempty"`
-	Call        string     `json:"call"`
-	Blocked     string     `json:"blocked,omitempty"`
+	//deadset:ignore DS1102 -- a member of the answer, which other programs than our own read
+	WordsUntil *time.Time `json:"words_until,omitempty"`
+	Detail     *Facts     `json:"detail,omitempty"`
+	Call       string     `json:"call"`
+	Blocked    string     `json:"blocked,omitempty"`
 	// Fields are what a change can hold. WordsUntil is until when title and text are among them,
 	// and WordsBlocked why they are not.
-	WordsBlocked string   `json:"words_blocked,omitempty"`
-	Fields       []string `json:"fields,omitempty"`
+	//
+	//deadset:ignore DS1102 -- a member of the answer, which other programs than our own read
+	WordsBlocked string `json:"words_blocked,omitempty"`
+	//deadset:ignore DS1102 -- a member of the answer, which other programs than our own read
+	Fields []string `json:"fields,omitempty"`
 }
 
 // Blocked is why a call cannot be made on the item now, nil when it can.

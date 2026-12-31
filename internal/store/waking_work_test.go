@@ -351,8 +351,8 @@ func TestTree(t *testing.T) {
 func TestTree_finishesWhatItIsPutInto(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
-	w, needing := c.task("ann", atX), int64(0)
-	needing = c.task("ann", atX, w)
+	w := c.task("ann", atX)
+	needing := c.task("ann", atX, w)
 	c.take("joe", w)
 	c.take("far", needing)
 	for _, name := range []string{"joe", "far"} {

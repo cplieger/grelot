@@ -51,9 +51,7 @@ type signIn struct {
 	Code    string `json:"code"`
 	Reason  string `json:"reason"`
 	Pending *struct {
-		Ticket  string   `json:"ticket"`
-		Next    string   `json:"next"`
-		Methods []string `json:"methods"`
+		Ticket string `json:"ticket"`
 	} `json:"pending"`
 	SignedIn *struct {
 		RecoveryCode string `json:"recovery_code"`

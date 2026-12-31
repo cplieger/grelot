@@ -222,7 +222,6 @@ type Set struct {
 	Zone    *time.Location
 	Root    string
 	Level   string
-	Keeping rule.Keeping
 	MaxMB   int64
 	Invalid bool // something stored is not taken any more
 }
@@ -235,7 +234,6 @@ func (s *Store) Now(ctx context.Context) (Set, error) {
 		keep, err3 := s.sections.kept(ctx, w.Tx)
 		paths, err4 := s.sections.Paths.Get(ctx, w.Tx)
 		log, err5 := s.sections.Log.Get(ctx, w.Tx)
-		out.Keeping, err = w.keeping(ctx)
 		out.Root, out.Level, out.MaxMB = paths.Value.Root, log.Value.Level, size.Value.MaxMB
 		if notTaken(size.Invalid, "max_mb") {
 			out.MaxMB = 0
@@ -243,7 +241,7 @@ func (s *Store) Now(ctx context.Context) (Set, error) {
 		out.Zone = zoneOf(general.Value)
 		bad, err6 := s.sections.All.Invalid(ctx, w.Tx)
 		out.Invalid = len(bad) > 0 || slices.Contains([]int{keep[FileName].Nightly, keep[FileName].ByHand, keep[FileName].ByKey}, all)
-		return out, errors.Join(err, err1, err2, err3, err4, err5, err6)
+		return out, errors.Join(err1, err2, err3, err4, err5, err6)
 	})
 }
 

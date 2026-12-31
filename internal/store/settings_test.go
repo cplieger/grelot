@@ -359,8 +359,9 @@ func TestSettings_checks(t *testing.T) {
 			t.Errorf("a name that is no time zone is %s", bad[0].Code)
 		}
 	}
+	goesBy, failed := h.Keeping(t.Context())
 	now, err := h.Now(t.Context())
-	if err != nil || now.Keeping != rule.Default || now.Root != "/workspace" || now.Zone != time.Local || now.Level != "info" || now.MaxMB != 2048 {
+	if errors.Join(err, failed) != nil || goesBy != rule.Default || now.Root != "/workspace" || now.Zone != time.Local || now.Level != "info" || now.MaxMB != 2048 {
 		t.Errorf("Now() = %+v, %v", now, err)
 	}
 }
