@@ -216,6 +216,23 @@ func TestWait_minutes(t *testing.T) {
 		}
 		after(l.t, began, woken, confirmed) // nobody has confirmed it
 	})
+	minutes(t, "an open inbox goes on while the store takes nothing", func(l *lab) {
+		read := make(chan wire.Inbox, 1)
+		go func() { read <- say[wire.Inbox](l, "eve", "GET", "/api/inbox?wait_ms=55000", nil) }()
+		synctest.Wait()
+		eve, err := l.store.Caller(l.t.Context(), l.session("eve"))
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		l.full(func() {
+			l.sessions.news(eve.ID) // it looks again
+			synctest.Wait()
+		})
+		l.send()
+		if in := <-read; len(in.News) != 1 {
+			l.t.Errorf("the inbox holds %+v", in.News)
+		}
+	})
 	minutes(t, "calls that hold the inbox open keep its agent awake", func(l *lab) {
 		for range 5 {
 			done := make(chan struct{})

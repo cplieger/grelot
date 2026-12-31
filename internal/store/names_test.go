@@ -29,7 +29,7 @@ func TestMachine(t *testing.T) {
 }
 
 // "A new key takes over the machine of its label, once the key that machine had is gone": of several the one whose agents were heard
-// last. Two keys that are there are two machines.
+// last, and without regard to capitals. One whose key is there still has that label only until its next call: the key was renamed.
 func TestMachine_newKey(t *testing.T) {
 	t.Parallel()
 	h := newHome(t)
@@ -45,7 +45,7 @@ func TestMachine_newKey(t *testing.T) {
 	ok(t, err)
 	h.forward(time.Minute)
 	h.agentOn("one", "ann")
-	is("a third key", "one", one, "a third key")
+	is("a third key", "One", one, "a third key")
 	if id, err := h.Machine(t.Context(), "a fourth key", "two", keys()); err != nil || id <= one+1 {
 		t.Errorf("another label is machine %d, %v", id, err)
 	}

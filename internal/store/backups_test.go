@@ -280,6 +280,30 @@ func TestBackup_movedName(t *testing.T) {
 	}
 }
 
+// "`store back` takes a good earlier state": also when a key that it has came to the store of today since.
+func TestBack_sameKey(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	ann, conf := c.id["ann"], store.Config{Dir: c.dir, Now: c.now, Version: "test"}
+	c.forward(time.Hour) // a machine of the empty store is another one than that of before
+	c.stop()
+	ok(t, store.Reset(t.Context(), conf))
+	c.open()
+	c.machine("two")
+	c.agentOn("one", "ann")
+	c.stop()
+	ok(t, store.Back(t.Context(), conf))
+	c.open()
+	for _, key := range []string{"key of one", "key of two"} {
+		if n := get[int](c.home, "select count(*) from machines where key = '"+key+"'"); n != 1 {
+			t.Errorf("%d machines have the %s", n, key)
+		}
+	}
+	if a, err := c.Behind(t.Context(), nil, "key of one", store.Session{Tool: "claude", ID: "ann"}); err != nil || a.ID != ann || a.Description != "works" {
+		t.Errorf("behind the key of the first machine is %+v, %v, want agent %d", a, err, ann)
+	}
+}
+
 // What is talk goes with all names, and nothing else.
 func TestEmpty(t *testing.T) {
 	t.Parallel()

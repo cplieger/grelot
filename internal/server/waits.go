@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/internal/store"
@@ -169,8 +170,9 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 // still is an error once the session of a call that was held open is no longer the agent that it was: its name was given to another
 // machine, or another session has taken it.
 func (s *Server) still(ctx context.Context, me *caller) error {
-	id, err := s.store.Reachable(ctx, me.on)
-	if err == nil && id != me.as.ID {
+	p, _ := accesswire.Principal(ctx)
+	now, err := s.store.Behind(ctx, nil, keyNumber(p), me.on) // a read, which a full store takes too
+	if err == nil && (now.ID != me.as.ID || !now.Ended.IsZero()) {
 		err = &store.Error{Code: store.NotRegistered}
 	}
 	return err

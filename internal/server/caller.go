@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -104,13 +105,16 @@ func (s *Server) callerIn(ctx context.Context, tx *sqlitestore.Tx) *caller {
 	default:
 		v.me.machine = p.KeyLabel
 		if me, err := said(v.said, p.KeyLabel, true); err == nil && s.store != nil {
-			if me.as, err = s.store.Behind(ctx, tx, strconv.FormatInt(p.KeyID, 10), me.on); err == nil {
+			if me.as, err = s.store.Behind(ctx, tx, keyNumber(p), me.on); err == nil {
 				v.me = me
 			}
 		}
 	}
 	return v.me
 }
+
+// keyNumber is a key as the store knows its machine by it.
+func keyNumber(p access.Principal) string { return strconv.FormatInt(p.KeyID, 10) }
 
 type machine struct {
 	name string

@@ -24,11 +24,11 @@ Some things need you, and no key does them. A call that needs you answers a key 
 ```sh
 ask() { curl -s --cacert grelot.crt -b cookies -c cookies -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' "$@"; }
 ask -d @me.json $url/api/auth/login/password
-ask -d @- $url/api/auth/login/code <<'END'
-{"ticket": "<ticket>", "code": "<code of your authenticator app>"}
-END
+ask -d @code.json $url/api/auth/login/code
 me=$(ask -o /dev/null -D - $url/api/auth/me | tr -d '\r' | sed -n 's/^[Aa]ccount-[Hh]int: //p')
 ```
+
+Before the second call, write the `ticket` that the first one answers and the code of your authenticator app into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`.
 
 Every call that changes something then names your account:
 
@@ -36,7 +36,7 @@ Every call that changes something then names your account:
 ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' -d '{"value": {"hour": 4, "nightly": 14, "by_hand": 7, "by_key": 3}}' $url/api/settings/backups
 ```
 
-`$me` is a mark of your account and no secret. A sign-in ends when you have not used it for half an hour. A call that answers `auth_recent_auth_required` wants one that is less than 10 minutes old, so sign in again. Delete `me.json`, `key.txt` and `cookies` when you are done.
+`$me` is a mark of your account and no secret. A sign-in ends when you have not used it for half an hour. A call that answers `auth_recent_auth_required` wants one that is less than 10 minutes old, so sign in again. Delete `me.json`, `code.json`, `key.txt` and `cookies` when you are done.
 
 ## How long things stay
 

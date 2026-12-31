@@ -188,6 +188,15 @@ func (p *People) SetAddress(ctx context.Context, address string) (account.RulesI
 	return p.set.SetAddress(ctx, p.Service, address)
 }
 
+// Inhabited says that somebody has an account.
+func (p *People) Inhabited(ctx context.Context) (bool, error) {
+	_, err := p.Owner(ctx)
+	if errors.Is(err, account.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // Keys are the numbers of all keys that there are, also of one that is paused. One that has run out is none.
 func (p *People) Keys(ctx context.Context) ([]string, error) {
 	all, err := p.AllAPIKeys(ctx, account.OutOfBand("machines"))

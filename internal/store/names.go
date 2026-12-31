@@ -5,7 +5,9 @@ package store
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -36,8 +38,9 @@ type Details struct {
 }
 
 // Machine returns the number of the machine that has a key. It is called what its key is called. A key that comes for the first time
-// takes over the machine of its name whose own key is gone, with all agents there: the one that was heard last, of several. keys are
-// those that there are now, and a machine that came with a backup from another server has none. Else it is a new machine.
+// takes over the machine of its name whose own key is gone, with all agents there: the one that was heard last, of several. Capitals
+// make no other name. keys are those that there are now, and a machine that came with a backup from another server has none. Else it
+// is a new machine.
 func (s *Store) Machine(ctx context.Context, key, name string, keys func(context.Context) ([]string, error)) (int64, error) {
 	if err := oneLine("machine", name, 128); err != nil {
 		return 0, err
@@ -55,7 +58,9 @@ func (s *Store) Machine(ctx context.Context, key, name string, keys func(context
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (int64, error) {
 		err := w.run(ctx, "update machines set name = ? where key = ?", name, key)
-		err = w.runIf(ctx, err, takesOver, key, name, list(there))
+		if err == nil {
+			err = w.takesOver(ctx, key, name, there)
+		}
 		err = w.runIf(ctx, err, "insert into machines(name, key, created_at) values(?, ?, ?) on conflict(key) do nothing", name, key, w.now)
 		if err != nil {
 			return 0, err
@@ -74,9 +79,23 @@ func (s *Store) HadPeople(ctx context.Context) bool {
 	return had || err != nil
 }
 
-const takesOver = `update machines set key = ?1 where not exists(select 1 from machines where key = ?1) and id = (
-	select m.id from machines m where m.name = ?2 and (m.key is null or m.key not in (select value from json_each(?3)))
-	order by (select max(a.heard_at) from agents a where a.machine = m.id) desc nulls last, m.id desc limit 1)`
+// takesOver gives the machine of a name to a key that came for the first time.
+func (w work) takesOver(ctx context.Context, key, name string, there []string) error {
+	type machine struct {
+		id        int64
+		name, key string
+	}
+	all, err := sqlitestore.All(ctx, w.Tx, func(r *sql.Rows) (m machine, err error) { return m, r.Scan(&m.id, &m.name, &m.key) },
+		"select id, name, coalesce(key, '') from machines m order by (select max(heard_at) from agents where machine = m.id) desc nulls last, id desc")
+	if err != nil || slices.ContainsFunc(all, func(m machine) bool { return m.key == key }) {
+		return err
+	}
+	i := slices.IndexFunc(all, func(m machine) bool { return strings.EqualFold(m.name, name) && !slices.Contains(there, m.key) })
+	if i < 0 {
+		return nil
+	}
+	return w.run(ctx, "update machines set key = ?, name = ? where id = ?", key, name, all[i].id)
+}
 
 // Behind is the agent that a session of the machine with this key is, nobody when it is none. Looking is no sign of life. In the
 // middle of a save tx is that one, else nil.

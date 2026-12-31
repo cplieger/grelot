@@ -46,13 +46,20 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
-// watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small. While nobody can call,
-// it does nothing of all that: the next start gives the time back.
+// watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small. While nobody has an
+// account it does nothing of all that: the first save after it gives the time back.
 func (s *Server) Run(ctx context.Context) error {
 	if s.store == nil || s.people == nil {
 		err := s.notice(ctx)
 		<-ctx.Done()
 		return err
+	}
+	t := time.NewTicker(beat)
+	defer t.Stop()
+	for !s.inhabited(ctx) {
+		if err := s.untilBeat(ctx, t); err != nil || ctx.Err() != nil {
+			return err
+		}
 	}
 	nights, stop := context.WithCancel(ctx)
 	defer stop()
@@ -65,18 +72,36 @@ func (s *Server) Run(ctx context.Context) error {
 		}()
 		defer func() { stop(); <-over }()
 	}
-	t := time.NewTicker(beat)
-	defer t.Stop()
 	for {
 		s.pass(ctx)
-		select {
-		case <-t.C:
-		case <-ctx.Done():
-			return nil
-		case <-s.store.Stopped():
-			return errStopped
+		if err := s.untilBeat(ctx, t); err != nil || ctx.Err() != nil {
+			return err
 		}
 	}
+}
+
+func (s *Server) untilBeat(ctx context.Context, t *time.Ticker) error {
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	case <-s.store.Stopped():
+		return errStopped
+	}
+	return nil
+}
+
+// inhabited says that somebody has an account. Without one a round of the clock is what is wrong, and nothing else.
+func (s *Server) inhabited(ctx context.Context) bool {
+	is, err := s.people.Inhabited(ctx)
+	if is || ctx.Err() != nil {
+		return is
+	}
+	if err = errors.Join(err, s.notice(ctx)); err != nil {
+		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
+	}
+	s.numbers.round(s.now(), err == nil)
+	s.clock.Set(err == nil)
+	return false
 }
 
 // pass is one round. Whether the server is well hangs on its first save alone: one thing that cannot end, of thousands, is said

@@ -170,6 +170,7 @@ func (s *Server) closed() *httpserver.Site {
 	return &httpserver.Site{
 		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{} },
 		Outer:           []httpserver.Middleware{s.built},
+		Log:             []httpserver.LogOption{httpserver.WithClientIP()},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Retry-After", "60")
 			httpserver.WriteError(w, r, http.StatusServiceUnavailable, codeNotOpen, specs[codeNotOpen].Remediation)

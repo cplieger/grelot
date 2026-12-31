@@ -177,7 +177,10 @@ func withKey(key string) header { return header{"Authorization", "Bearer " + key
 func TestFirstStart(t *testing.T) {
 	r := start(t, nobody(t))
 	b := r.browser()
-	until(t, "the backup of the new store", func() bool { return strings.Contains(r.log.String(), `"msg":"backup.made"`) })
+	time.Sleep(300 * time.Millisecond) // the first round was long ago then
+	if strings.Contains(r.log.String(), `"msg":"backup.made"`) {
+		t.Error("it makes a backup before anybody has an account")
+	}
 	if s := b.step("state", nil); !s.Setup || s.Token || s.Back {
 		t.Fatalf("a new server says %+v", s)
 	}

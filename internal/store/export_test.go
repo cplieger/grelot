@@ -39,6 +39,8 @@ func Restore(ctx context.Context, c Config, backup string) error {
 // Back goes back to what the last Restore has replaced.
 func Back(ctx context.Context, c Config) error { return sqlitestore.Back(ctx, c.library(), "") }
 
+func Reset(ctx context.Context, c Config) error { return sqlitestore.Reset(ctx, c.library(), FileName) }
+
 // Query is one on tables that grow.
 type Query struct {
 	SQL    string

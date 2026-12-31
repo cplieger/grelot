@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,10 +18,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -214,4 +218,67 @@ func TestNights_clockSetBack(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
+}
+
+// "While nobody has an account: conditions and nothing else": no name ends, and no backup is made or removed. Once somebody has one,
+// the names have the time that they had.
+func TestRun_nobodyHasAnAccount(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := &output{}
+		d := openData(t, store.Config{Dir: t.TempDir(), Version: "test", Logger: slog.New(slog.NewJSONHandler(log, nil))}, sealed.NewEphemeral())
+		defer d.close()
+		accounts, err := d.files.DB(people.FileName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		enabled := func(is int) {
+			t.Helper()
+			if err := accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := tx.ExecContext(ctx, "update access_users set enabled = ?", is)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		machine, err := d.store.Machine(t.Context(), "7", "one", d.people.Keys)
+		if err == nil {
+			_, err = d.store.Register(t.Context(), store.Session{Machine: machine, Tool: "claude", ID: "ann"}, store.Details{Name: "ann", Description: "works"})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		enabled(0)
+		c := d.config()
+		c.Sealer = sealed.NewEphemeral()
+		s, err := New(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		over := make(chan error, 1)
+		go func() { over <- s.Run(ctx) }()
+		has := func(event string) bool { return strings.Contains(log.String(), event) }
+		time.Sleep(50 * time.Hour)
+		if has("agents.name.ended") || has("backup.made") {
+			t.Errorf("nobody has an account, and the log says\n%s", log.String())
+		}
+		w := httptest.NewRecorder()
+		s.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/healthz", nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("a server that waits for its first person answers %d %s", w.Code, w.Body)
+		}
+		enabled(1)
+		time.Sleep(23 * time.Hour)
+		if has("agents.name.ended") || !has("backup.made") {
+			t.Errorf("a day less an hour after that the log says\n%s", log.String())
+		}
+		time.Sleep(2 * time.Hour)
+		if !has("agents.name.ended") {
+			t.Error("a day after that the name has not ended")
+		}
+		stop()
+		if err := <-over; err != nil {
+			t.Error(err)
+		}
+	})
 }

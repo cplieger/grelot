@@ -61,21 +61,17 @@ The server belongs to one person, you. You make your account once, and then one 
 2. Get the certificate that the server has made for itself: `docker cp grelot:/data/tls-public/bundle.pem grelot.crt`.
 3. Run `docker exec grelot /grelotd admin setup-token`. It prints a code for the first account, which works for one day.
 4. Write your address, a password of at least 15 characters and that code into `me.json`: `{"username": "me@example.com", "password": "<password>", "token": "<code>"}`. The server sends no mail to the address.
-5. Make the account with these three calls. The second and the third take the `ticket` that the first one answers.
+5. Make the account with these three calls.
 
    ```sh
    ask() { curl -s --cacert grelot.crt -b cookies -c cookies -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' "$@"; }
    ask -d @me.json https://localhost:29250/api/auth/setup/password
-   ask -d @- https://localhost:29250/api/auth/pending/totp/begin <<'END'
-   {"ticket": "<ticket>"}
-   END
-   ask -d @- https://localhost:29250/api/auth/pending/totp/finish <<'END'
-   {"ticket": "<ticket>", "code": "<code of the app>"}
-   END
+   ask -d @ticket.json https://localhost:29250/api/auth/pending/totp/begin
+   ask -d @code.json https://localhost:29250/api/auth/pending/totp/finish
    ```
 
-   Type the `text` of the second answer into your authenticator app. The code of the third call is what the app shows then. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
-6. Delete `me.json` and `cookies`.
+   Before the second call, write the `ticket` that the first one answers into `ticket.json`: `{"ticket": "<ticket>"}`. Type the `text` of its answer into your authenticator app. Then write the ticket and the code that the app shows into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
+6. Delete `me.json`, `ticket.json`, `code.json` and `cookies`.
 7. Give the server the name by which your machines reach it: `docker exec grelot /grelotd admin set-address https://grelot.example.com:29250`. The certificate holds for that name from then on. It has to be a name, not a number.
 8. Make a key for each machine: `docker exec grelot /grelotd admin create-key --label=laptop --right=use`. The label is the name of the machine, and agents see it. The key is shown this one time.
 

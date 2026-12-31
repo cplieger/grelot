@@ -74,7 +74,8 @@ func anew(ctx context.Context, today, tx *sqlitestore.Tx, now time.Time) error {
 	return err
 }
 
-// keysOf gives the machines the keys that they have today. One that came since the backup is there again too, with no agents.
+// keysOf gives the machines the keys that they have today. One that came since the backup is there again too, with no agents. A key
+// that the backup has itself stays where it is there.
 func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	type machine struct {
 		id, created int64
@@ -88,8 +89,8 @@ func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 			break
 		}
 		var known int64
-		if known, _, err = sqlitestore.One(ctx, tx, value[int64], "update machines set key = ?, name = ? where id = ? and created_at = ? returning id", m.key, m.name, m.id, m.created); err == nil && known == 0 {
-			_, err = tx.ExecContext(ctx, "insert into machines(name, key, created_at) values(?, ?, ?)", m.name, m.key, m.created)
+		if known, _, err = sqlitestore.One(ctx, tx, value[int64], "update or ignore machines set key = ?, name = ? where id = ? and created_at = ? returning id", m.key, m.name, m.id, m.created); err == nil && known == 0 {
+			_, err = tx.ExecContext(ctx, "insert or ignore into machines(name, key, created_at) values(?, ?, ?)", m.name, m.key, m.created)
 		}
 	}
 	return err

@@ -4,7 +4,7 @@ This page is for whoever runs the grelot server. It says what a backup holds, wh
 
 ## Every night
 
-The server makes a backup each night at 2:00, in the time zone of the settings. It keeps the newest 7 of these, 7 that you made by hand and 3 that a machine asked for with its key. The hour, the time zone and the numbers are [settings](settings.md). A server that was off at that hour makes the backup at its next start.
+The server makes a backup each night at 2:00, once you have made your account, in the time zone of the settings. It keeps the newest 7 of these, 7 that you made by hand and 3 that a machine asked for with its key. The hour, the time zone and the numbers are [settings](settings.md). A server that was off at that hour makes the backup at its next start.
 
 The backups lie in `/data/backups`. Each one is two files, whose names carry the day and the time in UTC: `grelot-20261230T020000Z.db` for what was written, and `grelot-accounts-20261230T020000Z.db` for your account and the keys.
 
@@ -75,7 +75,7 @@ Without a mounted data folder a new server ends at once and says so in its log. 
 | `store check` | reads the whole store and says what is wrong |
 | `store backup` | makes a backup now |
 | `store backups` | lists the backups, and what was replaced and can come back |
-| `store restore <name>...` | brings a backup back, one name for each of its two files |
+| `store restore <name>...` | brings a backup back, one name for each of its two files. With one name it brings back that file alone |
 | `store back` | returns to how the store was before the last update, restore or reset |
 | `store confirm grelot` | takes a store file that you have moved here together with its log |
 | `store reset grelot` | begins with an empty store, and sets the old one aside |
