@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -38,6 +39,25 @@ func Restore(ctx context.Context, c Config, backup string) error {
 
 // Back goes back to what the last Restore has replaced.
 func Back(ctx context.Context, c Config) error { return sqlitestore.Back(ctx, c.library(), "") }
+
+// Confirm says that somebody has seen the settings of the open store.
+func (s *Store) Confirm(ctx context.Context) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return s.sections.ask(ctx, tx, false) })
+}
+
+// Confirm does it before the store is opened, as if nobody had to.
+func Confirm(ctx context.Context, c Config) error {
+	sections := NewSettings()
+	set, err := sqlitestore.Open(ctx, c.with(sections))
+	if err != nil {
+		return err
+	}
+	db, err := set.DB(FileName)
+	if err == nil {
+		err = db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return sections.ask(ctx, tx, false) })
+	}
+	return errors.Join(err, set.Close(ctx))
+}
 
 func Reset(ctx context.Context, c Config) error { return sqlitestore.Reset(ctx, c.library(), FileName) }
 

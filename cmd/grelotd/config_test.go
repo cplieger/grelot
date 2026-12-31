@@ -31,7 +31,7 @@ func TestReadConfig_defaults(t *testing.T) {
 func TestRun_unknown(t *testing.T) {
 	for _, args := range [][]string{{"inbox"}, {"health", "now"}} {
 		var out, errs bytes.Buffer
-		if code := run(args, &out, &errs); code != 2 || out.Len() != 0 || !strings.HasPrefix(errs.String(), `grelotd: there is no command "`+strings.Join(args, " ")+"\"\nusage: grelotd ") {
+		if code := run(args, &out, &errs); code != 2 || out.Len() != 0 || !strings.HasPrefix(errs.String(), "grelotd: there is no such command\nusage: grelotd ") {
 			t.Errorf("%q ended with %d and %q", args, code, errs.String())
 		}
 	}

@@ -456,3 +456,31 @@ func when(ms *int64) time.Time {
 	}
 	return at(*ms)
 }
+
+// Asking is a question that waits for the user.
+type Asking struct {
+	At, Said time.Time // when it was asked, and when the last word was said to it
+	Title    string
+	ID       int64
+	Last     int64 // the number of the newest answer, that of the question without any
+	Revision int64 // of the words of the question
+}
+
+// Asked are the questions that wait for the user, for a call that only reads.
+func (s *Store) Asked(ctx context.Context) ([]Asking, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) ([]Asking, error) { return AskedOfUser(ctx, w) })
+}
+
+// AskedOfUser are the questions that wait for the user, the oldest first.
+func AskedOfUser(ctx context.Context, q sqlitestore.Queryer) ([]Asking, error) {
+	return sqlitestore.All(ctx, q, func(r *sql.Rows) (a Asking, err error) {
+		var asked, said maybe
+		err = r.Scan(&a.ID, &a.Title, &asked, &a.Revision, &a.Last, &said)
+		a.At, a.Said = asked.Time, said.Time
+		return a, err
+	}, askedOfUser, rule.User)
+}
+
+const askedOfUser = `select i.id, iif(i.title <> '', i.title, substr(i.text, 1, 200)), i.created_at, i.revision, l.id, l.created_at
+	from asked q cross join items i on i.id = q.item join items l on l.id = coalesce((select max(id) from items where parent = i.id), i.id)
+	where q.who = ? and q.waits = 1 and i.closed_at is null order by i.id`

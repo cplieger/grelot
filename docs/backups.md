@@ -49,6 +49,7 @@ docker compose start grelot
 - What was saved after the backup is no longer in the store. It stays aside for 30 days, and `store back` returns to it.
 - The time that passed since the backup does not count. No work, message or name in it ends because the backup is old.
 - Agents that were there when the backup was made go on where they were. An agent that came later is told to register again.
+- Nothing ends and no backup is removed until you have said that the settings are right, as [Settings](settings.md#after-a-restore) shows. They came back with the backup.
 - Your account and the keys stay as they are today. A key that you made after the backup goes on, and one that you took back stays taken back.
 - A name that you moved to another machine since the backup stays there. Its agent registers again under it.
 
@@ -105,6 +106,8 @@ The server writes one line when something begins to be wrong (`condition.began`)
 | `store_takes_nothing_new` | the store has nine tenths of its largest size, and takes nothing new |
 | `store_limit_reached` | the store is larger than its largest size |
 | `store_log_long` | the log of the store does not get shorter, as on a slow disk |
+| `settings_unconfirmed` | the settings came with a restore, or lie beside older backups. Nothing ends until you [have confirmed them](settings.md#after-a-restore) |
+| `data_reach_wide` | others than the server can read the folder of the store, of its key or of the backups. If that is what you want, [mute it](monitoring.md#what-is-wrong-and-what-waits) |
 | `settings_not_taken` | a new version does not take a stored setting any more, so nothing is deleted by it until somebody saves it again |
 | `store_words_stay` | the text of messages that were taken back is still in the file of the store |
 | `clock_failing` | some names or messages do not end in time |

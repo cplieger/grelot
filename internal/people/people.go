@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -263,6 +264,15 @@ func (s *Settings) Behind(ports *httpserver.Ports) {
 func (s *Settings) named(names signin.Address) {
 	s.names.Store(&names)
 	go s.reach()
+}
+
+// OfPorts are what is wrong with the certificates and the names of the server.
+func (s *Settings) OfPorts() []health.Condition {
+	ports := s.ports.Load()
+	if ports == nil {
+		return nil
+	}
+	return ports.Conditions()
 }
 
 func (s *Settings) reach() {

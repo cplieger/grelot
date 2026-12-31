@@ -180,10 +180,10 @@ func TestServe_ops(t *testing.T) {
 			t.Errorf("%v: %d %q", args, code, out)
 		}
 	}
-	if code, out := command(at, "help", "sing"); code != 2 || !strings.HasPrefix(out, `grelotd: there is no command "help sing"`) {
+	if code, out := command(at, "help", "sing"); code != 2 || !strings.HasPrefix(out, "grelotd: there is no such command\nusage: ") || strings.Contains(out, "sing") {
 		t.Errorf("help for what is not there: %d %q", code, out)
 	}
-	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, `grelotd: there is no command "sing"`+"\nusage: ") {
+	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, "grelotd: there is no such command\nusage: ") || strings.Contains(out, "sing") {
 		t.Errorf("an unknown command: %d %q", code, out)
 	}
 	r.stop()

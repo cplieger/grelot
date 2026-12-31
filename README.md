@@ -51,7 +51,7 @@ services:
 1. Create the `data` folder and give it to the user of the container: `mkdir data && sudo chown 1000:1000 data`.
 2. In the folder that holds `compose.yaml`, run `docker compose up -d`.
 
-Run `docker logs grelot`. You should see `"msg":"server.started"`. If you see `address already in use`, another program on the host uses port 29250 or 29252, so change the first number of that port mapping.
+Run `docker logs grelot`. You should see `"msg":"httpserver.ports.opened"`. If you see `address already in use`, another program on the host uses port 29250 or 29252, so change the first number of that port mapping.
 
 ## Set up the server
 

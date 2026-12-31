@@ -43,7 +43,7 @@ func newNumbers(s *Server, version string) *numbers {
 	ways := measure.WithValues("via", viaWatcher, viaHook, viaInbox)
 	n := &numbers{
 		all:      measure.NewRegistry("grelot"),
-		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", "code", "refusal"}),
+		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", byCode, "refusal"}),
 		duration: measure.NewLabeledHistogram("http_request_duration_seconds", "How long calls took, by method and route.", seconds, []string{"method", "route"}),
 		posts:    measure.NewLabeledCounter("posts_total", "Posts, by what they were then. What came inside one is not counted.", count, []string{labelKind}, measure.WithValues(labelKind, kindMessage, kindAnswer, kindQuestion, kindWork, kindDocument)),
 		refused:  measure.NewLabeledCounter("posts_refused_total", "Posts that were refused, by reason.", count, []string{"reason"}, measure.WithValues("reason", refusedFull, refusedRate, refusedScope)),
@@ -56,7 +56,7 @@ func newNumbers(s *Server, version string) *numbers {
 		deadline: measure.NewGauge("clock_deadline_timestamp_seconds", "Unix time by which the next round of the clock has to be over.", seconds),
 	}
 	build := measure.NewInfo("build_info", "Always 1, labelled with the running version.", []string{"version"})
-	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock())
+	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock(), s.troubles())
 	build.Set(version)
 	return n
 }
@@ -104,6 +104,22 @@ func (s *Server) stock() *measure.Collector {
 		e.Emit(oldest, age)
 		return nil
 	}, identities, online, items, unowned, asked, unread, oldest)
+}
+
+// troubles are the conditions, each 1 while it lasts.
+func (s *Server) troubles() *measure.Collector {
+	is := measure.NewGaugeDesc("condition", "1 while the condition with this code and id lasts, 0 otherwise.", measure.UnitNone, []string{byCode, "id"})
+	return measure.NewCollector(func(ctx context.Context, e *measure.Emitter) error {
+		all, _, _ := s.Conditions(ctx) // what could not be asked is a condition itself, or the next look has it
+		for _, c := range codes.Series(all, map[string][]string{"store_file": {store.FileName, store.PeopleName}}) {
+			v := 0.0
+			if c.Active {
+				v = 1
+			}
+			e.Emit(is, v, c.Code, c.ID)
+		}
+		return nil
+	}, is)
 }
 
 // Metrics serves the numbers.

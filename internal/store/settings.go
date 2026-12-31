@@ -12,6 +12,7 @@ import (
 	_ "time/tzdata" // the image has none
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -71,6 +72,41 @@ func (s span) check(f settings.Findings, v int64) {
 	}
 }
 
+// The fields of [Keeping].
+const (
+	fieldMessage  = "message_days"
+	fieldEveryone = "everyone_days"
+	fieldWork     = "work_days"
+	fieldRecord   = "record_days"
+	fieldVersion  = "version_days"
+	fieldName     = "name_hours"
+	fieldWaits    = "name_waits_days"
+)
+
+// Deletes are the fields of [Keeping] that make things end, which a person confirms once after a restore.
+var Deletes = []settingsapi.SectionEffect{{
+	Effect: settingsapi.Deletes, Fields: []string{fieldMessage, fieldEveryone, fieldWork, fieldRecord, fieldVersion, fieldName, fieldWaits},
+}}
+
+// ask has a store that holds something wait with every end, when nobody has seen the settings that it goes by: they came with a
+// backup, or are those of the start beside data that is older than they are.
+func (s *Settings) ask(ctx context.Context, tx *sqlitestore.Tx, holds bool) error {
+	set := settingsapi.Set{Settings: s.All, Rows: []settingsapi.Row{
+		&settingsapi.Section[Keeping, settingsapi.NoSecrets]{Section: s.Keeping, Effects: Deletes},
+		&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: s.Backups, Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{"nightly", "by_hand", "by_key"}}}}, // as in the row of backupapi
+	}}
+	return set.Begin(ctx, tx, holds)
+}
+
+// Unconfirmed is the condition that somebody has to say that the settings are right, or nothing.
+func (s *Store) Unconfirmed(ctx context.Context) (all []health.Condition, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		all, err = settingsapi.Conditions(ctx, tx)
+		return err
+	})
+	return all, err
+}
+
 // NewSettings are the sections before anybody has saved one.
 func NewSettings() *Settings {
 	const year = 365
@@ -83,13 +119,13 @@ func NewSettings() *Settings {
 				return Keeping{days(d.Message), days(d.Everyone), days(d.Work), days(d.Left), days(d.Version), int64(d.Name / time.Hour), days(d.Waits)}
 			},
 			Check: func(f settings.Findings, k Keeping) {
-				span{"message_days", 1, year, false}.check(f, k.MessageDays)
-				span{"everyone_days", 1, year, false}.check(f, k.EveryoneDays)
-				span{"work_days", 1, year, false}.check(f, k.WorkDays)
-				span{"record_days", 30, 10 * year, true}.check(f, k.RecordDays)
-				span{"version_days", 1, year, false}.check(f, k.VersionDays)
-				span{"name_hours", 2, 720, false}.check(f, k.NameHours)
-				span{"name_waits_days", 1, 30, false}.check(f, k.NameWaits)
+				span{fieldMessage, 1, year, false}.check(f, k.MessageDays)
+				span{fieldEveryone, 1, year, false}.check(f, k.EveryoneDays)
+				span{fieldWork, 1, year, false}.check(f, k.WorkDays)
+				span{fieldRecord, 30, 10 * year, true}.check(f, k.RecordDays)
+				span{fieldVersion, 1, year, false}.check(f, k.VersionDays)
+				span{fieldName, 2, 720, false}.check(f, k.NameHours)
+				span{fieldWaits, 1, 30, false}.check(f, k.NameWaits)
 			},
 		},
 		Size: &settings.Section[Size]{
@@ -133,9 +169,9 @@ func (k *Keeping) Rule(bad errcode.FieldErrors) rule.Keeping {
 		return time.Duration(n) * unit
 	}
 	return rule.Keeping{
-		Message: of("message_days", k.MessageDays, day), Everyone: of("everyone_days", k.EveryoneDays, day), Work: of("work_days", k.WorkDays, day),
-		Left: of("record_days", k.RecordDays, day), Version: of("version_days", k.VersionDays, day), Name: of("name_hours", k.NameHours, time.Hour),
-		Waits: of("name_waits_days", k.NameWaits, day),
+		Message: of(fieldMessage, k.MessageDays, day), Everyone: of(fieldEveryone, k.EveryoneDays, day), Work: of(fieldWork, k.WorkDays, day),
+		Left: of(fieldRecord, k.RecordDays, day), Version: of(fieldVersion, k.VersionDays, day), Name: of(fieldName, k.NameHours, time.Hour),
+		Waits: of(fieldWaits, k.NameWaits, day),
 	}
 }
 
@@ -143,8 +179,11 @@ func notTaken(bad errcode.FieldErrors, path string) bool {
 	return slices.ContainsFunc(bad, func(f errcode.Field) bool { return f.Path == path })
 }
 
-// keeping is how long things stay at the moment of this save or read.
+// keeping is how long things stay at the moment of this save or read: for ever while nobody has confirmed the settings.
 func (w work) keeping(ctx context.Context) (rule.Keeping, error) {
+	if ok, err := settingsapi.Confirmed(ctx, w.Tx, settingsapi.Deletes); err != nil || !ok {
+		return rule.Keeping{}, err
+	}
 	st, err := w.sections.Keeping.Get(ctx, w.Tx)
 	if err != nil {
 		return rule.Keeping{}, err
@@ -190,7 +229,7 @@ func (s *Store) Now(ctx context.Context) (Set, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (out Set, err error) {
 		general, err1 := s.sections.General.Get(ctx, w.Tx)
 		size, err2 := s.sections.Size.Get(ctx, w.Tx)
-		keep, err3 := s.sections.backups(ctx, w.Tx)
+		keep, err3 := s.sections.kept(ctx, w.Tx)
 		paths, err4 := s.sections.Paths.Get(ctx, w.Tx)
 		log, err5 := s.sections.Log.Get(ctx, w.Tx)
 		out.Keeping, err = w.keeping(ctx)
@@ -276,7 +315,11 @@ func (s *Store) Resettle(ctx context.Context, tx *sqlitestore.Tx) error {
 	if err != nil || was == w.keep {
 		return err
 	}
-	err = w.apply(ctx, &w.keep)
+	return w.resettle(ctx, was)
+}
+
+func (w *work) resettle(ctx context.Context, was rule.Keeping) error {
+	err := w.apply(ctx, &w.keep)
 	var grace int64
 	if w.keep.Shorter(&was) {
 		w.shortened, grace = w.now, w.now+millis(rule.Regret)
@@ -317,57 +360,68 @@ func (w work) roots(ctx context.Context, do func(*anEnding) error) error {
 	return err
 }
 
-// Fewer is what would end a day after a save of these numbers, since the number for it is smaller: messages, messages to
-// everybody, finished work, lines of what is left, older versions, names, and names that wait for their agents.
-type Fewer struct{ Message, Everyone, Work, Left, Version, Name, Waits int }
-
-// Ending counts what a save of other numbers would end once its day of grace is over. It changes nothing.
-func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keeping) (n Fewer, err error) {
+// Losing counts what a save of other numbers ends by one of its fields once its day of grace is over, as if the others stayed as
+// they are. It changes nothing.
+func (s *Store) Losing(ctx context.Context, q sqlitestore.Queryer, k rule.Keeping, field string) (settingsapi.Loss, error) {
 	tx, ok := q.(*sqlitestore.Tx)
 	if !ok {
-		return n, errors.New("the settings are looked at outside of the store")
+		return settingsapi.Loss{}, errors.New("the settings are looked at outside of the store")
 	}
 	w := s.work(tx)
 	was, err := Applied(ctx, w)
 	if err != nil {
-		return n, err
+		return settingsapi.Loss{}, err
 	}
-	tomorrow := w.time().Add(rule.Regret)
-	err = w.roots(ctx, func(e *anEnding) error {
-		before, ended := e.Ends(&was)
-		e.Wait(k.ForWaits() - was.ForWaits())
-		end, ends := e.Ends(&k)
-		switch {
-		case !ends || end.After(tomorrow) || ended && !end.Before(before):
-		case !e.Finished.IsZero():
-			n.Work++
-		case e.Everyone:
-			n.Everyone++
-		default:
-			n.Message++
-		}
-		return nil
-	})
+	over, only := w.time().Add(rule.Regret), was
+	switch field {
+	case fieldRecord:
+		return w.lost(ctx, "select count(*), min(r.over_at) from items r indexed by items_over join items i on i.root = r.id where r.over_at + ?2 <= ?1 and "+isLine, over.UnixMilli(), millis(k.Left))
+	case fieldVersion:
+		return w.lost(ctx, "select count(*), min(aside_at) from versions where aside_at + ?2 <= ?1 and 1 not in (title_by, text_by)", over.UnixMilli(), millis(k.Version))
+	case fieldName:
+		return w.lost(ctx, "select count(*), min(heard_at) from agents where ended_at is null and id > 1 and ends_at + ?2 <= ?1", over.UnixMilli(), millis(k.ForNames()-was.ForNames()))
+	case fieldMessage:
+		only.Message = k.Message
+	case fieldEveryone:
+		only.Everyone = k.Everyone
+	case fieldWork:
+		only.Work = k.Work
+	case fieldWaits:
+		only.Waits = k.Waits
+	}
+	return w.lostRoots(ctx, &was, &only, over)
+}
+
+// lost is what a query counts, with the oldest of it.
+func (w work) lost(ctx context.Context, query string, args ...any) (settingsapi.Loss, error) {
+	n, _, err := sqlitestore.One(ctx, w, func(r *sql.Rows) (l settingsapi.Loss, err error) {
+		var oldest maybe
+		err = r.Scan(&l.Count, &oldest)
+		l.OldestAt = oldest.Time
+		return l, err
+	}, query, args...)
+	return n, err
+}
+
+// lostRoots are the names and the roots that end sooner by other numbers, and are over by then.
+func (w work) lostRoots(ctx context.Context, was, now *rule.Keeping, over time.Time) (settingsapi.Loss, error) {
+	longer := now.ForWaits() - was.ForWaits()
+	n, err := w.lost(ctx, "select count(*), min(ended_at) from agents where ?3 < 0 and ended_at is not null and ends_at > ?1 and ends_at + ?3 <= ?2", w.now, over.UnixMilli(), millis(longer))
 	if err != nil {
 		return n, err
 	}
-	for _, c := range []struct {
-		n       *int
-		smaller bool
-		by      time.Duration
-		query   string
-	}{
-		{&n.Left, rule.Less(k.Left, was.Left), k.Left, "select count(*) from items r indexed by items_over join items i on i.root = r.id where r.over_at + ?2 <= ?1 and " + isLine},
-		{&n.Version, rule.Less(k.Version, was.Version), k.Version, "select count(*) from versions where aside_at + ?2 <= ?1 and 1 not in (title_by, text_by)"},
-		{&n.Name, rule.Less(k.Name, was.Name), k.ForNames() - was.ForNames(), "select count(*) from agents where ended_at is null and id > 1 and ends_at + ?2 <= ?1"},
-	} {
-		if err == nil && c.smaller {
-			*c.n, _, err = one[int](ctx, w, c.query, tomorrow.UnixMilli(), millis(c.by))
+	err = w.roots(ctx, func(e *anEnding) error {
+		before, ended := e.Ends(was)
+		e.Wait(longer)
+		if end, ends := e.Ends(now); !ends || end.After(over) || ended && !end.Before(before) {
+			return nil
 		}
-	}
-	if err == nil && rule.Less(k.Waits, was.Waits) {
-		n.Waits, _, err = one[int](ctx, w, "select count(*) from agents where ended_at is not null and ends_at > ?1 and ends_at + ?3 <= ?2", w.now, tomorrow.UnixMilli(), millis(k.ForWaits()-was.ForWaits()))
-	}
+		n.Count++
+		if n.OldestAt.IsZero() || e.Said.Before(n.OldestAt) {
+			n.OldestAt = e.Said
+		}
+		return nil
+	})
 	return n, err
 }
 

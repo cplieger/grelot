@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/needsapi"
 	"github.com/cplieger/grelot/docs"
 	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/store"
@@ -55,6 +57,8 @@ type Config struct {
 	Sealer *sealed.Sealer
 	// KeyGone says that the key file of the server is not there while something is sealed with it.
 	KeyGone bool
+	// KeyFile is where that has to be.
+	KeyFile string
 	// Version is the app's.
 	Version string
 }
@@ -75,20 +79,25 @@ type Server struct {
 	clock    *health.Status
 	version  string
 	keyGone  bool
+	keyFile  string
+	private  map[string]string // the folders that the server alone should read, by the id of their condition
 
-	set        atomic.Pointer[store.Set] // the settings as they are now
-	logLevel   *slog.LevelVar
-	backups    *backup.Backups
-	calls      *backupapi.Calls
-	nightly    func(context.Context, func() (int, *time.Location)) // makes the backups
-	conditions map[string]condition                                // what is wrong, by its code
-	words      atomic.Bool                                         // what was taken back can still be in the file, for its last night has failed
-	faulty     bool                                                // the last pass could not do all that was due
+	set      atomic.Pointer[store.Set] // the settings as they are now
+	logLevel *slog.LevelVar
+	backups  *backup.Backups
+	calls    *backupapi.Calls
+	nightly  func(context.Context, func() (int, *time.Location)) // makes the backups
+	needs    *needsapi.Needs[NeedCode]
+	found    found
+	noticed  map[subject]health.Condition // what the log says is wrong
+	words    atomic.Bool                  // what was taken back can still be in the file, for its last night has failed
+	faulty   atomic.Bool                  // the last pass could not do all that was due
 }
 
 // New builds the server of an open store.
 func New(c Config) (*Server, error) {
-	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, people: c.People, keyGone: c.KeyGone}
+	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, people: c.People, keyGone: c.KeyGone, keyFile: c.KeyFile}
+	s.private = map[string]string{"data_dir:store": c.Data.Store.Dir, "data_dir:keys": filepath.Dir(c.KeyFile)}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -116,6 +125,7 @@ func New(c Config) (*Server, error) {
 	for _, r := range rows() {
 		bindings = append(bindings, r.bind(s))
 	}
+	bindings = append(bindings, statusBindings(s)...)
 	s.api, err = httpwire.New(table, bindings,
 		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log), httpwire.WithSealer(c.Sealer),
 		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: keptAnswers{storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil }), s}}),

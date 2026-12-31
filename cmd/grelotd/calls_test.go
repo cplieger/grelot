@@ -4,6 +4,7 @@ package main_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -111,6 +112,79 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 				t.Errorf("nothing to change: %+v", r)
 			}
 			field(t, c.eve.refused("invalid_body", "POST", "/api/me/change", wire.ChangeMe{Description: wire.Line(strings.Repeat("é", 281))}), "description", "range")
+		},
+	},
+	"status.get": {
+		func(t *testing.T, c cast) {
+			is := ask[struct {
+				Conditions []map[string]any `json:"conditions"`
+				TimeZone   string           `json:"time_zone"`
+				Disk       int64            `json:"disk_free_bytes"`
+				Last       *time.Time       `json:"last_backup_at"`
+				Files      []map[string]any `json:"files"`
+			}](c.ann, "GET", "/api/status", nil)
+			if len(is.Files) != 2 || is.Files[0]["name"] != "grelot" || is.Disk == 0 {
+				t.Errorf("it stands %+v", is)
+			}
+		},
+		func(t *testing.T, c cast) { c.ann.refused("auth_required", "GET", "/api/status", nil, withKey("")) },
+	},
+	"status.codes.all": {
+		func(t *testing.T, c cast) {
+			all := ask[[]map[string]any](c.ann, "GET", "/api/status/codes/all", nil)
+			if !slices.ContainsFunc(all, func(is map[string]any) bool { return is["name"] == "store_not_open" && is["level"] == "problem" }) {
+				t.Errorf("the codes are %v", all)
+			}
+		},
+		func(t *testing.T, c cast) {
+			c.ann.refused("auth_required", "GET", "/api/status/codes/all", nil, withKey(""))
+		},
+	},
+	// "A person's questions stand in the same list": one that waits for the user, until they answer, and again when somebody says
+	// more to it. A mute by a machine holds for everybody until then.
+	"needs.list": {
+		func(t *testing.T, c cast) {
+			type need struct {
+				Item  wire.Number `json:"item"`
+				Title string      `json:"title"`
+				Code  string      `json:"code"`
+				ID    string      `json:"id"`
+				Mark  string      `json:"mark"`
+				Level string      `json:"level"`
+				New   bool        `json:"new"`
+			}
+			questions := func(query string) (all []need) {
+				var got struct {
+					Items []need `json:"items"`
+				}
+				if err := json.Unmarshal(c.asPerson("GET", "/api/needs?code=question"+query, nil).body, &got); err != nil {
+					t.Fatal(err)
+				}
+				return got.Items
+			}
+			id := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "which one?", Ask: wire.Names{"user"}}).Item.ID
+			first := questions("")
+			if len(first) != 1 || first[0].Item != id || first[0].Title != "which one?" || !first[0].New {
+				t.Fatalf("%+v waits for the user, want the question %d", first, id)
+			}
+			ask[any](c.eve, "POST", "/api/needs/mute", map[string]any{"needs": []any{map[string]any{"code": first[0].Code, "id": first[0].ID, "mark": first[0].Mark}}})
+			if got := questions(""); len(got) != 0 || len(questions("&muted=true")) != 1 {
+				t.Errorf("it is muted, and %+v waits", got)
+			}
+			c.ann.post(wire.NewItem{Answers: id, Text: "the second, I think"})
+			if got := questions(""); len(got) != 1 || got[0].Mark == first[0].Mark {
+				t.Errorf("somebody has said more to it, and %+v waits", got)
+			}
+			if got := c.asPerson("POST", "/api/items", wire.NewItem{Answers: id, Text: "the first"}, header{"Idempotency-Key", `"` + strings.Repeat("sentinel", 3) + `"`}); got.status >= 300 {
+				t.Fatalf("%d %s", got.status, got.body)
+			}
+			if got := questions(""); len(got) != 0 {
+				t.Errorf("it is answered, and %+v waits", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			c.ann.refused("person_required", "POST", "/api/needs/seen", map[string]any{"at": time.Now()})
+			c.ann.refused("bad_query", "GET", "/api/needs?level=loud", nil)
 		},
 	},
 	"items.keep": {

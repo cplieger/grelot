@@ -14,11 +14,11 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
 	buildver "github.com/cplieger/grelot/internal/version"
@@ -79,6 +79,9 @@ func built() string {
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
+// noCommand does not say the word again: it can be a secret in the wrong place, and the log of the container keeps it.
+const noCommand = "grelotd: there is no such command\n"
+
 // healthWait is more than the library gives: a slow server has had ten seconds in this image so far, one of them to start the command.
 const healthWait = 9 * time.Second
 
@@ -110,7 +113,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, built())
 		return 0
 	}
-	fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(args, " "), usage)
+	fmt.Fprint(stderr, noCommand+usage)
 	return exitUnknown
 }
 
@@ -131,6 +134,7 @@ func serveUntilStopped(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	lifecycle.Begin(nil, "grelot", built())
 	stage := stageStart
 	c, err := readConfig()
 	if err == nil {

@@ -63,7 +63,7 @@ func TestHelp_everythingIsThere(t *testing.T) {
 		}
 	}
 	ann.run("", "post", "--no-such").ends(2).says("post takes no option --no-such")
-	ann.run("", "no-such").ends(2).says("there is no command no-such")
+	ann.run("", "no-such").ends(2).says("there is no such command")
 	ann.run("").ends(2).says("`grelot help`")
 }
 

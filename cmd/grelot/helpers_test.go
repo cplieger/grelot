@@ -124,7 +124,7 @@ func start(t testing.TB, dir, addr string) *server {
 	}
 	go func() { s.done <- s.cmd.Wait() }()
 	t.Cleanup(func() { _ = s.cmd.Process.Kill() })
-	started := regexp.MustCompile(`"msg":"server.started".*"addr":"([^"]+)"`)
+	started := regexp.MustCompile(`"msg":"httpserver.ports.opened","https":"([^"]+)"`)
 	until(t, "the start of the server", s.log, func() bool {
 		m := started.FindStringSubmatch(s.log.String())
 		if m != nil {

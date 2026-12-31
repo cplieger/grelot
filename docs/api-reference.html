@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="514f5993ea6612ec">
+<meta name="document-digest" content="b9c9732bad2bf0f0">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -224,12 +224,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opMeLeave"><code>POST /api/me/leave</code> me.leave</a> - End one&#39;s name</li>
 </ul>
 </li>
+<li><a href="#areaNeeds">Area <code>needs</code></a>
+<ul>
+<li><a href="#opNeedsList"><code>GET /api/needs</code> needs.list</a> - List what waits for the person</li>
+<li><a href="#opNeedsMute"><code>POST /api/needs/mute</code> needs.mute</a> - Mute what waits</li>
+<li><a href="#opNeedsSeen"><code>POST /api/needs/seen</code> needs.seen</a> - Say that you have seen the list</li>
+<li><a href="#opNeedsUnmute"><code>POST /api/needs/unmute</code> needs.unmute</a> - End a mute</li>
+</ul>
+</li>
 <li><a href="#areaSettings">Area <code>settings</code></a>
 <ul>
 <li><a href="#opSettingsBackupsGet"><code>GET /api/settings/backups</code> settings.backups.get</a> - Read the settings Backups</li>
 <li><a href="#opSettingsBackupsSave"><code>PUT /api/settings/backups</code> settings.backups.save</a> - Save the settings Backups</li>
 <li><a href="#opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</a> - Check settings.backups.save</li>
 <li><a href="#opSettingsChanges"><code>GET /api/settings/changes</code> settings.changes</a> - Page through the history of the settings</li>
+<li><a href="#opSettingsConfirm"><code>POST /api/settings/confirm</code> settings.confirm</a> - Say that the settings are right</li>
 <li><a href="#opSettingsExport"><code>GET /api/settings/export</code> settings.export</a> - Take the settings away as a file</li>
 <li><a href="#opSettingsGeneralGet"><code>GET /api/settings/general</code> settings.general.get</a> - Read the settings General</li>
 <li><a href="#opSettingsGeneralSave"><code>PUT /api/settings/general</code> settings.general.save</a> - Save the settings General</li>
@@ -267,6 +276,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opSigninStaySaveCheck"><code>POST /api/signin/stay/check</code> signin.stay.save.check</a> - Check signin.stay.save</li>
 </ul>
 </li>
+<li><a href="#areaStatus">Area <code>status</code></a>
+<ul>
+<li><a href="#opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</a> - List what can be wrong</li>
+<li><a href="#opStatusGet"><code>GET /api/status</code> status.get</a> - Read how the server stands</li>
+</ul>
+</li>
 <li><a href="#errors">Errors</a></li>
 <li><a href="#shapes">Shapes</a>
 <ul>
@@ -296,13 +311,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCheckedField">Shape <code>CheckedField</code></a></li>
 <li><a href="#shapeCheckedWarning">Shape <code>CheckedWarning</code></a></li>
 <li><a href="#shapeClosedValue">Shape <code>ClosedValue</code></a></li>
+<li><a href="#shapeCode">Shape <code>Code</code></a></li>
 <li><a href="#shapeCodeRequest">Shape <code>CodeRequest</code></a></li>
 <li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
+<li><a href="#shapeConditionCode">Shape <code>ConditionCode</code></a></li>
+<li><a href="#shapeConditionFacts">Shape <code>ConditionFacts</code></a></li>
 <li><a href="#shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
 <li><a href="#shapeDeleted">Shape <code>Deleted</code></a></li>
 <li><a href="#shapeDoneItem">Shape <code>DoneItem</code></a></li>
 <li><a href="#shapeDropItem">Shape <code>DropItem</code></a></li>
+<li><a href="#shapeEffect">Shape <code>Effect</code></a></li>
 <li><a href="#shapeEndOfTurn">Shape <code>EndOfTurn</code></a></li>
 <li><a href="#shapeEnrolledResponse">Shape <code>EnrolledResponse</code></a></li>
 <li><a href="#shapeEnrolmentOutcome">Shape <code>EnrolmentOutcome</code></a></li>
@@ -357,6 +376,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
 <li><a href="#shapeEvent">Shape <code>Event</code></a></li>
+<li><a href="#shapeFactKind">Shape <code>FactKind</code></a></li>
+<li><a href="#shapeFactSpec">Shape <code>FactSpec</code></a></li>
 <li><a href="#shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></a></li>
 <li><a href="#shapeFactors">Shape <code>Factors</code></a></li>
 <li><a href="#shapeFactorsInput">Shape <code>FactorsInput</code></a></li>
@@ -384,6 +405,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeKeyView">Shape <code>KeyView</code></a></li>
 <li><a href="#shapeKind">Shape <code>Kind</code></a></li>
 <li><a href="#shapeLeft">Shape <code>Left</code></a></li>
+<li><a href="#shapeLevel">Shape <code>Level</code></a></li>
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogActorView">Shape <code>LogActorView</code></a></li>
@@ -392,14 +414,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLogInput">Shape <code>LogInput</code></a></li>
 <li><a href="#shapeLogOrder">Shape <code>LogOrder</code></a></li>
 <li><a href="#shapeLoginRequest">Shape <code>LoginRequest</code></a></li>
+<li><a href="#shapeMarked">Shape <code>Marked</code></a></li>
 <li><a href="#shapeMe">Shape <code>Me</code></a></li>
 <li><a href="#shapeMeResponse">Shape <code>MeResponse</code></a></li>
 <li><a href="#shapeMethodsView">Shape <code>MethodsView</code></a></li>
 <li><a href="#shapeMove">Shape <code>Move</code></a></li>
 <li><a href="#shapeMoveAgent">Shape <code>MoveAgent</code></a></li>
+<li><a href="#shapeMuted">Shape <code>Muted</code></a></li>
 <li><a href="#shapeNameRequest">Shape <code>NameRequest</code></a></li>
 <li><a href="#shapeNeed">Shape <code>Need</code></a></li>
+<li><a href="#shapeNeedCode">Shape <code>NeedCode</code></a></li>
+<li><a href="#shapeNeedLevel">Shape <code>NeedLevel</code></a></li>
+<li><a href="#shapeNeedRow">Shape <code>NeedRow</code></a></li>
 <li><a href="#shapeNeeded">Shape <code>Needed</code></a></li>
+<li><a href="#shapeNeeds">Shape <code>Needs</code></a></li>
 <li><a href="#shapeNewItem">Shape <code>NewItem</code></a></li>
 <li><a href="#shapeNewKeyRequest">Shape <code>NewKeyRequest</code></a></li>
 <li><a href="#shapeNews">Shape <code>News</code></a></li>
@@ -461,9 +489,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSecondFactorProof">Shape <code>SecondFactorProof</code></a></li>
 <li><a href="#shapeSecret">Shape <code>Secret</code></a></li>
 <li><a href="#shapeSecretState">Shape <code>SecretState</code></a></li>
+<li><a href="#shapeSectionEffect">Shape <code>SectionEffect</code></a></li>
 <li><a href="#shapeSectionState">Shape <code>SectionState</code></a></li>
 <li><a href="#shapeSections">Shape <code>Sections</code></a></li>
 <li><a href="#shapeSecurityLogView">Shape <code>SecurityLogView</code></a></li>
+<li><a href="#shapeServerCondition">Shape <code>ServerCondition</code></a></li>
+<li><a href="#shapeServerStatus">Shape <code>ServerStatus</code></a></li>
 <li><a href="#shapeSessionRenewedResponse">Shape <code>SessionRenewedResponse</code></a></li>
 <li><a href="#shapeSessionView">Shape <code>SessionView</code></a></li>
 <li><a href="#shapeSetPasswordRequest">Shape <code>SetPasswordRequest</code></a></li>
@@ -483,6 +514,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeStay">Shape <code>Stay</code></a></li>
 <li><a href="#shapeStayInput">Shape <code>StayInput</code></a></li>
 <li><a href="#shapeStepUpCodeRequest">Shape <code>StepUpCodeRequest</code></a></li>
+<li><a href="#shapeStoreFile">Shape <code>StoreFile</code></a></li>
 <li><a href="#shapeStuck">Shape <code>Stuck</code></a></li>
 <li><a href="#shapeTOTPBeginResponse">Shape <code>TOTPBeginResponse</code></a></li>
 <li><a href="#shapeTOTPFinishRequest">Shape <code>TOTPFinishRequest</code></a></li>
@@ -504,6 +536,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewStay">Shape <code>View_Stay</code></a></li>
 <li><a href="#shapeWait">Shape <code>Wait</code></a></li>
 <li><a href="#shapeWaited">Shape <code>Waited</code></a></li>
+<li><a href="#shapeWhich">Shape <code>Which</code></a></li>
+<li><a href="#shapeWhichInput">Shape <code>WhichInput</code></a></li>
 <li><a href="#shapeWhy">Shape <code>Why</code></a></li>
 <li><a href="#shapeWithdraw">Shape <code>Withdraw</code></a></li>
 <li><a href="#shapeWord">Shape <code>Word</code></a></li>
@@ -517,8 +551,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeItemOffersItemsSave">Shape <code>itemOffers.items.save</code></a></li>
 <li><a href="#shapeItemOffersItemsTake">Shape <code>itemOffers.items.take</code></a></li>
 <li><a href="#shapeItemsPage">Shape <code>itemsPage</code></a></li>
+<li><a href="#shapeMuteRequest">Shape <code>muteRequest</code></a></li>
 <li><a href="#shapeOfferedItem">Shape <code>offeredItem</code></a></li>
+<li><a href="#shapeSeenRequest">Shape <code>seenRequest</code></a></li>
 <li><a href="#shapeShown">Shape <code>shown</code></a></li>
+<li><a href="#shapeUnmuteRequest">Shape <code>unmuteRequest</code></a></li>
 <li><a href="#shapeVersionsPage">Shape <code>versionsPage</code></a></li>
 </ul>
 </li>
@@ -6719,6 +6756,237 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaNeeds">
+<h2 id="areaNeeds">Area <code>needs</code></h2>
+<p>What waits for a person: what is wrong, and what somebody has to decide.</p>
+<h3 id="opNeedsList"><code>GET /api/needs</code> needs.list</h3>
+<p>List what waits for the person</p>
+<p>What is wrong comes first, then the questions of agents to the person, then what can wait, and in each the oldest first.</p>
+<ul>
+<li><code>item</code>, <code>title</code>: the question, for the code <code>question</code>. items.get shows it, and an answer to it takes it off the list.</li>
+<li><code>new</code>: it came up after the person has last seen the list. In the query: only that.</li>
+<li><code>muted</code>: in the query, what somebody has muted in place of what is not.</li>
+<li><code>counts</code>: <code>code</code>, <code>level</code> and <code>new</code> have how many there are of each.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code> or <code>key</code> (HTTP bearer) with scope <code>use</code></dd>
+</dl>
+<table>
+<caption>Parameters of needs.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>32</code> items; unique items; one name=value per element</td><td></td></tr>
+<tr><td><code>level</code></td><td>query</td><td>no</td><td>array of <a href="#shapeNeedLevel"><code>NeedLevel</code></a></td><td><code>1</code> to <code>3</code> items; unique items; one name=value per element</td><td></td></tr>
+<tr><td><code>new</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>muted</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>Grelot-Session</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[a-z0-9-]{1,64}:.&#43;$&#34;</code>; optional from a key, ignored from a session</td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of needs.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeNeeds"><code>Needs</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of needs.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opNeedsMute"><code>POST /api/needs/mute</code> needs.mute</h3>
+<p>Mute what waits</p>
+<p>Takes entries out of the list, for everybody, until something new happens there or until a time. Send each with the mark that the list had. Each entry is judged by itself: refused names those that were not muted, because they are gone or something new has happened there, and the others are muted. A mute changes no metric and no alert.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code> or <code>key</code> (HTTP bearer) with scope <code>use</code></dd>
+<dt>Adapter</dt>
+<dd><code>needsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeMuteRequest"><code>muteRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of needs.mute</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Grelot-Session</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[a-z0-9-]{1,64}:.&#43;$&#34;</code>; optional from a key, ignored from a session</td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of needs.mute</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeMuted"><code>Muted</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of needs.mute</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opNeedsSeen"><code>POST /api/needs/seen</code> needs.seen</h3>
+<p>Say that you have seen the list</p>
+<p>Keeps when you have last seen what waits: only what comes up later is new for you then. The time never goes back, and one that has not come yet counts as now. A key cannot do this, so that an agent does not take the new away from a person.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code>, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>needsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSeenRequest"><code>seenRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of needs.seen</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of needs.seen</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of needs.seen</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opNeedsUnmute"><code>POST /api/needs/unmute</code> needs.unmute</h3>
+<p>End a mute</p>
+<p>Puts entries back into the list, for everybody. One that nobody has muted stays as it is.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code> or <code>key</code> (HTTP bearer) with scope <code>use</code></dd>
+<dt>Adapter</dt>
+<dd><code>needsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeUnmuteRequest"><code>unmuteRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of needs.unmute</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Grelot-Session</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[a-z0-9-]{1,64}:.&#43;$&#34;</code>; optional from a key, ignored from a session</td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of needs.unmute</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of needs.unmute</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaSettings">
 <h2 id="areaSettings">Area <code>settings</code></h2>
 <p>The settings of the app: each section by itself, their history, and all of them as one file.</p>
@@ -6791,7 +7059,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveSettingsNoSecrets"><code>Save_Settings_NoSecrets</code></a></dd>
 </dl>
@@ -6963,6 +7231,71 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsConfirm"><code>POST /api/settings/confirm</code> settings.confirm</h3>
+<p>Say that the settings are right</p>
+<p>The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale_version: then nobody says yes to a value they have not seen. Once more changes nothing.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>keep_shorter</code>, <code>keep_fewer_backups</code>.</dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -7201,7 +7534,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsImport"><code>POST /api/settings/import</code> settings.import</h3>
 <p>Bring a file of settings in</p>
-<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.</p>
+<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>use</code></dd>
@@ -7342,7 +7675,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsKeepingSaveCheck"><code>settings.keeping.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>ends_finished_work</code>, <code>ends_messages</code>, <code>ends_messages_to_everyone</code>, <code>ends_names</code>, <code>ends_names_waiting</code>, <code>ends_record</code>, <code>ends_versions</code></dd>
+<dd><a href="#opSettingsKeepingSaveCheck"><code>settings.keeping.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveKeepingNoSecrets"><code>Save_Keeping_NoSecrets</code></a></dd>
 </dl>
@@ -7797,7 +8130,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</h3>
 <p>List the sections of the settings</p>
-<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.</p>
+<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings: until then the app deletes, trusts and shares nothing by them.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>use</code></dd>
@@ -8476,7 +8809,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSigninImport"><code>POST /api/signin/import</code> signin.import</h3>
 <p>Bring a file of settings in</p>
-<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.</p>
+<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
@@ -8543,7 +8876,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSigninSections"><code>GET /api/signin/sections</code> signin.sections</h3>
 <p>List the sections of the settings</p>
-<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.</p>
+<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings: until then the app deletes, trusts and shares nothing by them.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>use</code></dd>
@@ -8759,6 +9092,104 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaStatus">
+<h2 id="areaStatus">Area <code>status</code></h2>
+<p>How the server stands: what is wrong, and how large its store is.</p>
+<h3 id="opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</h3>
+<p>List what can be wrong</p>
+<p>Every code of a condition, with what it means, how bad it is and which facts it has.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code> or <code>key</code> (HTTP bearer) with scope <code>use</code></dd>
+</dl>
+<table>
+<caption>Parameters of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Grelot-Session</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[a-z0-9-]{1,64}:.&#43;$&#34;</code>; optional from a key, ignored from a session</td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON array of <a href="#shapeCode"><code>Code</code></a> or null</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
+<p>Read how the server stands</p>
+<p>Everything that is wrong now, and how large the store is.</p>
+<ul>
+<li><code>conditions</code>: what is wrong, each with its <code>code</code>, since when, and what is known of it. status.codes.all says what each code means.</li>
+<li><code>files</code>: the files of the store. <code>unused_bytes</code> is room in one that is used again.</li>
+<li><code>last_backup_at</code>: when the last good backup was made, of the file for which that is longest ago. Left out while one has none.</li>
+<li><code>time_zone</code>: the one that the nights are counted in, empty when the container does not say its name.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code> or <code>key</code> (HTTP bearer) with scope <code>use</code></dd>
+</dl>
+<table>
+<caption>Parameters of status.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Grelot-Session</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[a-z0-9-]{1,64}:.&#43;$&#34;</code>; optional from a key, ignored from a session</td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of status.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeServerStatus"><code>ServerStatus</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of status.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -9292,6 +9723,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>count</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>field</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>oldest_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeClosedValue">Shape <code>ClosedValue</code></h3>
@@ -9304,6 +9736,23 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>value</code></td><td>any JSON value</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeCode">Shape <code>Code</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Code</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>facts</code></td><td>array of <a href="#shapeFactSpec"><code>FactSpec</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>meaning</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>seen</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>subject</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>urgent</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeCodeRequest">Shape <code>CodeRequest</code></h3>
@@ -9319,7 +9768,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeCondition">Shape <code>Condition</code></h3>
-<p>Type: one of <code>&#34;backup_late&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
+<p>Type: one of <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
+<h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
+<p>Type: one of <code>&#34;store_not_open&#34;</code>, <code>&#34;accounts_not_open&#34;</code>, <code>&#34;clock_failing&#34;</code>, <code>&#34;store_takes_nothing_new&#34;</code>, <code>&#34;settings_not_taken&#34;</code>, <code>&#34;store_words_stay&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, or a value a later version adds</p>
+<h3 id="shapeConditionFacts">Shape <code>ConditionFacts</code></h3>
+<p>Type: map of string to any JSON value</p>
 <h3 id="shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9382,6 +9835,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>why</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1120</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeEffect">Shape <code>Effect</code></h3>
+<p>Type: one of <code>&#34;deletes&#34;</code>, <code>&#34;trusts&#34;</code>, <code>&#34;shares&#34;</code>, <code>&#34;starts&#34;</code></p>
 <h3 id="shapeEndOfTurn">Shape <code>EndOfTurn</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -10361,6 +10816,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeEvent">Shape <code>Event</code></h3>
 <p>Type: one of <code>&#34;session_started&#34;</code>, <code>&#34;session_ended&#34;</code>, <code>&#34;turn_started&#34;</code>, <code>&#34;turn_ended&#34;</code></p>
+<h3 id="shapeFactKind">Shape <code>FactKind</code></h3>
+<p>Type: one of <code>&#34;number&#34;</code>, <code>&#34;text&#34;</code>, <code>&#34;instant&#34;</code></p>
+<h3 id="shapeFactSpec">Shape <code>FactSpec</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of FactSpec</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td><a href="#shapeFactKind"><code>FactKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>meaning</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>optional</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>reading</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>values</code></td><td>array of string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -10747,6 +11220,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>waking</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeLevel">Shape <code>Level</code></h3>
+<p>Type: one of <code>&#34;problem&#34;</code>, <code>&#34;warning&#34;</code></p>
 <h3 id="shapeListChange">Shape <code>List_Change</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10860,6 +11335,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeMarked">Shape <code>Marked</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of Marked</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>mark</code></td><td>string</td><td>yes</td><td>at most <code>255</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeMe">Shape <code>Me</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10935,6 +11423,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>2</code> to <code>48</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeMuted">Shape <code>Muted</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Muted</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>refused</code></td><td>array of <a href="#shapeWhich"><code>Which</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeNameRequest">Shape <code>NameRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -10960,6 +11459,32 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>words</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1120</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeNeedCode">Shape <code>NeedCode</code></h3>
+<p>Type: one of <code>&#34;store_not_open&#34;</code>, <code>&#34;accounts_not_open&#34;</code>, <code>&#34;clock_failing&#34;</code>, <code>&#34;store_takes_nothing_new&#34;</code>, <code>&#34;settings_not_taken&#34;</code>, <code>&#34;store_words_stay&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;question&#34;</code>, or a value a later version adds</p>
+<h3 id="shapeNeedLevel">Shape <code>NeedLevel</code></h3>
+<p>Type: one of <code>&#34;broken&#34;</code>, <code>&#34;decide&#34;</code>, <code>&#34;stale&#34;</code></p>
+<h3 id="shapeNeedRow">Shape <code>NeedRow</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of NeedRow</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><a href="#shapeNeedCode"><code>NeedCode</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>facts</code></td><td><a href="#shapeConditionFacts"><code>ConditionFacts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>item</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeNeedLevel"><code>NeedLevel</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>mark</code></td><td>string</td><td>yes</td><td>at most <code>255</code> bytes</td></tr>
+<tr><td><code>muted_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>muted_by</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>muted_until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>new</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeNeeded">Shape <code>Needed</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10976,6 +11501,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>state</code></td><td><a href="#shapeState"><code>State</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>title</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>words</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeNeeds">Shape <code>Needs</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Needs</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeNeedRow"><code>NeedRow</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeNewItem">Shape <code>NewItem</code></h3>
@@ -11751,6 +12294,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeSecretState">Shape <code>SecretState</code></h3>
 <p>Type: one of <code>&#34;not_set&#34;</code>, <code>&#34;usable&#34;</code>, <code>&#34;again&#34;</code></p>
+<h3 id="shapeSectionEffect">Shape <code>SectionEffect</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SectionEffect</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>effect</code></td><td><a href="#shapeEffect"><code>Effect</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSectionState">Shape <code>SectionState</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -11759,6 +12314,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>effects</code></td><td>array of <a href="#shapeSectionEffect"><code>SectionEffect</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>invalid</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>offered</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -11775,8 +12331,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>confirmed</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>missing</code></td><td>array of array of string or null or null</td><td>yes</td><td></td></tr>
 <tr><td><code>sections</code></td><td>array of <a href="#shapeSectionState"><code>SectionState</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>waits</code></td><td>array of <a href="#shapeEffect"><code>Effect</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSecurityLogView">Shape <code>SecurityLogView</code></h3>
@@ -11789,6 +12348,36 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>classes</code></td><td>array of <a href="#shapeLogClassView"><code>LogClassView</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>entries</code></td><td>array of <a href="#shapeLogEntryView"><code>LogEntryView</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeServerCondition">Shape <code>ServerCondition</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ServerCondition</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><a href="#shapeConditionCode"><code>ConditionCode</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>facts</code></td><td><a href="#shapeConditionFacts"><code>ConditionFacts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeServerStatus">Shape <code>ServerStatus</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ServerStatus</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>conditions</code></td><td>array of <a href="#shapeServerCondition"><code>ServerCondition</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>disk_free_bytes</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>files</code></td><td>array of <a href="#shapeStoreFile"><code>StoreFile</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>last_backup_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>time_zone</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSessionRenewedResponse">Shape <code>SessionRenewedResponse</code></h3>
@@ -12040,6 +12629,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeStoreFile">Shape <code>StoreFile</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of StoreFile</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>bytes</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>log_bytes</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>unused_bytes</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeStuck">Shape <code>Stuck</code></h3>
@@ -12327,6 +12930,30 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>wake</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeWhich">Shape <code>Which</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Which</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeWhichInput">Shape <code>WhichInput</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of WhichInput</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeWhy">Shape <code>Why</code></h3>
 <p>Type: one of <code>&#34;sent&#34;</code>, <code>&#34;answered&#34;</code>, <code>&#34;named&#34;</code>, <code>&#34;keeps&#34;</code>, <code>&#34;follows&#34;</code>, <code>&#34;added&#34;</code>, <code>&#34;path&#34;</code>, <code>&#34;changed&#34;</code>, <code>&#34;takenback&#34;</code>, <code>&#34;given&#34;</code>, <code>&#34;givenon&#34;</code>, <code>&#34;moved&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;owns&#34;</code>, <code>&#34;starts&#34;</code>, <code>&#34;needdone&#34;</code>, <code>&#34;needdropped&#34;</code>, <code>&#34;finishes&#34;</code>, <code>&#34;opened&#34;</code>, <code>&#34;frees&#34;</code>, <code>&#34;unkept&#34;</code>, <code>&#34;asks&#34;</code>, <code>&#34;counted&#34;</code>, <code>&#34;allanswered&#34;</code>, <code>&#34;enoughanswered&#34;</code>, <code>&#34;ended&#34;</code>, <code>&#34;closed&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeWithdraw">Shape <code>Withdraw</code></h3>
@@ -12491,6 +13118,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeMuteRequest">Shape <code>muteRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of muteRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>needs</code></td><td>array of <a href="#shapeMarked"><code>Marked</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
+<tr><td><code>until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeOfferedItem">Shape <code>offeredItem</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -12534,6 +13173,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>to</code></td><td>array of string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSeenRequest">Shape <code>seenRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of seenRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeShown">Shape <code>shown</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -12554,6 +13204,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>user_text_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>user_title_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>version</code></td><td><a href="#shapeSavedVersion"><code>SavedVersion</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeUnmuteRequest">Shape <code>unmuteRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of unmuteRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>needs</code></td><td>array of <a href="#shapeWhichInput"><code>WhichInput</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
 </tbody>
 </table>
 <h3 id="shapeVersionsPage">Shape <code>versionsPage</code></h3>

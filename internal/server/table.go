@@ -152,6 +152,10 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 		return nil, nil, err
 	}
 	backups := s.calls.Adapter()
+	if s.needs, err = s.newNeeds(); err != nil {
+		return nil, nil, err
+	}
+	needs, status := s.needs.Adapter(), &httpwire.Adapter{Endpoints: statusRows()}
 	for i := range set.Endpoints {
 		set.Endpoints[i].Description += settingsSay[set.Endpoints[i].Name]
 	}
@@ -162,15 +166,16 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 	description := httpwire.DescriptionAdapter()
 	t := &httpwire.Table{
 		Catalog: catalog, Prefix: prefix, Schemes: append(guard.Schemes(), accesswire.SetupScheme()),
-		GuardHeaders: guardHeaders(rows(), set, backups), Areas: areas,
+		GuardHeaders: guardHeaders(rows(), set, backups, needs, status), Areas: areas,
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description,
 			Mount:   []string{httpwire.DocumentRow, httpwire.ReferenceRow, httpwire.VersionRow, httpwire.APICatalogRow},
-		}, {Adapter: set, Mount: namesOf(set)}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: signIn, Mount: signInRows, Skip: slices.Concat(noLoginService, oneRight, noPage), Admits: true}},
+		}, {Adapter: set, Mount: namesOf(set)}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: needs, Mount: namesOf(needs)}, {Adapter: signIn, Mount: signInRows, Skip: slices.Concat(noLoginService, oneRight, noPage), Admits: true}},
 	}
 	for _, r := range rows() {
 		t.Endpoints = append(t.Endpoints, r.Endpoint)
 	}
+	t.Endpoints = append(t.Endpoints, status.Endpoints...)
 	return t, guard, nil
 }
 
@@ -236,6 +241,7 @@ var (
 )
 
 var areas = []httpwire.Area{
+	{Name: "status", Description: "How the server stands: what is wrong, and how large its store is."},
 	{Name: "agents", Description: explained("The agents: who is there, on which machine and on what. An `agent` has:",
 		"`name`, `description`, `registered_at`: who it is, what it does and since when it is known.",
 		"`machine`, `tool`, `system`: where it runs, in which program, and with which operating system.",

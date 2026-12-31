@@ -13,10 +13,12 @@ import (
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/needsapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/internal/people"
@@ -85,10 +87,12 @@ func generate(ctx context.Context, root string) error {
 	r := wiregen.Registry{
 		Table: derived,
 		Enums: []wiregen.EnumRef{
-			wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState](), wiregen.StringEnum[wire.Kind](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[server.ItemSort](), wiregen.StringEnum[accesswire.LogOrder](),
+			wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState](), wiregen.StringEnum[wire.Kind](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[settingsapi.Effect](), wiregen.StringEnum[server.ConditionCode](), wiregen.StringEnum[server.NeedCode](), wiregen.StringEnum[needsapi.Level](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](), wiregen.StringEnum[server.ItemSort](), wiregen.StringEnum[accesswire.LogOrder](),
 			wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Why](), wiregen.StringEnum[backupapi.Condition](),
 		},
 		TSNames: map[wiregen.Type]string{
+			wiregen.TypeRef[health.Facts](): "ConditionFacts", wiregen.TypeRef[server.File](): "StoreFile", wiregen.TypeRef[server.Need](): "NeedRow", wiregen.TypeRef[server.Status](): "ServerStatus",
+			wiregen.TypeRef[server.Condition](): "ServerCondition", wiregen.TypeRef[needsapi.Level](): "NeedLevel",
 			wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.State](): "BackupState", wiregen.TypeRef[backupapi.Why](): "BackupWhy",
 		},
 		OpenAPI: wiregen.OpenAPIInfo{Title: "grelot", Description: server.About},

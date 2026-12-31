@@ -49,9 +49,16 @@ func (h *home) backup(why backup.Reason) (name string, file []byte) {
 
 func (h *home) restore(name string) {
 	h.t.Helper()
+	h.putBack(name)
+	ok(h.t, store.Confirm(h.t.Context(), store.Config{Dir: h.dir, Now: h.now, Version: "test"}))
+	h.open()
+}
+
+// putBack restores a backup, with settings that nobody has confirmed, and leaves the store closed.
+func (h *home) putBack(name string) {
+	h.t.Helper()
 	h.stop()
 	ok(h.t, h.backups().Restore(h.t.Context(), backup.Choice{Names: []string{name}}))
-	h.open()
 }
 
 // "Everything of the store is in a backup", but the kept answers of calls that were sent twice: a call of before a restore is
@@ -62,6 +69,11 @@ func TestBackup_tables(t *testing.T) {
 	h.fill()
 	at := h.now().UnixMilli()
 	h.put("update machines set key = 'sentinel'")
+	h.put("insert into settingsapi_waits values('trusts', 1)")
+	h.put("insert into settingsapi_shorter values('keeping', 1)")
+	h.put("insert into needs_first values('store_log_long', 'grelot', 1)")
+	h.put("insert into needs_mutes values('store_log_long', 'grelot', 'x', 1, 'user', null, null, '')")
+	h.put("insert into needs_seen values('user', 1)")
 	h.put(`update agents set environment = 'e', system = 'linux', before = 'b', taken_at = ?1, reminded_at = ?1, work_asked_at = ?1, missed_at = ?1, wake = 1, got_wake = 1, signalled_at = ?1, page = 1, ended_at = ?1 where id = 2`, at)
 	h.put(`update items set answers = 1, helper = 'h', sat_on = 1, sat_in = '[]', owner = 2, state = 'done', was = 'open', begun_at = ?1, finished_at = ?1, choices = '["a"]', rows = 1, closes_after = 1, closed_at = ?1,
 		freed_by = 2, freed_helper = 'h', told_at = ?1, user_at = ?1, taken_back_at = ?1, changed_at = ?1, changed_by = 2, changed_from = 'open', attempt = 'a', saved_at = ?1, saved_by = 2, title_by = 2, text_by = 2, result = 'r'`, at)
@@ -138,7 +150,7 @@ func (h *home) again() string {
 	return clockRow.ReplaceAllString(h.dump(), "$1")
 }
 
-var clockRow = regexp.MustCompile(`(?m)^((?:clock|sqlitestore_\S+|settings_unsaved) \S*).*$|^storewire_answers.*\n`)
+var clockRow = regexp.MustCompile(`(?m)^((?:clock|sqlitestore_\S+|settings_unsaved) \S*).*$|^settingsapi_.*\n|^storewire_answers.*\n`)
 
 // lived is a store with something of everything in it.
 func lived(t *testing.T) *cast {
@@ -302,6 +314,50 @@ func TestBack_sameKey(t *testing.T) {
 	if a, err := c.Behind(t.Context(), nil, "key of one", store.Session{Tool: "claude", ID: "ann"}); err != nil || a.ID != ann || a.Description != "works" {
 		t.Errorf("behind the key of the first machine is %+v, %v, want agent %d", a, err, ann)
 	}
+}
+
+// "Until somebody has confirmed the settings the app deletes nothing by age or number": after a restore everything stays, also a
+// name, however long that takes, and every backup. A day after the yes the old times count again.
+func TestBackup_asksForTheSettings(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	old := c.post("ann", atX, "a message").Item.ID
+	name, _ := c.backup(backup.ByHand)
+	c.putBack(name)
+	c.open()
+	pass := func(d time.Duration) {
+		t.Helper()
+		c.forward(d)
+		_, err := c.EndNames(t.Context())
+		ok(t, err)
+		_, err = c.Sweep(t.Context())
+		ok(t, err)
+	}
+	there := func(want int) {
+		t.Helper()
+		got := get[int](c.home, fmt.Sprintf("select count(*) from items where id = %d", old)) + get[int](c.home, "select count(*) from agents where name = 'ann' and ended_at is null")
+		if got != 2*want {
+			t.Errorf("of the message and the name there are %d, want %d", got, 2*want)
+		}
+	}
+	for range 40 {
+		pass(10 * day)
+	}
+	there(1)
+	now, err := c.Now(t.Context())
+	ok(t, err)
+	c.stop()
+	keep := store.Config{Dir: c.dir, Now: c.now, Version: "test"}.Kept(t.Context())
+	c.open()
+	if keep[store.FileName].Nightly < 1000 || now.Keeping != (rule.Keeping{}) || now.Invalid {
+		t.Errorf("nobody has seen the settings, and it goes by %+v and keeps %+v", now, keep)
+	}
+	ok(t, c.Confirm(t.Context()))
+	pass(0)
+	pass(23 * time.Hour)
+	there(1)
+	pass(2 * time.Hour)
+	there(0)
 }
 
 // What is talk goes with all names, and nothing else.

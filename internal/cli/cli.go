@@ -125,7 +125,7 @@ func (r *run) start(ctx context.Context, args []string) error {
 	}
 	do, ok := commands[r.command]
 	if !ok {
-		return usagef("there is no command %s: `grelot help` lists them", r.command)
+		return usagef("there is no such command: `grelot help` lists them")
 	}
 	return do(r, ctx, args)
 }

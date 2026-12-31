@@ -127,11 +127,17 @@ Version\: `1.0`
   - [`POST /api/me/change` me.change](#post-apimechange-mechange) - Change what one says about oneself
   - [`GET /api/me` me.get](#get-apime-meget) - Read who one is
   - [`POST /api/me/leave` me.leave](#post-apimeleave-meleave) - End one's name
+- [Area `needs`](#area-needs)
+  - [`GET /api/needs` needs.list](#get-apineeds-needslist) - List what waits for the person
+  - [`POST /api/needs/mute` needs.mute](#post-apineedsmute-needsmute) - Mute what waits
+  - [`POST /api/needs/seen` needs.seen](#post-apineedsseen-needsseen) - Say that you have seen the list
+  - [`POST /api/needs/unmute` needs.unmute](#post-apineedsunmute-needsunmute) - End a mute
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget) - Read the settings Backups
   - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
   - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck) - Check settings.backups.save
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges) - Page through the history of the settings
+  - [`POST /api/settings/confirm` settings.confirm](#post-apisettingsconfirm-settingsconfirm) - Say that the settings are right
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport) - Take the settings away as a file
   - [`GET /api/settings/general` settings.general.get](#get-apisettingsgeneral-settingsgeneralget) - Read the settings General
   - [`PUT /api/settings/general` settings.general.save](#put-apisettingsgeneral-settingsgeneralsave) - Save the settings General
@@ -164,6 +170,9 @@ Version\: `1.0`
   - [`GET /api/signin/stay` signin.stay.get](#get-apisigninstay-signinstayget) - Read the settings How long somebody stays signed in
   - [`PUT /api/signin/stay` signin.stay.save](#put-apisigninstay-signinstaysave) - Save the settings How long somebody stays signed in
   - [`POST /api/signin/stay/check` signin.stay.save.check](#post-apisigninstaycheck-signinstaysavecheck) - Check signin.stay.save
+- [Area `status`](#area-status)
+  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall) - List what can be wrong
+  - [`GET /api/status` status.get](#get-apistatus-statusget) - Read how the server stands
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AccountView`](#shape-accountview)
@@ -192,13 +201,17 @@ Version\: `1.0`
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
   - [Shape `ClosedValue`](#shape-closedvalue)
+  - [Shape `Code`](#shape-code)
   - [Shape `CodeRequest`](#shape-coderequest)
   - [Shape `Condition`](#shape-condition)
+  - [Shape `ConditionCode`](#shape-conditioncode)
+  - [Shape `ConditionFacts`](#shape-conditionfacts)
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
   - [Shape `Deleted`](#shape-deleted)
   - [Shape `DoneItem`](#shape-doneitem)
   - [Shape `DropItem`](#shape-dropitem)
+  - [Shape `Effect`](#shape-effect)
   - [Shape `EndOfTurn`](#shape-endofturn)
   - [Shape `EnrolledResponse`](#shape-enrolledresponse)
   - [Shape `EnrolmentOutcome`](#shape-enrolmentoutcome)
@@ -253,6 +266,8 @@ Version\: `1.0`
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
   - [Shape `Event`](#shape-event)
+  - [Shape `FactKind`](#shape-factkind)
+  - [Shape `FactSpec`](#shape-factspec)
   - [Shape `FactorRemovalRequest`](#shape-factorremovalrequest)
   - [Shape `Factors`](#shape-factors)
   - [Shape `FactorsInput`](#shape-factorsinput)
@@ -280,6 +295,7 @@ Version\: `1.0`
   - [Shape `KeyView`](#shape-keyview)
   - [Shape `Kind`](#shape-kind)
   - [Shape `Left`](#shape-left)
+  - [Shape `Level`](#shape-level)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `Log`](#shape-log)
   - [Shape `LogActorView`](#shape-logactorview)
@@ -288,14 +304,20 @@ Version\: `1.0`
   - [Shape `LogInput`](#shape-loginput)
   - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LoginRequest`](#shape-loginrequest)
+  - [Shape `Marked`](#shape-marked)
   - [Shape `Me`](#shape-me)
   - [Shape `MeResponse`](#shape-meresponse)
   - [Shape `MethodsView`](#shape-methodsview)
   - [Shape `Move`](#shape-move)
   - [Shape `MoveAgent`](#shape-moveagent)
+  - [Shape `Muted`](#shape-muted)
   - [Shape `NameRequest`](#shape-namerequest)
   - [Shape `Need`](#shape-need)
+  - [Shape `NeedCode`](#shape-needcode)
+  - [Shape `NeedLevel`](#shape-needlevel)
+  - [Shape `NeedRow`](#shape-needrow)
   - [Shape `Needed`](#shape-needed)
+  - [Shape `Needs`](#shape-needs)
   - [Shape `NewItem`](#shape-newitem)
   - [Shape `NewKeyRequest`](#shape-newkeyrequest)
   - [Shape `News`](#shape-news)
@@ -357,9 +379,12 @@ Version\: `1.0`
   - [Shape `SecondFactorProof`](#shape-secondfactorproof)
   - [Shape `Secret`](#shape-secret)
   - [Shape `SecretState`](#shape-secretstate)
+  - [Shape `SectionEffect`](#shape-sectioneffect)
   - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `Sections`](#shape-sections)
   - [Shape `SecurityLogView`](#shape-securitylogview)
+  - [Shape `ServerCondition`](#shape-servercondition)
+  - [Shape `ServerStatus`](#shape-serverstatus)
   - [Shape `SessionRenewedResponse`](#shape-sessionrenewedresponse)
   - [Shape `SessionView`](#shape-sessionview)
   - [Shape `SetPasswordRequest`](#shape-setpasswordrequest)
@@ -379,6 +404,7 @@ Version\: `1.0`
   - [Shape `Stay`](#shape-stay)
   - [Shape `StayInput`](#shape-stayinput)
   - [Shape `StepUpCodeRequest`](#shape-stepupcoderequest)
+  - [Shape `StoreFile`](#shape-storefile)
   - [Shape `Stuck`](#shape-stuck)
   - [Shape `TOTPBeginResponse`](#shape-totpbeginresponse)
   - [Shape `TOTPFinishRequest`](#shape-totpfinishrequest)
@@ -400,6 +426,8 @@ Version\: `1.0`
   - [Shape `View_Stay`](#shape-view_stay)
   - [Shape `Wait`](#shape-wait)
   - [Shape `Waited`](#shape-waited)
+  - [Shape `Which`](#shape-which)
+  - [Shape `WhichInput`](#shape-whichinput)
   - [Shape `Why`](#shape-why)
   - [Shape `Withdraw`](#shape-withdraw)
   - [Shape `Word`](#shape-word)
@@ -413,8 +441,11 @@ Version\: `1.0`
   - [Shape `itemOffers.items.save`](#shape-itemoffersitemssave)
   - [Shape `itemOffers.items.take`](#shape-itemoffersitemstake)
   - [Shape `itemsPage`](#shape-itemspage)
+  - [Shape `muteRequest`](#shape-muterequest)
   - [Shape `offeredItem`](#shape-offereditem)
+  - [Shape `seenRequest`](#shape-seenrequest)
   - [Shape `shown`](#shape-shown)
+  - [Shape `unmuteRequest`](#shape-unmuterequest)
   - [Shape `versionsPage`](#shape-versionspage)
 
 ## Overview
@@ -5737,6 +5768,204 @@ Errors of me.leave
 | 503 Service Unavailable | [`store_not_open`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `needs`
+
+What waits for a person\: what is wrong, and what somebody has to decide.
+
+### `GET /api/needs` needs.list
+
+List what waits for the person
+
+What is wrong comes first, then the questions of agents to the person, then what can wait, and in each the oldest first.
+
+- `item`, `title`\: the question, for the code `question`. items.get shows it, and an answer to it takes it off the list.
+- `new`\: it came up after the person has last seen the list. In the query\: only that.
+- `muted`\: in the query, what somebody has muted in place of what is not.
+- `counts`\: `code`, `level` and `new` have how many there are of each.
+
+Access\: an API key with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
+
+Parameters of needs.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `code` | query | no | array of string | `1` to `32` items; unique items; one name=value per element | |
+| `level` | query | no | array of [`NeedLevel`](#shape-needlevel) | `1` to `3` items; unique items; one name=value per element | |
+| `new` | query | no | boolean | | |
+| `muted` | query | no | boolean | | |
+| `counts` | query | no | boolean | | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `Grelot-Session` | header | no | string | at most `321` characters; pattern `"^[a-z0-9-]{1,64}:.+$"`; optional from a key, ignored from a session | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
+
+Answers of needs.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Needs`](#shape-needs) |
+
+Errors of needs.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/needs/mute` needs.mute
+
+Mute what waits
+
+Takes entries out of the list, for everybody, until something new happens there or until a time. Send each with the mark that the list had. Each entry is judged by itself\: refused names those that were not muted, because they are gone or something new has happened there, and the others are muted. A mute changes no metric and no alert.
+
+Access\: an API key with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
+
+Adapter\: `needsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`muteRequest`](#shape-muterequest)
+
+Parameters of needs.mute
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Grelot-Session` | header | no | string | at most `321` characters; pattern `"^[a-z0-9-]{1,64}:.+$"`; optional from a key, ignored from a session | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of needs.mute
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Muted`](#shape-muted) |
+
+Errors of needs.mute
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/needs/seen` needs.seen
+
+Say that you have seen the list
+
+Keeps when you have last seen what waits\: only what comes up later is new for you then. The time never goes back, and one that has not come yet counts as now. A key cannot do this, so that an agent does not take the new away from a person.
+
+Access\: a signed-in session with scope `use`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `needsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`seenRequest`](#shape-seenrequest)
+
+Parameters of needs.seen
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of needs.seen
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of needs.seen
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/needs/unmute` needs.unmute
+
+End a mute
+
+Puts entries back into the list, for everybody. One that nobody has muted stays as it is.
+
+Access\: an API key with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
+
+Adapter\: `needsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`unmuteRequest`](#shape-unmuterequest)
+
+Parameters of needs.unmute
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Grelot-Session` | header | no | string | at most `321` characters; pattern `"^[a-z0-9-]{1,64}:.+$"`; optional from a key, ignored from a session | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of needs.unmute
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of needs.unmute
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `settings`
 
 The settings of the app\: each section by itself, their history, and all of them as one file.
@@ -5802,7 +6031,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse
+Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `save_deletes`
 
 Request body\: JSON [`Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
 
@@ -5944,6 +6173,60 @@ Errors of settings.changes
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/settings/confirm` settings.confirm
+
+Say that the settings are right
+
+The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale\_version\: then nobody says yes to a value they have not seen. Once more changes nothing.
+
+Access\: a signed-in session with scope `use`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_shorter`, `keep_fewer_backups`.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of settings.confirm
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.confirm
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of settings.confirm
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
+Errors of settings.confirm
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/export` settings.export
@@ -6147,7 +6430,7 @@ Errors of settings.general.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.
 
 Access\: an API key with scope `use`
 
@@ -6267,7 +6550,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.keeping.save.check`](#post-apisettingskeepingcheck-settingskeepingsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `ends_finished_work`, `ends_messages`, `ends_messages_to_everyone`, `ends_names`, `ends_names_waiting`, `ends_record`, `ends_versions`
+Check\: [`settings.keeping.save.check`](#post-apisettingskeepingcheck-settingskeepingsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `save_deletes`
 
 Request body\: JSON [`Save_Keeping_NoSecrets`](#shape-save_keeping_nosecrets)
 
@@ -6657,7 +6940,7 @@ Errors of settings.paths.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings\: until then the app deletes, trusts and shares nothing by them.
 
 Access\: an API key with scope `use`
 
@@ -7236,7 +7519,7 @@ Errors of signin.factors.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
@@ -7292,7 +7575,7 @@ Errors of signin.import
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings\: until then the app deletes, trusts and shares nothing by them.
 
 Access\: an API key with scope `use`
 
@@ -7475,6 +7758,87 @@ Errors of signin.stay.save.check
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
+
+## Area `status`
+
+How the server stands\: what is wrong, and how large its store is.
+
+### `GET /api/status/codes/all` status.codes.all
+
+List what can be wrong
+
+Every code of a condition, with what it means, how bad it is and which facts it has.
+
+Access\: an API key with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
+
+Parameters of status.codes.all
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Grelot-Session` | header | no | string | at most `321` characters; pattern `"^[a-z0-9-]{1,64}:.+$"`; optional from a key, ignored from a session | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
+
+Answers of status.codes.all
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON array of [`Code`](#shape-code) or null |
+
+Errors of status.codes.all
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `GET /api/status` status.get
+
+Read how the server stands
+
+Everything that is wrong now, and how large the store is.
+
+- `conditions`\: what is wrong, each with its `code`, since when, and what is known of it. status.codes.all says what each code means.
+- `files`\: the files of the store. `unused_bytes` is room in one that is used again.
+- `last_backup_at`\: when the last good backup was made, of the file for which that is longest ago. Left out while one has none.
+- `time_zone`\: the one that the nights are counted in, empty when the container does not say its name.
+
+Access\: an API key with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
+
+Parameters of status.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Grelot-Session` | header | no | string | at most `321` characters; pattern `"^[a-z0-9-]{1,64}:.+$"`; optional from a key, ignored from a session | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
+
+Answers of status.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ServerStatus`](#shape-serverstatus) |
+
+Errors of status.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Errors
 
@@ -7984,6 +8348,7 @@ Members of CheckedWarning
 | `code` | string | yes | |
 | `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `ClosedValue`
 
@@ -7995,6 +8360,22 @@ Members of ClosedValue
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 | `value` | any JSON value | yes | |
+
+### Shape `Code`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Code
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `facts` | array of [`FactSpec`](#shape-factspec) or null | yes | |
+| `level` | [`Level`](#shape-level) | yes | |
+| `meaning` | string | yes | |
+| `name` | string | yes | |
+| `seen` | boolean | yes | |
+| `subject` | string | no | |
+| `urgent` | boolean | yes | |
 
 ### Shape `CodeRequest`
 
@@ -8009,7 +8390,15 @@ Members of CodeRequest
 
 ### Shape `Condition`
 
-Type\: one of `"backup_late"`, `"backup_failed"`, `"backup_folder_gone"`, `"backup_old_stay"`
+Type\: one of `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`
+
+### Shape `ConditionCode`
+
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"settings_not_taken"`, `"store_words_stay"`, `"key_file_missing"`, `"data_reach_wide"`, `"store_end_unknown"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, or a value a later version adds
+
+### Shape `ConditionFacts`
+
+Type\: map of string to any JSON value
 
 ### Shape `CredentialSetResponse`
 
@@ -8067,6 +8456,10 @@ Members of DropItem
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `why` | string | no | `1` to `1120` bytes |
+
+### Shape `Effect`
+
+Type\: one of `"deletes"`, `"trusts"`, `"shares"`, `"starts"`
 
 ### Shape `EndOfTurn`
 
@@ -8996,6 +9389,25 @@ Members of EnvelopeRange
 
 Type\: one of `"session_started"`, `"session_ended"`, `"turn_started"`, `"turn_ended"`
 
+### Shape `FactKind`
+
+Type\: one of `"number"`, `"text"`, `"instant"`
+
+### Shape `FactSpec`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FactSpec
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `kind` | [`FactKind`](#shape-factkind) | yes | |
+| `meaning` | string | yes | |
+| `name` | string | yes | |
+| `optional` | boolean | no | |
+| `reading` | boolean | no | |
+| `values` | array of string | no | |
+
 ### Shape `FactorRemovalRequest`
 
 A member not listed here is refused.
@@ -9361,6 +9773,10 @@ Members of Left
 | `new` | integer | yes | `0` to `9007199254740991` |
 | `waking` | integer | yes | `0` to `9007199254740991` |
 
+### Shape `Level`
+
+Type\: one of `"problem"`, `"warning"`
+
 ### Shape `List_Change`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9469,6 +9885,18 @@ Members of LoginRequest
 | `password` | string | yes | |
 | `username` | string | yes | |
 
+### Shape `Marked`
+
+A member not listed here is refused.
+
+Members of Marked
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | `1` to `64` bytes |
+| `id` | string | yes | at most `1024` bytes |
+| `mark` | string | yes | at most `255` bytes |
+
 ### Shape `Me`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9539,6 +9967,16 @@ Members of MoveAgent
 | `key` | integer | yes | `1` to `9007199254740991` |
 | `name` | string | yes | `2` to `48` bytes |
 
+### Shape `Muted`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Muted
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `refused` | array of [`Which`](#shape-which) or null | yes | |
+
 ### Shape `NameRequest`
 
 A member not listed here is refused.
@@ -9562,6 +10000,35 @@ Members of Need
 | `part` | string | no | `1` to `64` bytes |
 | `words` | string | no | `1` to `1120` bytes |
 
+### Shape `NeedCode`
+
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"settings_not_taken"`, `"store_words_stay"`, `"key_file_missing"`, `"data_reach_wide"`, `"store_end_unknown"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"question"`, or a value a later version adds
+
+### Shape `NeedLevel`
+
+Type\: one of `"broken"`, `"decide"`, `"stale"`
+
+### Shape `NeedRow`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of NeedRow
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | [`NeedCode`](#shape-needcode) | yes | |
+| `facts` | [`ConditionFacts`](#shape-conditionfacts) | no | |
+| `id` | string | yes | at most `1024` bytes |
+| `item` | integer | no | `1` to `9007199254740991` |
+| `level` | [`NeedLevel`](#shape-needlevel) | yes | |
+| `mark` | string | yes | at most `255` bytes |
+| `muted_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `muted_by` | string | no | |
+| `muted_until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `new` | boolean | yes | |
+| `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `title` | string | no | |
+
 ### Shape `Needed`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9578,6 +10045,23 @@ Members of Needed
 | `state` | [`State`](#shape-state) | no | |
 | `title` | string | no | |
 | `words` | string | no | |
+
+### Shape `Needs`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Needs
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`NeedRow`](#shape-needrow) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 ### Shape `NewItem`
 
@@ -10312,6 +10796,17 @@ Members of Secret
 
 Type\: one of `"not_set"`, `"usable"`, `"again"`
 
+### Shape `SectionEffect`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SectionEffect
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `effect` | [`Effect`](#shape-effect) | yes | |
+| `fields` | array of string or null | yes | |
+
 ### Shape `SectionState`
 
 An answer may carry members not listed here; a client ignores them.
@@ -10320,6 +10815,7 @@ Members of SectionState
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `effects` | array of [`SectionEffect`](#shape-sectioneffect) or null | yes | |
 | `invalid` | boolean | yes | |
 | `name` | string | yes | |
 | `offered` | boolean | yes | |
@@ -10335,8 +10831,11 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `confirmed` | boolean | no | |
 | `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
+| `tag` | string | no | |
+| `waits` | array of [`Effect`](#shape-effect) | no | |
 
 ### Shape `SecurityLogView`
 
@@ -10348,6 +10847,34 @@ Members of SecurityLogView
 | --- | --- | --- | --- |
 | `classes` | array of [`LogClassView`](#shape-logclassview) or null | yes | |
 | `entries` | array of [`LogEntryView`](#shape-logentryview) or null | yes | |
+
+### Shape `ServerCondition`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ServerCondition
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | [`ConditionCode`](#shape-conditioncode) | yes | |
+| `facts` | [`ConditionFacts`](#shape-conditionfacts) | no | |
+| `id` | string | yes | |
+| `level` | [`Level`](#shape-level) | yes | |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `ServerStatus`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ServerStatus
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `conditions` | array of [`ServerCondition`](#shape-servercondition) or null | yes | |
+| `disk_free_bytes` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `files` | array of [`StoreFile`](#shape-storefile) or null | yes | |
+| `last_backup_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `time_zone` | string | yes | |
 
 ### Shape `SessionRenewedResponse`
 
@@ -10583,6 +11110,19 @@ Members of StepUpCodeRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | string | yes | |
+
+### Shape `StoreFile`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of StoreFile
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `log_bytes` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `name` | string | yes | |
+| `unused_bytes` | integer | yes | `-9007199254740991` to `9007199254740991` |
 
 ### Shape `Stuck`
 
@@ -10851,6 +11391,28 @@ Members of Waited
 | `status` | [`Status`](#shape-status) | no | |
 | `wake` | string | no | |
 
+### Shape `Which`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Which
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | `1` to `64` bytes |
+| `id` | string | yes | at most `1024` bytes |
+
+### Shape `WhichInput`
+
+A member not listed here is refused.
+
+Members of WhichInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | `1` to `64` bytes |
+| `id` | string | yes | at most `1024` bytes |
+
 ### Shape `Why`
 
 Type\: one of `"sent"`, `"answered"`, `"named"`, `"keeps"`, `"follows"`, `"added"`, `"path"`, `"changed"`, `"takenback"`, `"given"`, `"givenon"`, `"moved"`, `"dropped"`, `"owns"`, `"starts"`, `"needdone"`, `"needdropped"`, `"finishes"`, `"opened"`, `"frees"`, `"unkept"`, `"asks"`, `"counted"`, `"allanswered"`, `"enoughanswered"`, `"ended"`, `"closed"`, or a value a later version adds
@@ -11008,6 +11570,17 @@ Members of itemsPage
 | `status` | [`Status`](#shape-status) | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `muteRequest`
+
+A member not listed here is refused.
+
+Members of muteRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `needs` | array of [`Marked`](#shape-marked) | yes | `1` to `500` items |
+| `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `offeredItem`
 
 An answer may carry members not listed here; a client ignores them.
@@ -11050,6 +11623,16 @@ Members of offeredItem
 | `title` | string | no | |
 | `to` | array of string | no | |
 
+### Shape `seenRequest`
+
+A member not listed here is refused.
+
+Members of seenRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `shown`
 
 An answer may carry members not listed here; a client ignores them.
@@ -11070,6 +11653,16 @@ Members of shown
 | `user_text_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `user_title_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `version` | [`SavedVersion`](#shape-savedversion) | no | |
+
+### Shape `unmuteRequest`
+
+A member not listed here is refused.
+
+Members of unmuteRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `needs` | array of [`WhichInput`](#shape-whichinput) | yes | `1` to `500` items |
 
 ### Shape `versionsPage`
 

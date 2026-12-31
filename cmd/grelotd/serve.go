@@ -75,7 +75,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	if marks == nil {
 		marks = sealed.NewEphemeral() // for repeats and pages, until the next start
 	}
-	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, KeyGone: key.gone, Version: version})
+	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, KeyGone: key.gone, KeyFile: c.keyFile, Version: version})
 	if err != nil {
 		return err
 	}
@@ -90,8 +90,6 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	if err != nil { // the server can do without
 		slog.Error("admin.open.failed", "error", err.Error())
 	}
-	at := ports.Addrs()
-	slog.Info("server.started", "version", version, "addr", at.HTTPS, "plain_addr", at.Plain, "ops_addr", at.Ops)
 	accessadmin.LogSetup(ctx, nil, who.Accounts(), "docker exec grelot /"+program, "https://<this machine>:29250")
 	app.Drain = srv.Stop
 	app.Parts = []lifecycle.Part{

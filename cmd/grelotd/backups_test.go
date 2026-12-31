@@ -178,7 +178,7 @@ func TestStore_lost(t *testing.T) {
 			}
 			b, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != "store" || !strings.Contains(string(b), "grelotd store backups") || !strings.Contains(string(b), "grelotd store restore") {
+			if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != "store_not_open" || !strings.Contains(string(b), "grelotd store backups") || !strings.Contains(string(b), "grelotd store restore") {
 				t.Errorf("its health is %d of %q: %s", resp.StatusCode, resp.Header.Get("Health-Failing"), b)
 			}
 			if resp, err := http.Get(r.ops + "/metrics"); err != nil || resp.StatusCode != http.StatusOK {

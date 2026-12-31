@@ -29,6 +29,8 @@ var (
 		"items.created_at", "items.begun_at", "items.changed_at", "items.saved_at", "versions.saved_at", "items.finished_at", "items.closed_at", "items.told_at", "items.user_at", "items.taken_back_at", "asked.answered_at",
 		"needs.day_at", "needs.met_at", "needs.dropped_at", "moves.happened_at", "agents.created_at", "agents.described_at", "agents.reminded_at", "agents.work_asked_at",
 		"agents.heard_at", "agents.asleep_at", "agents.missed_at", "agents.signalled_at", "agents.taken_at", "agents.ended_at", "news.printed_at", "news.came_at", "machines.created_at", "clock.ran_at",
+		"settingsapi_confirmed.confirmed_at", "settingsapi_confirmed.seen_at", "settingsapi_shorter.saved_at",
+		"needs_mutes.muted_at", "needs_mutes.until_at", "needs_mutes.gone_at", "needs_seen.seen_at",
 	}
 )
 

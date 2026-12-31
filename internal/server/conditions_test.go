@@ -20,7 +20,6 @@ import (
 
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/rule"
@@ -46,11 +45,19 @@ func (l *lab) told(which ...string) (all []string) {
 	return all
 }
 
-// Every condition that the library can report has a word that helps.
+// Every condition has a sentence that helps, and the list of them is one that a page can go by.
 func TestConditions_help(t *testing.T) {
-	for _, code := range slices.Concat(backup.Conditions(), sqlitestore.Conditions(), []string{condNotOpen, condWords, condClock}) {
+	if err := codes.Validate(); err != nil {
+		t.Error(err)
+	}
+	for _, code := range codes.Names() {
 		if helps[code] == "" {
 			t.Errorf("nobody says what helps against %s", code)
+		}
+	}
+	for code := range helps {
+		if !slices.Contains(codes.Names(), code) {
+			t.Errorf("%s is no condition", code)
 		}
 	}
 }
@@ -90,6 +97,32 @@ func TestConditions_backups(t *testing.T) {
 		slices.Sort(got)
 		if want := []string{"backup.made", "backup.made", "condition.ended backup_failed", "condition.ended backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("with the folder again it says %v, want %v", got, want)
+		}
+	})
+}
+
+// "A nightly job has failed: again after 15 minutes": the words that were taken back leave the file then, and not a night later.
+func TestNights_again(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(time.Millisecond)
+		l.register("ann")
+		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
+		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{})
+		time.Sleep(time.Until(rule.Night(time.Now())) - time.Second)
+		undo := storetest.RefuseSaves(t, l.store.DB(), sqlitestore.ErrFull)
+		time.Sleep(time.Minute)
+		undo()
+		time.Sleep(again - 2*time.Minute)
+		synctest.Wait()
+		if got := l.told("store.rewrite.done"); len(got) != 0 {
+			t.Fatalf("the disk took nothing, and it says %v", got)
+		}
+		time.Sleep(3 * time.Minute)
+		synctest.Wait()
+		if got := l.told("store.rewrite.done"); len(got) != 1 {
+			t.Errorf("a quarter of an hour later it says %v", got)
 		}
 	})
 }

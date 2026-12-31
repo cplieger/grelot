@@ -102,14 +102,14 @@ func (r *running) waits() {
 	r.t.Helper()
 	t := r.t
 	started := struct {
-		Addr  string `json:"addr"`
-		Plain string `json:"plain_addr"`
-		Ops   string `json:"ops_addr"`
+		Addr  string `json:"https"`
+		Plain string `json:"plain"`
+		Ops   string `json:"ops"`
 	}{}
 	for deadline := time.Now().Add(30 * time.Second); started.Addr == ""; {
 		n := 0
 		for line := range strings.Lines(r.log.String()) {
-			if strings.Contains(line, `"msg":"server.started"`) {
+			if strings.Contains(line, `"msg":"httpserver.ports.opened"`) {
 				if n++; n <= r.starts {
 					continue
 				}

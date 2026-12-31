@@ -691,7 +691,7 @@ func TestRun_minutes(t *testing.T) {
 			}
 			l.end()
 			time.Sleep(4 * beat)
-			if got := healthy(); got != http.StatusServiceUnavailable || w.Header().Get("Health-Failing") != "clock" {
+			if got := healthy(); got != http.StatusServiceUnavailable || w.Header().Get("Health-Failing") != "clock_failing" {
 				t.Errorf("minutes after it has stopped: %d of %q", got, w.Header().Get("Health-Failing"))
 			}
 		})

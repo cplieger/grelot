@@ -15,7 +15,7 @@ curl -s --cacert grelot.crt -H @key.txt -X PUT -H 'If-Match: "<tag>"' -H 'Conten
 
 `grelot.crt` is the certificate of the server, as in [Trust the certificate of the server](client.md#trust-the-certificate-of-the-server). Leave the option out on a machine that trusts it.
 
-`POST /api/settings/keeping/check` with the same body says what a save would refuse or end, and changes nothing. The [API reference](api-reference.md) has every call.
+`POST /api/settings/keeping/check` with the same body says what a save would refuse, and how many things it ends and how old the oldest is. It changes nothing. The [API reference](api-reference.md) has every call.
 
 ## Sign in from a terminal
 
@@ -66,6 +66,21 @@ The key of a machine can make these longer. Only you can make them shorter, beca
 | `log` | `level` | `debug`, `info`, `warn` or `error` | `info` |
 
 Only you can change the section `backups`, with a sign-in that is less than 10 minutes old.
+
+## After a restore
+
+A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds for a new store beside older backups. `GET /api/status` has the condition `settings_unconfirmed` until then.
+
+[Sign in](#sign-in-from-a-terminal), read the settings, and save what is wrong. Then say that the rest is right, with the `tag` that the first call answers:
+
+```sh
+ask $url/api/settings/sections
+ask $url/api/settings/keeping
+ask $url/api/settings/backups
+ask -H "Account-Expect: $me" -H 'If-Match: "<tag>"' -X POST $url/api/settings/confirm
+```
+
+What is over by then ends one day later, so you can still set a time right.
 
 ## Move the settings to another server
 

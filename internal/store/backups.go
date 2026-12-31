@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
@@ -45,23 +46,6 @@ func Lost(err error) bool {
 // when the backup was made.
 func (s *Store) Ran() time.Time { return s.ran }
 
-// Wrong are the codes of the library for what is wrong with the file now. With an error they are those that could be asked.
-func (s *Store) Wrong(ctx context.Context) ([]string, error) {
-	st, err := s.db.State(ctx)
-	codes := st.Conditions()
-	if err != nil && st.DiskBytes == 0 { // it was not measured
-		codes = slices.DeleteFunc(codes, func(c string) bool { return c == sqlitestore.CondDiskLow })
-	}
-	switch most, used := s.most.Load(), st.Bytes-st.FreeBytes; {
-	case err != nil || most == 0:
-	case used >= most:
-		codes = append(codes, sqlitestore.CondFull)
-	case used >= most/10*8:
-		codes = append(codes, sqlitestore.CondNearFull)
-	}
-	return codes, err
-}
-
 // Limit is how large the store may become, 0 for no limit. The library gets none: at its own not even the user could say
 // something, and no name would end.
 func (s *Store) Limit(mb int64) { s.most.Store(mb << 20) }
@@ -80,21 +64,7 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 // all stay.
 func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
 	kept := KeepAll()
-	files, err := sqlitestore.Examine(ctx, c.library())
-	if err != nil || slices.ContainsFunc(files, func(x sqlitestore.Examined) bool { return x.Err != nil || x.Behind }) {
-		return kept
-	}
-	sections := NewSettings()
-	set, err := sqlitestore.Open(ctx, c.with(sections))
-	if err != nil {
-		return kept
-	}
-	defer func() { _ = set.Close(context.WithoutCancel(ctx)) }()
-	db, err := set.DB(FileName)
-	if err != nil {
-		return kept
-	}
-	_ = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+	_ = c.look(ctx, func(ctx context.Context, sections *Settings, tx *sqlitestore.Tx) error {
 		keep, err := sections.backups(ctx, tx)
 		if err == nil {
 			kept = keep
@@ -102,6 +72,39 @@ func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
 		return err
 	})
 	return kept
+}
+
+// Chosen are the settings by which a closed store deletes something, for a command that says what counts now.
+func (c Config) Chosen(ctx context.Context) (k Keeping, b backupapi.Settings, err error) {
+	err = c.look(ctx, func(ctx context.Context, sections *Settings, tx *sqlitestore.Tx) error {
+		keeping, err1 := sections.Keeping.Get(ctx, tx)
+		backups, err2 := sections.Backups.Get(ctx, tx)
+		k, b = keeping.Value, backups.Value
+		return errors.Join(err1, err2)
+	})
+	return k, b, err
+}
+
+// look reads a store that is closed, and neither makes nor updates one.
+func (c Config) look(ctx context.Context, read func(context.Context, *Settings, *sqlitestore.Tx) error) error {
+	files, err := sqlitestore.Examine(ctx, c.library())
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(files, func(x sqlitestore.Examined) bool { return x.Err != nil || x.Behind }) {
+		return errors.New("the store cannot be read as it is")
+	}
+	sections := NewSettings()
+	set, err := sqlitestore.Open(ctx, c.with(sections))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = set.Close(context.WithoutCancel(ctx)) }()
+	db, err := set.DB(FileName)
+	if err != nil {
+		return err
+	}
+	return db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return read(ctx, sections, tx) })
 }
 
 // all is more backups than anybody has.
@@ -133,6 +136,13 @@ func both(k backup.Keep) map[string]backup.Keep {
 // backups is how many stay by the settings, and the one place that says so. The library checks their types alone, so what is out of
 // its range is looked for here.
 func (s *Settings) backups(ctx context.Context, q sqlitestore.Queryer) (map[string]backup.Keep, error) {
+	if ok, err := settingsapi.Confirmed(ctx, q, settingsapi.Deletes); err != nil || !ok {
+		return KeepAll(), err
+	}
+	return s.kept(ctx, q)
+}
+
+func (s *Settings) kept(ctx context.Context, q sqlitestore.Queryer) (map[string]backup.Keep, error) {
 	st, err := s.Backups.Get(ctx, q)
 	if err != nil {
 		return nil, err

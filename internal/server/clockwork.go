@@ -9,25 +9,30 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
-const beat = time.Minute
+const (
+	beat = time.Minute
+	// again is after how long the work of a night that has failed is tried once more.
+	again = 15 * time.Minute
+)
 
 // Healthz answers whether the clockwork runs, and can save. It may miss two beats.
 func (s *Server) Healthz() http.Handler {
 	if s.store == nil {
-		return health.CheckHandler(health.Check{Name: "store", Reason: notOpen})
+		return health.CheckHandler(health.Check{Name: condNotOpen, Reason: notOpen})
 	}
 	if s.people == nil {
-		return health.CheckHandler(health.Check{Name: "accounts", Reason: peopleGone})
+		return health.CheckHandler(health.Check{Name: condPeople, Reason: peopleGone})
 	}
 	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
 	return health.CheckHandler(
-		health.Check{Name: "store", Signal: s.clock, Reason: "the store does not take what is new"},
-		health.Check{Name: "key", Signal: health.SignalFunc(func() bool { return !s.keyGone }), Reason: keyGone},
-		health.Check{Name: "clock", Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
+		health.Check{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
+		health.Check{Name: condKey, Signal: health.SignalFunc(func() bool { return !s.keyGone }), Reason: keyGone},
+		health.Check{Name: condClock, Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
 	)
 }
 
@@ -116,7 +121,7 @@ func (s *Server) pass(ctx context.Context) {
 		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
 	}
 	err = errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
-	s.faulty = err != nil
+	s.faulty.Store(err != nil)
 	err = errors.Join(err, s.notice(ctx))
 	switch {
 	case ctx.Err() != nil: // the server stops
@@ -149,7 +154,7 @@ func rests(ctx context.Context, d time.Duration) bool {
 }
 
 // nights does the work of each night, and at once that of a night that was missed. When it fails, as with too little room for a
-// second copy of the file, nothing else does, and it comes again a night later.
+// second copy of the file, nothing else does, and it comes again after a quarter of an hour.
 func (s *Server) nights(ctx context.Context) {
 	for ctx.Err() == nil {
 		began := s.now()
@@ -160,15 +165,26 @@ func (s *Server) nights(ctx context.Context) {
 		s.words.Store(err != nil)
 		if err != nil {
 			s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
-		}
-		for {
-			wait := untilNight(began, s.now(), s.set.Load().Zone)
-			if wait <= 0 {
-				break
-			}
-			if !rests(ctx, min(wait, time.Hour)) { // the clock can be set, and the zone
+			if !rests(ctx, again) {
 				return
 			}
+			continue
+		}
+		if !s.restsTillNight(ctx, began) {
+			return
+		}
+	}
+}
+
+// restsTillNight waits for the night after a time, and is false when the server stops meanwhile.
+func (s *Server) restsTillNight(ctx context.Context, began time.Time) bool {
+	for {
+		wait := untilNight(began, s.now(), s.set.Load().Zone)
+		if wait <= 0 {
+			return true
+		}
+		if !rests(ctx, min(wait, time.Hour)) { // the clock can be set, and the zone
+			return false
 		}
 	}
 }

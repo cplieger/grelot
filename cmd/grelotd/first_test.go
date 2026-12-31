@@ -227,7 +227,7 @@ func TestFirstStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if says, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != "key" || !strings.Contains(string(says), "grelotd admin new-key") {
+	if says, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Health-Failing") != "key_file_missing" || !strings.Contains(string(says), "grelotd admin new-key") {
 		t.Errorf("its health is %d of %q: %s", resp.StatusCode, resp.Header.Get("Health-Failing"), says)
 	}
 	if _, err := os.Stat(file); err == nil {
@@ -513,6 +513,37 @@ func TestRestore_byThePerson(t *testing.T) {
 	ann.refused("auth_key_invalid", "GET", "/api/me", nil, withKey(gone.Key))
 	if got := r.asPerson("GET", "/api/auth/me", nil); got.status != http.StatusOK {
 		t.Errorf("the person is signed out: %d %s", got.status, got.body)
+	}
+	wrong := func() string {
+		t.Helper()
+		var is struct {
+			Conditions []struct {
+				Code string `json:"code"`
+			} `json:"conditions"`
+		}
+		if err := json.Unmarshal(r.asPerson("GET", "/api/status", nil).body, &is); err != nil {
+			t.Fatal(err)
+		}
+		all := []string{}
+		for _, c := range is.Conditions {
+			all = append(all, c.Code)
+		}
+		return strings.Join(all, " ")
+	}
+	if got := wrong(); !strings.Contains(got, "settings_unconfirmed") {
+		t.Errorf("after the restore nobody is asked for the settings: %s", got)
+	}
+	var sections struct {
+		Tag string `json:"tag"`
+	}
+	if err := json.Unmarshal(r.asPerson("GET", "/api/settings/sections", nil).body, &sections); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.asPerson("POST", "/api/settings/confirm", nil, header{"If-Match", `"` + sections.Tag + `"`}); got.status >= 300 {
+		t.Errorf("the settings are not confirmed: %d %s", got.status, got.body)
+	}
+	if got := wrong(); strings.Contains(got, "settings_unconfirmed") {
+		t.Errorf("it asks once more: %s", got)
 	}
 	if got := r.asPerson("GET", "/api/auth/security-log", nil); !strings.Contains(string(got.body), "grelot.backups.restore") {
 		t.Errorf("the security log does not name the restore: %s", got.body)

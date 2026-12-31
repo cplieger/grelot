@@ -46,7 +46,9 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 
 | Name | Level | When |
 | --- | --- | --- |
-| `server.started`, `server.stopped` | `INFO` | it accepts calls, or has stopped cleanly |
+| `lifecycle.app.started` | `INFO` | it starts, with its `version` |
+| `httpserver.ports.opened` | `INFO` | it accepts calls, at the addresses in `https`, `plain` and `ops` |
+| `server.stopped` | `INFO` | it has stopped cleanly |
 | `server.failed` | `ERROR` | it could not start, or had to stop |
 | `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `helps` says what to do |
 | `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
@@ -65,9 +67,17 @@ Sign-ins, passwords and keys have lines of their own. `auth.` begins those about
 
 The library for the backups writes lines that begin with `backup.`, and each call has an access line, `http`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
 
+## What is wrong, and what waits
+
+`GET /api/status` lists everything that is wrong now, each with its `code`, since when, and what is known of it. It also has the size of the store, the room on its disk and the day of the last good backup. `GET /api/status/codes/all` says what each code means. A machine's key is enough for both, so an agent can look.
+
+`GET /api/needs` lists what waits for you: what is wrong, and the questions of agents to you, with the number of each. `POST /api/needs/mute` takes an entry off the list until something new happens there. The [API reference](api-reference.md) has the details.
+
+The same list stands in the metric `grelot_condition{code, id}`, which is 1 while something is wrong.
+
 ## Health
 
-`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs, the store takes what is new, and the account and the server's key file are there. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
+`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs, the store takes what is new, and the account and the server's key file are there. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, `reasons` says why, and the header `Health-Failing` has the codes. The server answers `503` too before its first round and as soon as it begins to stop.
 
 The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row.
 

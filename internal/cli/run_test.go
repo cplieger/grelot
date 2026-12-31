@@ -174,7 +174,7 @@ func TestRun_words(t *testing.T) {
 		{[]string{"who", "--help"}, 0, manual},
 		{[]string{"serve"}, 1, "grelot: serve: the server is grelotd, in the image ghcr.io/cplieger/grelot. This is the program of the agents\n"},
 		{[]string{"health"}, 1, "grelot: health: the server is grelotd"},
-		{[]string{"no-such"}, 2, "there is no command no-such"},
+		{[]string{"no-such"}, 2, "there is no such command"},
 	} {
 		e, out, errs := env(t, "http://127.0.0.1:1")
 		if code := Run(t.Context(), e, c.args); code != c.code || !strings.Contains(out.String()+errs.String(), c.says) {

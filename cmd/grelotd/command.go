@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os/signal"
 	"slices"
-	"strings"
 	"syscall"
 
 	"github.com/cplieger/access/account"
@@ -37,17 +36,13 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 		if len(args) > 0 && args[0] == "backup" {
 			b.Keep = c.Kept(ctx)
 		}
-		code := storecmd.Run(ctx, b, args, stdout, stderr)
-		if code == storecmd.Done && len(args) > 0 && args[0] == wordReset && slices.Contains(args[1:], people.FileName) {
-			if err := setupCode(ctx, c, stdout); err != nil {
-				fmt.Fprintf(stderr, "grelotd: the first setup needs a code now, and it could not be made: %v. Start the server and ask it: grelotd admin setup-token\n", err)
-				return storecmd.Failed
-			}
+		if code := storecmd.Run(ctx, b, args, stdout, stderr); code != storecmd.Done || len(args) == 0 {
+			return code
 		}
-		return code
+		return then(ctx, c, args, stdout, stderr)
 	}
 	if len(args) != 1 || args[0] != "messages" {
-		fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(append([]string{command}, args...), " "), usage)
+		fmt.Fprint(stderr, noCommand+usage)
 		return storecmd.Usage
 	}
 	if err := resetMessages(ctx, c, stdout); err != nil {
@@ -55,6 +50,39 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 		return storecmd.Failed
 	}
 	return storecmd.Done
+}
+
+// then says what a person has to do after a command that went well.
+func then(ctx context.Context, c store.Config, args []string, stdout, stderr io.Writer) int {
+	switch {
+	case args[0] == wordReset && slices.Contains(args[1:], people.FileName):
+		if err := setupCode(ctx, c, stdout); err != nil {
+			fmt.Fprintf(stderr, "grelotd: the first setup needs a code now, and it could not be made: %v. Start the server and ask it: grelotd admin setup-token\n", err)
+			return storecmd.Failed
+		}
+	case args[0] == "restore" || args[0] == "back":
+		goesBy(ctx, c, stdout)
+	}
+	return storecmd.Done
+}
+
+// goesBy says what counts after a restore: the settings came with it, and somebody has to have seen them before anything ends.
+func goesBy(ctx context.Context, c store.Config, out io.Writer) {
+	const ask = "Nothing ends and no backup is removed until you have confirmed that this is right, or saved what is. Start the server, sign in, and see docs/settings.md, \"After a restore\".\n"
+	k, b, err := c.Chosen(ctx)
+	if err != nil {
+		fmt.Fprint(out, "The settings came with it, and GET /api/settings/sections of the running server has them. "+ask)
+		return
+	}
+	left := fmt.Sprintf("%d days", k.RecordDays)
+	if k.RecordDays == 0 {
+		left = "for ever"
+	}
+	fmt.Fprintf(out, `The settings came with it. These would count now:
+  messages %d days, messages to everybody %d days, finished work %d days, its line %s, older versions %d days
+  names %d hours without a sign of the agent, and %d days until it can no longer come back
+  backups: the newest %d of the nights, %d made by hand, %d made with a key
+%s`, k.MessageDays, k.EveryoneDays, k.WorkDays, left, k.VersionDays, k.NameHours, k.NameWaits, b.Nightly, b.ByHand, b.ByKey, ask)
 }
 
 // setupCode prints the code that the first setup asks for after a reset of the accounts.

@@ -6,15 +6,15 @@ require (
 	github.com/cplieger/access v1.0.0-dev.77
 	github.com/cplieger/access/accessdb v1.0.0-dev.1.0.20261231053842-8ff528aeeecc
 	github.com/cplieger/access/accesswire v1.0.0-dev.6.0.20261231053842-8ff528aeeecc
-	github.com/cplieger/go/core v1.0.0-dev.15
+	github.com/cplieger/go/core v1.0.0-dev.16
 	github.com/cplieger/go/health/v2 v2.1.0-dev.24
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.51
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.95
-	github.com/cplieger/go/httpwire v1.0.0-dev.133
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.96
+	github.com/cplieger/go/httpwire v1.0.0-dev.136
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.34
-	github.com/cplieger/go/storewire v1.0.0-dev.22
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.37
+	github.com/cplieger/go/storewire v1.0.0-dev.27
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
 )

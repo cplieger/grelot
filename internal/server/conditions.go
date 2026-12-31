@@ -4,14 +4,33 @@ package server
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
+	"sync"
 	"time"
 
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
-// The conditions of the server's own, beside those of the store and of its backups.
+// ConditionCode names something that is wrong and lasts.
+type ConditionCode string
+
+// Values are all that there are.
+func (ConditionCode) Values() []string { return codes.Names() }
+
+// Open says that there can be more in a later version.
+func (ConditionCode) Open() bool { return true }
+
+// Bytes bounds one.
+func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
+
+// The conditions of the server's own, beside those of the libraries.
 const (
 	condNotOpen = "store_not_open"
 	condPeople  = "accounts_not_open"
@@ -20,14 +39,18 @@ const (
 	condFull    = "store_takes_nothing_new"
 	condInvalid = "settings_not_taken"
 	condKey     = "key_file_missing"
+	condReach   = "data_reach_wide"
 )
 
-// condition is something that is wrong and lasts.
-type condition struct {
-	since time.Time // as far as this server knows
-	code  string
-	helps string
-}
+var codes = slices.Concat(health.Codes{
+	{Name: condNotOpen, Level: health.LevelProblem, Urgent: true, Meaning: "The store is gone or cannot be read, and nothing was put in its place."},
+	{Name: condPeople, Level: health.LevelProblem, Urgent: true, Meaning: "The file with the account and the keys is gone or cannot be read, so nobody can call, and nothing ends meanwhile."},
+	{Name: condClock, Level: health.LevelProblem, Urgent: true, Meaning: "Some names or messages do not end in time."},
+	{Name: condFull, Level: health.LevelProblem, Urgent: true, Meaning: "The store has nine tenths of its largest size, and takes nothing new."},
+	{Name: condInvalid, Level: health.LevelWarning, Meaning: "This version does not take a stored setting any more, so nothing is deleted or refused by it until somebody saves it again."},
+	{Name: condWords, Level: health.LevelWarning, Meaning: "The words of a message that was taken back are still in the file of the store."},
+	health.KeyFileMissing(), health.DataReachWide(),
+}, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes())
 
 // helps says for each code what helps. They are all that there are.
 var helps = map[string]string{
@@ -52,6 +75,21 @@ var helps = map[string]string{
 	backup.CondFailed:     "the last backup has failed: look for backup.failed in the log. The next try comes after 15 minutes",
 	backup.CondLate:       "the backup of the last night is late: look for backup.failed in the log",
 	backup.CondOldStay:    "a backup that is too old cannot be removed, so the folder grows: delete it by hand, or let the server write there",
+
+	settingsapi.CondUnconfirmed: "nobody has seen the settings that came with a restore or lie beside older data, so nothing ends and no backup is removed: read GET /api/settings/sections and the sections it names, put them right, and send its tag to POST /api/settings/confirm",
+	condReach:                   "others than the server can read the folder: look at its mode and its access list, or mute this if you want it so",
+
+	"tls_root_expiring":            "the root certificate of the server ends in some months: when it has made the next one, give each machine tls-public/bundle.pem from the data folder once more",
+	"tls_reissue_failed":           "the server cannot renew its own certificate: look whether the disk is full or the folder tls can be written",
+	"tls_leaf_file_unwritten":      "the certificate of the server is in use and not on the disk: look whether the disk is full or the folder tls can be written",
+	"tls_candidate_root_invalid":   "the certificate that was to follow the own one cannot be read: remove tls/root.candidate.pem from the data folder",
+	"tls_files_failing":            "the certificate from outside cannot be used: look at both files. The last good one stays until it runs out",
+	"tls_files_expiring":           "nobody has renewed the certificate from outside: renew it, or take it out of the settings",
+	"trusted_proxies_refused":      "an entry of the trusted proxies is no address and no network: put it right in the settings",
+	"trusted_proxies_unverifiable": "the routes of this machine cannot be read, so no network of proxies is trusted: name each proxy by its address",
+	"host_list_refused":            "a name of the server is no https address: put it right in the settings",
+	"host_list_empty":              "the server has no name, so it can be reached by its number alone: grelotd admin set-address https://<name>:29250",
+	"host_setting_refused":         "a name for monitoring is no host name and no number: put it right in the settings",
 }
 
 // notOpen is what helps when there is no store to serve. It names no file, since who asks for the health does not sign in.
@@ -63,54 +101,156 @@ const peopleGone = "the file with the account and the keys is gone or cannot be 
 // keyGone is what helps when the key file is not there.
 const keyGone = "the key file of the server is gone, so no code of an authenticator app is right and no new key is made: put the file back where KEY_PATH says, and start the server again. If it is lost for good, grelotd admin new-key makes another one"
 
-// wrong are the codes of all that is wrong now, with an error as far as it could be asked.
-func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
-	if s.store == nil {
-		return []string{condNotOpen}, nil
-	}
-	if s.people == nil {
-		return []string{condPeople}, nil
-	}
-	if s.backups != nil {
-		codes = s.backups.State(s.now()).Conditions
-	}
-	ofStore, err := s.store.Wrong(ctx)
-	if full, unknown := s.store.Full(ctx); unknown == nil && full {
-		codes = append(codes, condFull)
-	}
-	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty, condInvalid: s.set.Load().Invalid, condKey: s.keyGone} {
-		if is {
-			codes = append(codes, code)
-		}
-	}
-	return append(codes, ofStore...), err
+// found is since when this start of the server knows each condition.
+type found struct {
+	mu    sync.Mutex
+	since map[subject]time.Time
 }
 
-// notice keeps the list of what is wrong, and says in the log of each once that it has begun and once that it is over. What it
-// cannot ask now is as it was.
-func (s *Server) notice(ctx context.Context) error {
-	codes, err := s.wrong(ctx)
-	if err != nil {
-		for _, code := range sqlitestore.Conditions() {
-			if _, was := s.conditions[code]; was && !slices.Contains(codes, code) {
-				codes = append(codes, code)
+type subject struct{ code, id string }
+
+// all gives each condition the time since which it is known, where nobody has said one. What nobody can tell now is as it was.
+func (f *found) all(now time.Time, all []health.Condition, unasked []string) []health.Condition {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	is := make(map[subject]time.Time, len(all))
+	for i := range all {
+		c, of := &all[i], subject{all[i].Code, all[i].ID}
+		if is[of] = c.Since; c.Since.IsZero() {
+			is[of] = now
+			if since, was := f.since[of]; was {
+				is[of] = since
 			}
 		}
+		c.Since = is[of].UTC().Truncate(time.Second)
 	}
-	is := make(map[string]condition, len(codes))
-	for _, code := range codes {
-		c, known := s.conditions[code]
-		if !known {
-			c = condition{code: code, since: s.now(), helps: helps[code]}
-			s.log.WarnContext(ctx, "condition.began", "code", code, "helps", c.helps)
-		}
-		is[code] = c
-	}
-	for code, c := range s.conditions {
-		if _, still := is[code]; !still {
-			s.log.InfoContext(ctx, "condition.ended", "code", code, "seconds", s.now().Sub(c.since).Seconds())
+	for of, since := range f.since {
+		if _, still := is[of]; !still && slices.Contains(unasked, of.code) {
+			is[of] = since
 		}
 	}
-	s.conditions = is
+	f.since = is
+	return all
+}
+
+// Conditions are all that is wrong now: for the status, for what waits for the person, for the numbers and for the log. unasked are
+// the codes of which nobody can tell, and err says why.
+func (s *Server) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+	add := func(is bool, code string, facts ...func(*health.Facts)) {
+		if i := slices.IndexFunc(codes, func(c health.Code) bool { return c.Name == code }); is {
+			c := health.Condition{Code: code, Level: codes[i].Level}
+			for _, set := range facts {
+				set(&c.Facts)
+			}
+			all = append(all, c)
+		}
+	}
+	add(s.store == nil, condNotOpen)
+	add(s.people == nil && s.store != nil, condPeople)
+	add(s.keyGone, condKey, func(f *health.Facts) { f.SetText("path", health.Text(s.keyFile)) })
+	if s.store != nil {
+		var ours []health.Condition
+		ours, unasked, err = s.store.Conditions(ctx)
+		all = append(all, ours...)
+		full, unknown := s.store.Full(ctx)
+		add(unknown == nil && full, condFull)
+		if unknown != nil {
+			unasked = append(unasked, condFull)
+		}
+		add(s.words.Load(), condWords)
+		add(s.faulty.Load(), condClock)
+		add(s.set.Load().Invalid, condInvalid)
+		asks, unread := s.store.Unconfirmed(ctx)
+		if all = append(all, asks...); unread != nil {
+			unasked, err = append(unasked, settingsapi.CondUnconfirmed), errors.Join(err, unread)
+		}
+	}
+	if s.backups != nil && s.store != nil {
+		all = append(all, s.backups.State(s.now()).Conditions...)
+	}
+	if s.people != nil {
+		all = append(all, s.people.OfPorts()...)
+	}
+	all = append(all, s.reaches()...)
+	return s.found.all(s.now(), all, unasked), unasked, err
+}
+
+// lastGood is when the last good backup was made, of the file for which that is longest ago, and zero while one has none.
+func lastGood(st backup.State) (good time.Time) {
+	for _, f := range st.Files {
+		if f.LastGood.IsZero() {
+			return time.Time{}
+		}
+		if good.IsZero() || f.LastGood.Before(good) {
+			good = f.LastGood
+		}
+	}
+	return good
+}
+
+// reaches says who else can read the data. It refuses nothing: whether that is right is for the person to say, and to mute.
+func (s *Server) reaches() (all []health.Condition) {
+	of := map[string]*filesafe.Reach{}
+	for id, dir := range s.private {
+		if reach, err := filesafe.CheckDataDir(dir); err == nil {
+			of[id] = reach
+		}
+	}
+	if s.backups != nil {
+		of["data_dir:backups"] = s.backups.State(s.now()).Reach
+	}
+	for _, id := range slices.Sorted(maps.Keys(of)) {
+		if of[id] == nil {
+			continue
+		}
+		c := health.Condition{Code: condReach, ID: id, Level: health.LevelWarning}
+		c.Facts.SetText("path_kind", "directory")
+		c.Facts.SetText("grant", grant(of[id]))
+		all = append(all, c)
+	}
+	return all
+}
+
+// grant is the widest of a reach, in the words of [health.DataReachWide].
+func grant(r *filesafe.Reach) health.Text {
+	const mode, list = filesafe.PrincipalGroupBits | filesafe.PrincipalOtherBits, filesafe.PrincipalNamedUser | filesafe.PrincipalNamedGroup | filesafe.PrincipalOwningGroup | filesafe.PrincipalEveryone
+	has := func(c filesafe.PrincipalClass) bool { return r.Principals&c != 0 }
+	switch {
+	case r.Kind == filesafe.ReachUnproven, has(mode) && has(list):
+		return "unproven"
+	case has(filesafe.PrincipalEveryone):
+		return "acl_everyone"
+	case has(filesafe.PrincipalNamedGroup | filesafe.PrincipalOwningGroup):
+		return "acl_group"
+	case has(filesafe.PrincipalNamedUser):
+		return "acl_user"
+	case has(filesafe.PrincipalOtherBits):
+		return "other"
+	}
+	return "group"
+}
+
+// notice says in the log of each condition once that it has begun and once that it is over. What nobody can tell now is as it was.
+func (s *Server) notice(ctx context.Context) error {
+	all, unasked, err := s.Conditions(ctx)
+	is := make(map[subject]health.Condition, len(all))
+	for _, c := range all {
+		of := subject{c.Code, c.ID}
+		if _, was := s.noticed[of]; !was {
+			s.log.WarnContext(ctx, "condition.began", "code", c.Code, "id", c.ID, "helps", helps[c.Code])
+		}
+		is[of] = c
+	}
+	for of, c := range s.noticed {
+		if _, still := is[of]; still {
+			continue
+		}
+		if slices.Contains(unasked, of.code) {
+			is[of] = c
+			continue
+		}
+		s.log.InfoContext(ctx, "condition.ended", "code", of.code, "id", of.id, "seconds", s.now().Sub(c.Since).Seconds())
+	}
+	s.noticed = is
 	return err
 }

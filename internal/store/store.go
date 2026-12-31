@@ -23,6 +23,8 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/needsapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
@@ -150,7 +152,7 @@ func (c Config) with(s *Settings) sqlitestore.Config {
 	ours.WentBack = ours.Restored
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
-		Files: append([]sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), ours}}}, c.Beside...),
+		Files: append([]sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), settingsapi.Part(), needsapi.Part(), ours}}}, c.Beside...),
 	}
 }
 
@@ -224,6 +226,9 @@ func (f *Files) Store(ctx context.Context) (*Store, error) {
 		s.ran = ran.Time
 	}
 	if err == nil {
+		err = s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return s.sections.ask(ctx, tx, c.holds(ctx, tx)) })
+	}
+	if err == nil {
 		err = s.save(ctx, func(ctx context.Context, w work) error { return w.start(ctx, s.ran) })
 	}
 	if err != nil {
@@ -233,13 +238,20 @@ func (f *Files) Store(ctx context.Context) (*Store, error) {
 	return s, nil
 }
 
+// holds says that there is something that the settings could end or remove. When nobody can read that, there is.
+func (c Config) holds(ctx context.Context, tx *sqlitestore.Tx) bool {
+	is, _, err := sqlitestore.One(ctx, tx, value[bool], "select exists(select 1 from items) or exists(select 1 from agents where id > 1)")
+	backups, unread := filepath.Glob(filepath.Join(c.backups(), "*.db"))
+	return is || len(backups) > 0 || errors.Join(err, unread) != nil
+}
+
 // create makes the store of a first start. Where the server has a key, or a file that belongs to a store, it was no first start, and
 // missing says so. A backup alone is what somebody brings along from another server.
 func create(ctx context.Context, c Config, sections *Settings, missing error) (*sqlitestore.Set, error) {
 	if _, err := os.Lstat(c.KeyFile()); !errors.Is(err, fs.ErrNotExist) { // the server makes it once there is a store
 		return nil, missing
 	}
-	set, err := sqlitestore.Create(ctx, c.with(sections))
+	set, err := sqlitestore.CreateAnew(ctx, c.with(sections)) // the first setup shows the backups that lie there
 	if errors.Is(err, sqlitestore.ErrExists) {
 		return nil, missing
 	}
@@ -301,6 +313,13 @@ func (w *work) begin(ctx context.Context, gap time.Duration) (off time.Duration,
 	}
 	if err == nil {
 		_, err = scanned(ctx, *w, []any{&w.shortened}, "select shortened_at from clock")
+	}
+	if err != nil {
+		return off, err
+	}
+	was, err := Applied(ctx, *w)
+	if err == nil && w.keep.Shorter(&was) { // somebody has confirmed the settings since
+		err = w.resettle(ctx, was)
 	}
 	return off, err
 }

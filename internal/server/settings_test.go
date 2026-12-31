@@ -102,6 +102,9 @@ func (l *lab) settingsCases() (all []httpwiretest.Case) {
 		all = append(all, httpwiretest.Case{Row: row + ".get", Request: l.request("ann", "GET", "/api/settings/"+name, nil)},
 			httpwiretest.Case{Row: row + ".save.check", Request: l.request("ann", "POST", "/api/settings/"+name+"/check", sent[any]{v})}, httpwiretest.Case{Row: row + ".save", Request: r})
 	}
+	confirm := l.request("user", "POST", "/api/settings/confirm", nil)
+	confirm.Header.Set("If-Match", `"`+say[settingsapi.Sections](l, "user", "GET", "/api/settings/sections", nil).Tag+`"`)
+	all = append(all, httpwiretest.Case{Row: "settings.confirm", Request: confirm})
 	put("general", settingsapi.GeneralSettings{TimeZone: "Europe/Paris"})
 	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2, NameWaits: 1})
 	put("store", store.Size{MaxMB: 1000})
@@ -202,7 +205,7 @@ func TestSettings_shorter(t *testing.T) {
 		k := section[store.Keeping](l, "keeping").Value
 		k.MessageDays = 1
 		check := say[httpwire.Checked](l, "user", "POST", "/api/settings/keeping/check", sent[store.Keeping]{k})
-		if b, _ := json.Marshal(check); !strings.Contains(string(b), `"code":"ends_messages","count":3`) {
+		if b, _ := json.Marshal(check); !strings.Contains(string(b), `"code":"save_deletes"`) || !strings.Contains(string(b), `"count":3`) || !strings.Contains(string(b), `"oldest_at"`) {
 			t.Errorf("the check says %s", b)
 		}
 		if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
@@ -497,6 +500,12 @@ func TestSettings_keyAndANumberNoLongerTaken(t *testing.T) {
 	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
 		t.Errorf("a person puts it right: %d %s", w.Code, w.Body)
 	}
+	if w := l.confirms("ann"); w.Code != http.StatusForbidden {
+		t.Errorf("a key says that the settings are right: %d %s", w.Code, w.Body)
+	}
+	if w := l.confirms("user"); w.Code >= 300 {
+		t.Errorf("the person says that they are right: %d %s", w.Code, w.Body)
+	}
 	if ends := say[wire.Shown](l, "ann", "GET", fmt.Sprintf("/api/items/%d", id), nil).Item.EndsAt; ends == nil {
 		t.Error("a message to everybody has no end after that")
 	}
@@ -528,6 +537,16 @@ func TestSettings_notTaken(t *testing.T) {
 	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil || !slices.Equal(l.told("condition.ended"), []string{"condition.ended settings_not_taken"}) {
 		t.Errorf("once all is right again: %v, %v", l.told("condition.ended"), err)
 	}
+}
+
+// confirms says that the settings are right as they are.
+func (l *lab) confirms(who string) *httptest.ResponseRecorder {
+	l.t.Helper()
+	r := l.request(who, "POST", "/api/settings/confirm", nil)
+	r.Header.Set("If-Match", `"`+say[settingsapi.Sections](l, "user", "GET", "/api/settings/sections", nil).Tag+`"`)
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, r)
+	return w
 }
 
 func stored(l *lab, query string) {

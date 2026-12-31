@@ -34,6 +34,16 @@ func (h *home) keeps(k store.Keeping) {
 	}))
 }
 
+// losing is what a save of these numbers ends by one of them.
+func (c *cast) losing(k store.Keeping, field string) (n settingsapi.Loss) {
+	c.t.Helper()
+	ok(c.t, c.DB().Read(c.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		n, err = c.Losing(ctx, tx, k.Rule(nil), field)
+		return err
+	}))
+	return n
+}
+
 // Every number holds for what is there and for what comes, and what would end at once has a day more.
 func TestKeeping(t *testing.T) {
 	t.Parallel()
@@ -50,13 +60,10 @@ func TestKeeping(t *testing.T) {
 	now := c.now()
 
 	k.MessageDays, k.EveryoneDays, k.WorkDays = 1, 1, 1
-	var n store.Fewer
-	ok(t, c.DB().Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		n, err = c.Ending(ctx, tx, k.Rule(nil))
-		return err
-	}))
-	if n != (store.Fewer{Message: 2, Everyone: 1, Work: 1}) {
-		t.Errorf("it would end %+v", n)
+	for field, want := range map[string]int{"message_days": 2, "everyone_days": 1, "work_days": 1, "record_days": 0} {
+		if n := c.losing(k, field); n.Count != want || (want == 0) != n.OldestAt.IsZero() || want > 0 && now.Sub(n.OldestAt) != 2*day {
+			t.Errorf("by %s it would end %+v, want %d of two days ago", field, n, want)
+		}
 	}
 	c.keeps(k)
 	for id, want := range map[int64]time.Time{old: now.Add(day), everyone: now.Add(day), work: now.Add(day), young: now.Add(day), kept.Item.ID: now.Add(3 * day)} {
@@ -194,6 +201,8 @@ func TestKeeping_noLongerTaken(t *testing.T) {
 		t.Errorf("%d versions are left", n)
 	}
 	c.keeps(store.NewSettings().Keeping.Default())
+	ok(t, c.Confirm(t.Context()))
+	ok(t, c.Beat(t.Context()))
 	for _, id := range []int64{id, all, young, work} {
 		if got := c.ends(id); !got.Equal(c.now().Add(day)) {
 			t.Errorf("saved again, %d ends at %v, want a day from %v", id, got, c.now())
@@ -231,13 +240,8 @@ func TestKeeping_waits(t *testing.T) {
 	waits(30 * day)
 	c.forward(9 * day)
 	k.NameWaits = 1
-	var n store.Fewer
-	ok(t, c.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		n, err = c.Ending(ctx, tx, k.Rule(nil))
-		return err
-	}))
-	if n != (store.Fewer{Message: 1, Waits: 1}) {
-		t.Errorf("the check says %+v", n)
+	if n := c.losing(k, "name_waits_days"); n.Count != 2 {
+		t.Errorf("the check says %+v, want her name and the message to her alone", n)
 	}
 	c.keeps(k)
 	waits(11 * day)
