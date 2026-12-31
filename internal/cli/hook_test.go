@@ -61,6 +61,31 @@ func TestHook_thirtyWords(t *testing.T) {
 	}
 }
 
+// An agent whose session begins has news, questions and no watcher yet. With that in the first line the whole manual still has to
+// fit into what each tool shows of a hook, or nobody but a new agent ever gets it.
+func TestHook_roomForTheManual(t *testing.T) {
+	files, _ := filepath.Glob("../../providers/*.json")
+	limits := 0
+	for _, file := range files {
+		e, _, _ := env(t, "http://127.0.0.1:1")
+		p, err := e.Providers.Get(strings.TrimSuffix(filepath.Base(file), ".json"))
+		if err != nil || p.Hooks.SessionStart == nil || p.Hooks.SessionStart.ContextLimit == 0 {
+			continue
+		}
+		limits++
+		r := newRun(t, cmdHook)
+		r.prov = p
+		h, idle := &hookCall{run: r}, time.Now().Add(-26*time.Hour)
+		line := h.stands(&wire.Status{Name: strings.Repeat("a", 30), New: 12, Waking: 3, Questions: 2, IdleSince: &idle})
+		if n, most := len(rendered(p.Hooks.SessionStart.Outputs.Context, line+"\n\n"+manual)), p.Hooks.SessionStart.ContextLimit; n > most {
+			t.Errorf("%s shows %d bytes, and the manual behind this line needs %d:\n%s", p.Name, most, n, line)
+		}
+	}
+	if limits < 2 {
+		t.Errorf("%d tools have a limit", limits)
+	}
+}
+
 // "The reminder to follow comes again once to who ignored it, and never to who has followed or posted before."
 func TestHook_followsNothing(t *testing.T) {
 	const again = "you follow nothing yet: `grelot follow <path>`"
