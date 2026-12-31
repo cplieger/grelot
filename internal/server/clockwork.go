@@ -126,6 +126,9 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 // ends does what is due.
 func (s *Server) ends(ctx context.Context) error {
 	err := s.store.Beat(ctx)
+	if ctx.Err() != nil {
+		return err // the server stops, and that says nothing about the store
+	}
 	s.clock.Set(err == nil)
 	_, nameErr := s.store.EndNames(ctx)
 	workErr := s.store.Due(ctx)
