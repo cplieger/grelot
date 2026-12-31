@@ -45,11 +45,11 @@ func (s *Server) backupCalls(c *Config, section *settings.Section[backupapi.Sett
 	})
 }
 
-// backupRow is the section with their numbers, which asks for the same.
+// backupRow is the section with their numbers, which asks for the same when it is saved.
 func backupRow(calls *backupapi.Calls) settingsapi.Row {
 	row := calls.Row()
 	if section, ok := row.(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]); ok {
-		section.SaveAccess, section.ReadRight = setsBackups, inPerson.Scope
+		section.SaveAccess = setsBackups
 	}
 	return row
 }

@@ -96,6 +96,9 @@ func (s *Store) Behind(ctx context.Context, tx *sqlitestore.Tx, key string, on S
 	return seen(ctx, s, look)
 }
 
+// nowhere is an agent that no session is any more, from the time ?1 on until one on its machine registers under its name.
+const nowhere = "session = null, environment = null, turn_ends_at = null, asleep_at = coalesce(asleep_at, ?1)"
+
 // MoveAgent gives a name with all that belongs to it to another machine, where the next session that registers under it is its
 // agent. It says who that is.
 func (s *Store) MoveAgent(ctx context.Context, name string, machine int64) (Agent, error) {
@@ -107,7 +110,7 @@ func (s *Store) MoveAgent(ctx context.Context, name string, machine int64) (Agen
 		if err != nil || a.MachineID == machine {
 			return a, err
 		}
-		return a, w.run(ctx, "update agents set machine = ?2, session = null, environment = null, turn_ends_at = null, asleep_at = coalesce(asleep_at, ?3) where id = ?1", a.ID, machine, w.now)
+		return a, w.run(ctx, "update agents set machine = ?2, "+nowhere+" where id = ?3", w.now, machine, a.ID)
 	})
 }
 

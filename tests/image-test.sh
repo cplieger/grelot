@@ -83,7 +83,8 @@ signs() {
 
 # sets_up makes the first person with a second factor, and a key for one machine on the server itself.
 sets_up() {
-  ticket=$(signs setup/password '{"username":"smoke@home.example","password":"a sentinel of four words"}' .pending.ticket)
+  token=$(docker exec "$name" /grelotd admin setup-token)
+  ticket=$(signs setup/password "{\"username\":\"smoke@home.example\",\"password\":\"a sentinel of four words\",\"token\":\"$token\"}" .pending.ticket)
   secret=$(signs pending/totp/begin "{\"ticket\":\"$ticket\"}" .text)
   code=$(python3 -c '
 import base64, hashlib, hmac, struct, sys, time

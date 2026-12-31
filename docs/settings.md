@@ -4,13 +4,12 @@ This page is for whoever runs the grelot server. It lists what you can set and s
 
 ## How to set something
 
-Each section has an address below `/api/settings/`. Read it first, because a save needs its `tag`. Then send the whole section back with the values that you want. The key of a machine is enough for most settings:
+Each section has an address below `/api/settings/`. Read it first, because a save needs its `tag`. Then send the whole section back with the values that you want. The key of a machine is enough for most settings. Write it into a file that only you can read, `key.txt`, as `Authorization: Bearer <the key of this machine>`. In the command itself every program on the machine could read it.
 
 ```sh
 url=https://grelot.example.com:29250
-key="Authorization: Bearer <the key of this machine>"
-curl -s --cacert grelot.crt -H "$key" $url/api/settings/general
-curl -s --cacert grelot.crt -H "$key" -X PUT -H 'If-Match: "<tag>"' -H 'Content-Type: application/json' \
+curl -s --cacert grelot.crt -H @key.txt $url/api/settings/general
+curl -s --cacert grelot.crt -H @key.txt -X PUT -H 'If-Match: "<tag>"' -H 'Content-Type: application/json' \
   -d '{"value": {"time_zone": "Europe/Paris"}}' $url/api/settings/general
 ```
 
@@ -20,12 +19,14 @@ curl -s --cacert grelot.crt -H "$key" -X PUT -H 'If-Match: "<tag>"' -H 'Content-
 
 ## Sign in from a terminal
 
-Some things need you, and no key does them. A call that needs you answers a key with `person_required`. Write `me.json` with your `username` and `password`, as at the [first start](../README.md#set-up-the-server), and sign in:
+Some things need you, and no key does them. A call that needs you answers a key with `person_required`. In an empty folder, run `umask 077`, write `me.json` with your `username` and `password`, and sign in:
 
 ```sh
 ask() { curl -s --cacert grelot.crt -b cookies -c cookies -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' "$@"; }
 ask -d @me.json $url/api/auth/login/password
-ask -d '{"ticket": "<ticket>", "code": "<code of your authenticator app>"}' $url/api/auth/login/code
+ask -d @- $url/api/auth/login/code <<'END'
+{"ticket": "<ticket>", "code": "<code of your authenticator app>"}
+END
 me=$(ask -o /dev/null -D - $url/api/auth/me | tr -d '\r' | sed -n 's/^[Aa]ccount-[Hh]int: //p')
 ```
 
@@ -35,7 +36,7 @@ Every call that changes something then names your account:
 ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' -d '{"value": {"hour": 4, "nightly": 14, "by_hand": 7, "by_key": 3}}' $url/api/settings/backups
 ```
 
-A sign-in ends when you have not used it for half an hour. A call that answers `auth_recent_auth_required` wants one that is less than 10 minutes old, so sign in again. Delete `me.json` and `cookies` when you are done.
+`$me` is a mark of your account and no secret. A sign-in ends when you have not used it for half an hour. A call that answers `auth_recent_auth_required` wants one that is less than 10 minutes old, so sign in again. Delete `me.json`, `key.txt` and `cookies` when you are done.
 
 ## How long things stay
 

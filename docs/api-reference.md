@@ -28,7 +28,6 @@ Version\: `1.0`
   - [`POST /api/auth/apikeys/{id}/pause` auth.apikeys.pause](#post-apiauthapikeysidpause-authapikeyspause) - Switches one of the account's API keys off, with every key below it, until it is resumed
   - [`POST /api/auth/apikeys/{id}/rename` auth.apikeys.rename](#post-apiauthapikeysidrename-authapikeysrename) - Renames one of the account's API keys, which a person needs no permission for and an API key needs api\_keys for
   - [`POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume](#post-apiauthapikeysidresume-authapikeysresume) - Switches a paused API key on again, with the keys below it that were off for its sake
-  - [`POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights](#post-apiauthapikeysidrights-authapikeysrights) - Changes what one of the account's API keys may do, without a new secret
   - [`POST /api/auth/apikeys/{id}/rotate` auth.apikeys.rotate](#post-apiauthapikeysidrotate-authapikeysrotate) - Replaces an API key's secret and answers the new one once
   - [`GET /api/auth/apikeys/self` auth.apikeys.self](#get-apiauthapikeysself-authapikeysself) - Answers the API key the request came with\: what it may do and when it ends
   - [`GET /api/auth/browsers` auth.browsers](#get-apiauthbrowsers-authbrowsers) - Lists the browsers the account knows, since the person has signed in on them
@@ -278,7 +277,6 @@ Version\: `1.0`
   - [Shape `Keeping`](#shape-keeping)
   - [Shape `KeepingInput`](#shape-keepinginput)
   - [Shape `KeyCreatedResponse`](#shape-keycreatedresponse)
-  - [Shape `KeyRightsRequest`](#shape-keyrightsrequest)
   - [Shape `KeyView`](#shape-keyview)
   - [Shape `Kind`](#shape-kind)
   - [Shape `Left`](#shape-left)
@@ -1147,66 +1145,6 @@ Errors of auth.apikeys.resume
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
-
-### `POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights
-
-Changes what one of the account's API keys may do, without a new secret
-
-Changes what one of the account's API keys may do, without a new secret.
-
-Access\: a signed-in session, after a recent full sign-in, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-grelot_session`)
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `access`
-
-Admitted by\: `access`, which decides itself who may call this
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Request body\: JSON [`KeyRightsRequest`](#shape-keyrightsrequest)
-
-Parameters of auth.apikeys.rights
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
-
-Answers of auth.apikeys.rights
-
-| Status | Answer |
-| --- | --- |
-| 204 No Content | no body |
-
-Reasons of auth.apikeys.rights
-
-| Code | Reasons |
-| --- | --- |
-| `auth_forbidden` | `right_not_held`, and reasons not listed here |
-| `auth_recent_auth_required` | `full_sign_in` |
-| `auth_session_expired` | `old_cookie`, `session_gone` |
-| `bad_body` | `body`, `malformed_json`, `trailing_data` |
-| `invalid_body` | `body`, `no_rights`, `unknown_field` |
-| `unsupported_media_type` | `content_type` |
-
-Errors of auth.apikeys.rights
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_unknown_right`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
@@ -9383,16 +9321,6 @@ Members of KeyCreatedResponse
 | --- | --- | --- | --- |
 | `details` | [`KeyView`](#shape-keyview) | yes | |
 | `key` | string | yes | |
-
-### Shape `KeyRightsRequest`
-
-A member not listed here is refused.
-
-Members of KeyRightsRequest
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `rights` | array of string or null | yes | |
 
 ### Shape `KeyView`
 

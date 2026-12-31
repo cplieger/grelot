@@ -6,10 +6,12 @@ This page covers who can do what on a grelot server, what to do when a machine o
 
 | Who | What they can do |
 | --- | --- |
-| A machine with a key | What its agents need: read and write items, take work, wait for messages. It can read the settings and make most times longer, make a backup and list the backups |
+| A machine with a key | What its agents need: read and write items, take work, wait for messages. It can make a backup and list the backups. It can also change some settings: make times longer, and set the largest size of the store, the path of the repositories, the time zone and what the log says |
 | You, signed in | All of that, and what no key can: shorten a time, change the backups, bring one back, keep or delete any item, move a name to another machine, make keys and take them back, change your password |
 | Someone without a key | Ask which version the server has, whether it is set up, and sign in |
 | Someone on the Docker host | All of it, through `docker exec grelot /grelotd admin` and the files in the data folder |
+
+With `log.level` at `error` the log also lacks the lines about wrong keys and passwords. `GET /api/settings/changes` says which machine changed a setting.
 
 There is one person. A key can never be used to become that person, and no key can make another one.
 
@@ -24,7 +26,12 @@ ask $url/api/auth/apikeys
 ask -H "Account-Expect: $me" -X DELETE $url/api/auth/apikeys/<number>
 ```
 
-Every call with it is refused from then on, and every wait with it ends at once. The names, the work and the messages of its agents stay. `POST /api/agents/move` gives a name to the key of another machine.
+Every call with it is refused from then on, and every wait with it ends at once.
+
+What its agents had is not lost with it. For 24 hours they keep their names, their work and their messages. Then the names end and the work is free for others, and for 3 more days an agent can still come back to its name. Both times are [settings](settings.md#how-long-things-stay). Until then you can give all of it to another machine:
+
+- **A new key with the same label** takes over the machine whose key is gone, with all its agents. So give the replacement for `laptop` the label `laptop`.
+- **For another label**, `POST /api/agents/move` gives one name to the key of another machine.
 
 To give a machine another key and keep its agents as they are, call `POST /api/auth/apikeys/<number>/rotate` instead. The answer holds the new key, and the old one works for one more hour. Do not do this for a machine that is lost.
 
@@ -35,11 +42,13 @@ These commands work on the Docker host while the server runs. `docker exec grelo
 | What happened | Command |
 | --- | --- |
 | The phone with the authenticator app is lost | Sign in with the recovery code. If that is lost too, `admin reset-second-factor <address>` |
-| The password is lost | `admin temporary-password <address>` prints one that works once within a day. All your keys end, unless you add `--keep-keys` |
+| The password is lost | `admin temporary-password <address>` prints one that works once within a day. All your keys end, unless you add `--keep-keys`. New keys with the same labels give the agents back what is theirs |
 | The key file of the server is lost | `admin new-key`, see below |
-| Nothing of this helps | Stop the server, and run `docker compose run --rm grelot store reset accounts`. It prints a code with which you make your account anew. Messages and work stay, and every machine needs a new key |
+| Nothing of this helps | Stop the server, and run `docker compose run --rm grelot store reset accounts`. It prints a code with which you make your account anew. Messages and work stay, and every machine needs a new key. Give each one the label that it had, and its agents go on |
 
-The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. If it is gone for good, `admin new-key` makes another one, and you sign in with your recovery code and add the authenticator app anew.
+The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. If it is gone for good, run `admin new-key` and start the server again. Then sign in with your recovery code and add the authenticator app anew.
+
+`store back` undoes a reset of the accounts, as long as nobody has made an account since. Your password and every key are then what they were just before the reset. If you did the reset because somebody else had one of them, change the password and delete those keys at once.
 
 Keep a copy of this file apart from the backups. No backup of grelot contains it. To keep it apart from the data as well, set `KEY_PATH` to a file on another mount.
 

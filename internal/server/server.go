@@ -154,7 +154,7 @@ func (s *Server) Site() *httpserver.Site {
 			}
 		},
 		Log: []httpserver.LogOption{
-			httpserver.WithRecordRouteMetric(s.numbers.called), httpserver.WithPathFunc(loggedPath),
+			httpserver.WithRecordRouteMetric(s.numbers.called), httpserver.WithPathFunc(loggedPath), httpserver.WithClientIPFunc(s.people.Visitor),
 			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
 				if r.URL.Path == wait && status < http.StatusBadRequest {
 					return slog.LevelDebug
@@ -204,14 +204,14 @@ func (s *Server) built(next http.Handler) http.Handler {
 	})
 }
 
-// ownKeys makes the key of a repeat one of its machine and session, so that another one with the same key
-// has made nothing yet. httpwire would refuse it.
+// ownKeys makes the key of a repeat one of its session, so that another one with the same key has made nothing yet. That of
+// another machine is no repeat for httpwire, which refuses it.
 func ownKeys(next http.Handler) http.Handler {
 	const name = "Idempotency-Key"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if keys := r.Header.Values(name); len(keys) == 1 && keyShape.MatchString(keys[0]) {
 			h := sha256.New()
-			for _, part := range []string{r.Header.Get("Authorization"), r.Header.Get(wire.HeaderSession), r.Header.Get(wire.HeaderAs), keys[0]} {
+			for _, part := range []string{r.Header.Get(wire.HeaderSession), r.Header.Get(wire.HeaderAs), keys[0]} {
 				fmt.Fprintf(h, "%d:%s", len(part), part)
 			}
 			// not in a copy of the request: the log reads from this one which call it was

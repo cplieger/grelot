@@ -120,11 +120,9 @@ func TestKeys(t *testing.T) {
 	private := ann.post(wire.NewItem{To: wire.Names{"joe"}, Title: "for joe alone"}).Item.ID
 	eve.refused("no_item", "GET", itemPath(private, ""), nil, by(key.Key))
 	repeat := header{"Idempotency-Key", `"` + strings.Repeat("sentinel", 4) + `"`}
-	mine := ask[wire.Posted](ann, "POST", "/api/items", wire.NewItem{To: wire.Names{"joe"}, Title: "said once"}, repeat)
+	ask[wire.Posted](ann, "POST", "/api/items", wire.NewItem{To: wire.Names{"joe"}, Title: "said once"}, repeat)
 	ask[wire.Me](r.on("one", "ann"), "POST", "/api/register", wire.Register{Name: "ann-2", Description: "x"}, by(key.Key))
-	if again := ask[wire.Posted](ann, "POST", "/api/items", wire.NewItem{To: wire.Names{"joe"}, Title: "said once"}, repeat, by(key.Key)); again.Item.ID == mine.Item.ID {
-		t.Error("the repeat of another machine gets the answer of the first")
-	}
+	ann.refused("idempotency_credential_changed", "POST", "/api/items", wire.NewItem{To: wire.Names{"joe"}, Title: "said once"}, repeat, by(key.Key)) // another machine never gets the answer of the first
 
 	ended := make(chan answer, 1)
 	go func() {

@@ -63,11 +63,11 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 
 Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. No line holds a key, a password or a code.
 
-The library for the backups writes lines that begin with `backup.`, and each call has an access line, `http`, with its method, its `path` and its status. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that reads the log for robots, such as CrowdSec, finds what they try.
+The library for the backups writes lines that begin with `backup.`, and each call has an access line, `http`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
 
 ## Health
 
-`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs, the store takes what is new and the server's key file is there. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
+`GET /healthz` on the port for monitoring needs no key. It answers `200` with `{"status":"ok"}` while the clock of the server runs, the store takes what is new, and the account and the server's key file are there. The clock makes a round each minute and may miss two. Otherwise the answer is `503`, and `reasons` says why. The server answers `503` too before its first round and as soon as it begins to stop.
 
 The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row.
 

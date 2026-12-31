@@ -252,6 +252,34 @@ func TestBackup_keys(t *testing.T) {
 	}
 }
 
+// "A name that was moved since the backup stays where it is": the machine that had it before is not its agent again.
+func TestBackup_movedName(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	ann, eve := c.id["ann"], c.id["eve"]
+	name, _ := c.backup(backup.ByHand)
+	other := c.machine("a new laptop")
+	_, err := c.MoveAgent(t.Context(), "ann", other)
+	ok(t, err)
+	c.restore(name)
+	behind := func(key, session string) int64 {
+		t.Helper()
+		a, err := c.Behind(t.Context(), nil, key, store.Session{Tool: "claude", ID: session})
+		ok(t, err)
+		return a.ID
+	}
+	if got := behind("key of one", "ann"); got != 0 {
+		t.Errorf("the machine of before is agent %d again", got)
+	}
+	if got := behind("key of one", "eve"); got != eve {
+		t.Errorf("eve, who was not moved, is %d, want %d", got, eve)
+	}
+	a, err := c.Register(t.Context(), store.Session{Machine: c.machine("a new laptop"), Tool: "claude", ID: "another"}, store.Details{Name: "ann"})
+	if err != nil || a.ID != ann {
+		t.Errorf("ann on her new machine is %d, %v, want %d", a.ID, err, ann)
+	}
+}
+
 // What is talk goes with all names, and nothing else.
 func TestEmpty(t *testing.T) {
 	t.Parallel()

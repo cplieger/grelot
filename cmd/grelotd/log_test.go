@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -82,6 +83,9 @@ func TestLog_events(t *testing.T) {
 	for what, path := range map[string]string{"which item a call is about": "/api/items/77", "what a robot tries, for whoever reads the log for that": "/wp-login.php", "that below the calls too": "/api/.env"} {
 		until(t, what, func() bool { return strings.Contains(r.log.String(), `"path":"`+path+`"`) })
 	}
+	until(t, "where a call comes from", func() bool {
+		return regexp.MustCompile(`"path":"/wp-login.php",.*"client_ip":"127.0.0.1"`).MatchString(r.log.String())
+	})
 	quiet("the same session again, and calls that read")
 
 	watching := eve.watch(t.Context(), wire.Wait{StartedAt: time.Now(), WaitMS: 20_000})
@@ -105,7 +109,7 @@ func TestLog_events(t *testing.T) {
 		held <- got.status
 	}()
 	until(t, "eve holds its inbox open", func() bool { return ann.watched("eve") })
-	time.Sleep(100 * time.Millisecond) // it waits then, and has not only begun
+	time.Sleep(time.Second) // it waits then, and has not only begun
 	ann.post(wire.NewItem{To: wire.Names{"eve"}, Title: written})
 	if status := <-held; status != http.StatusOK {
 		t.Fatalf("the inbox is answered %d", status)

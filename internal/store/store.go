@@ -62,7 +62,9 @@ func anew(ctx context.Context, today, tx *sqlitestore.Tx, now time.Time) error {
 		_, err = tx.ExecContext(ctx, "update agents set signalled_at = null where signalled_at is not null")
 	}
 	if err == nil && today != nil {
-		err = keysOf(ctx, today, tx)
+		if err = keysOf(ctx, today, tx); err == nil {
+			err = movedSince(ctx, today, tx, now)
+		}
 	}
 	if err == nil && today == nil {
 		if _, err = tx.ExecContext(ctx, "insert into sqlite_sequence(name, seq) select 'items', 0 where not exists(select 1 from sqlite_sequence where name = 'items')"); err == nil {
@@ -88,6 +90,24 @@ func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 		var known int64
 		if known, _, err = sqlitestore.One(ctx, tx, value[int64], "update machines set key = ?, name = ? where id = ? and created_at = ? returning id", m.key, m.name, m.id, m.created); err == nil && known == 0 {
 			_, err = tx.ExecContext(ctx, "insert into machines(name, key, created_at) values(?, ?, ?)", m.name, m.key, m.created)
+		}
+	}
+	return err
+}
+
+// movedSince leaves each agent on the machine where it is today, when that is another one than in the backup. Its next session there
+// is the agent, and none on the machine of before.
+func movedSince(ctx context.Context, today, tx *sqlitestore.Tx, now time.Time) error {
+	type agent struct {
+		id, created int64
+		key         string
+	}
+	all, err := sqlitestore.All(ctx, today, func(r *sql.Rows) (a agent, err error) {
+		return a, r.Scan(&a.id, &a.created, &a.key)
+	}, "select a.id, a.created_at, m.key from agents a cross join machines m on m.id = a.machine where m.key is not null")
+	for _, a := range all {
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "update agents set machine = m.id, "+nowhere+" from machines m where m.key = ?2 and agents.id = ?3 and agents.created_at = ?4 and agents.machine <> m.id", now.UnixMilli(), a.key, a.id, a.created)
 		}
 	}
 	return err

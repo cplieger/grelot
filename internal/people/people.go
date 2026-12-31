@@ -269,13 +269,20 @@ func (s *Settings) reach() {
 	}
 }
 
-// client is where a call comes from, as access wants to know it.
-func (s *Settings) client(r *http.Request) access.ClientAddr {
+// Visitor is the address that a call comes from, behind a proxy that is trusted that of whoever called the proxy.
+func (s *Settings) Visitor(r *http.Request) string { return s.from(r).IP.String() }
+
+func (s *Settings) from(r *http.Request) httpserver.ClientResolution {
 	var trusted []netip.Prefix
 	if ports := s.ports.Load(); ports != nil {
 		trusted = ports.TrustedProxies().Live()
 	}
-	from := httpserver.ResolveClient(r, trusted...)
+	return httpserver.ResolveClient(r, trusted...)
+}
+
+// client is where a call comes from, as access wants to know it.
+func (s *Settings) client(r *http.Request) access.ClientAddr {
+	from := s.from(r)
 	c := access.ClientAddr{Peer: from.Peer, Secure: r.TLS != nil}
 	switch {
 	case from.Forwarded:

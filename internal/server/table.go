@@ -166,7 +166,7 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description,
 			Mount:   []string{httpwire.DocumentRow, httpwire.ReferenceRow, httpwire.VersionRow, httpwire.APICatalogRow},
-		}, {Adapter: set, Mount: namesOf(set)}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: signIn, Mount: signInRows, Skip: append(slices.Clone(noLoginService), noPage...), Admits: true}},
+		}, {Adapter: set, Mount: namesOf(set)}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: signIn, Mount: signInRows, Skip: slices.Concat(noLoginService, oneRight, noPage), Admits: true}},
 	}
 	for _, r := range rows() {
 		t.Endpoints = append(t.Endpoints, r.Endpoint)
@@ -221,7 +221,7 @@ var (
 		"auth.passkeys", "auth.passkeys.begin", "auth.passkeys.finish", "auth.passkeys.rename", "auth.passkeys.remove", "auth.webauthn.signals",
 		"auth.sessions", "auth.sessions.rename", "auth.sessions.delete", "auth.session.renew", "auth.session.present", "auth.sessions.revoke_others",
 		"auth.browsers", "auth.browsers.delete", "auth.browsers.forget_others", "auth.activity", "auth.security_log",
-		"auth.apikeys", "auth.apikeys.create", "auth.apikeys.self", "auth.apikeys.rename", "auth.apikeys.rights", "auth.apikeys.pause", "auth.apikeys.resume",
+		"auth.apikeys", "auth.apikeys.create", "auth.apikeys.self", "auth.apikeys.rename", "auth.apikeys.pause", "auth.apikeys.resume",
 		"auth.apikeys.rotate", "auth.apikeys.delete", "auth.rights",
 	}
 	// noLoginService are those of a login service of the person's own, for which there are no settings here.
@@ -229,6 +229,8 @@ var (
 		"auth.oidc.start.signin", "auth.oidc.start.link", "auth.oidc.start.stepup", "auth.oidc.start.confirm", "auth.oidc.callback",
 		"auth.oidc.pending", "auth.oidc.link", "auth.oidc.link.delete", "auth.sso.readiness", "auth.sso.apply",
 	}
+	// oneRight are those for more rights than the one that every key has.
+	oneRight = []string{"auth.apikeys.rights"}
 	// noPage are those by which a password manager finds the page of an account, and there is no page.
 	noPage = []string{"auth.well_known.change_password", "auth.well_known.passkey_endpoints"}
 )

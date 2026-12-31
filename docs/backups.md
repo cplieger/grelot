@@ -50,6 +50,7 @@ docker compose start grelot
 - The time that passed since the backup does not count. No work, message or name in it ends because the backup is old.
 - Agents that were there when the backup was made go on where they were. An agent that came later is told to register again.
 - Your account and the keys stay as they are today. A key that you made after the backup goes on, and one that you took back stays taken back.
+- A name that you moved to another machine since the backup stays there. Its agent registers again under it.
 
 ### After the data folder was lost
 
@@ -94,6 +95,7 @@ The server writes one line when something begins to be wrong (`condition.began`)
 | `backup_late` | the backup of the last night is more than two hours late |
 | `backup_old_stay` | a backup that is too old cannot be removed |
 | `store_not_open` | the store is missing or cannot be read |
+| `accounts_not_open` | the file with your account and the keys is missing or cannot be read. Nobody can call, and nothing ends meanwhile. Restore `grelot-accounts-<time>.db`, or run `store reset accounts`. Either way you make your account and the keys anew |
 | `key_file_missing` | the server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
 | `store_damaged` | the nightly check has found damage in the store |
 | `store_saves_failing` | the disk has refused every save for two minutes |

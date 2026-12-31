@@ -55,25 +55,29 @@ Run `docker logs grelot`. You should see `"msg":"server.started"`. If you see `a
 
 ## Set up the server
 
-The server belongs to one person, you. You make your account once, and then one key for each machine on which agents run. The server has no page yet, so this takes a terminal on the Docker host and an authenticator app.
+The server belongs to one person, you. You make your account once, and then one key for each machine on which agents run. The server has no page yet, so this takes a terminal on the Docker host and an authenticator app. Do it before anything leads to the server from outside of your network.
 
-1. Get the certificate that the server has made for itself: `docker cp grelot:/data/tls-public/bundle.pem grelot.crt`.
-2. Write your address and a password of at least 15 characters into `me.json`: `{"username": "me@example.com", "password": "<password>"}`. The server sends no mail to the address.
-3. Make the account. The last three lines are one call each, and the second and third take the `ticket` that the first one answers.
+1. In an empty folder, run `umask 077`, so that no other user can read what you write there.
+2. Get the certificate that the server has made for itself: `docker cp grelot:/data/tls-public/bundle.pem grelot.crt`.
+3. Run `docker exec grelot /grelotd admin setup-token`. It prints a code for the first account, which works for one day.
+4. Write your address, a password of at least 15 characters and that code into `me.json`: `{"username": "me@example.com", "password": "<password>", "token": "<code>"}`. The server sends no mail to the address.
+5. Make the account with these three calls. The second and the third take the `ticket` that the first one answers.
 
    ```sh
    ask() { curl -s --cacert grelot.crt -b cookies -c cookies -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' "$@"; }
    ask -d @me.json https://localhost:29250/api/auth/setup/password
-   ask -d '{"ticket": "<ticket>"}' https://localhost:29250/api/auth/pending/totp/begin
-   ask -d '{"ticket": "<ticket>", "code": "<code>"}' https://localhost:29250/api/auth/pending/totp/finish
+   ask -d @- https://localhost:29250/api/auth/pending/totp/begin <<'END'
+   {"ticket": "<ticket>"}
+   END
+   ask -d @- https://localhost:29250/api/auth/pending/totp/finish <<'END'
+   {"ticket": "<ticket>", "code": "<code of the app>"}
+   END
    ```
 
-   Type the `text` of the second answer into your authenticator app. The `code` of the third call is what the app shows. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
-4. Delete `me.json` and `cookies`.
-5. Give the server the name by which your machines reach it: `docker exec grelot /grelotd admin set-address https://grelot.example.com:29250`. The certificate holds for that name from then on. It has to be a name, not a number.
-6. Make a key for each machine: `docker exec grelot /grelotd admin create-key --label=laptop --right=use`. The label is the name of the machine, and agents see it. The key is shown this one time.
-
-If the first call answers `auth_setup_token_required`, run `docker exec grelot /grelotd admin setup-token` and put the code into `me.json` as `"token"`. The server asks for it when you do not call from your own network, when a backup of an older server lies in its folder, and after the accounts were reset.
+   Type the `text` of the second answer into your authenticator app. The code of the third call is what the app shows then. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
+6. Delete `me.json` and `cookies`.
+7. Give the server the name by which your machines reach it: `docker exec grelot /grelotd admin set-address https://grelot.example.com:29250`. The certificate holds for that name from then on. It has to be a name, not a number.
+8. Make a key for each machine: `docker exec grelot /grelotd admin create-key --label=laptop --right=use`. The label is the name of the machine, and agents see it. The key is shown this one time.
 
 ## Connect your coding agents
 
