@@ -12,6 +12,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -211,6 +212,16 @@ func TestFirstStart(t *testing.T) {
 	r = start(t, r.dir)
 	b2 := r.browser()
 	b2.secret, b2.used, b2.saved = b.secret, b.used, b.saved
+	b2.call(http.MethodPost, "/api/auth/login/password", map[string]string{"username": me, "password": "sentinel, not mine"})
+	seen, err := http.Get(r.ops + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	figures, _ := io.ReadAll(seen.Body)
+	seen.Body.Close()
+	if line := regexp.MustCompile(`grelot_http_requests_total\{[^}]*code="401"[^}]*route="/api/auth/login/password"`); !line.Match(figures) {
+		t.Errorf("the alarm GrelotSignInsRefused cannot count a wrong password: %s", figures)
+	}
 	first := b2.step("login/password", map[string]string{"username": me, "password": password})
 	if first.SignedIn != nil || first.Pending == nil {
 		t.Fatalf("the password alone answers %+v", first)

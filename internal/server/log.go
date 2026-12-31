@@ -56,26 +56,41 @@ func (s *Server) happened(ctx context.Context, r *row, me *caller, answer any) {
 	}
 }
 
+// itemEvent is what a call does with an item, as the log has it.
+type itemEvent struct{ name string }
+
+var (
+	itemPosted    = itemEvent{name: "items.item.posted"}
+	itemChanged   = itemEvent{name: "items.item.changed"}
+	itemDropped   = itemEvent{name: "items.item.dropped"}
+	itemTakenBack = itemEvent{name: "items.item.taken_back"}
+	itemFinished  = itemEvent{name: "items.item.finished"}
+	itemTaken     = itemEvent{name: "items.item.taken"}
+	itemGiven     = itemEvent{name: "items.item.given"}
+	itemFreed     = itemEvent{name: "items.item.freed"}
+)
+
 // itemEvents are the calls that do something with an item.
-var itemEvents = map[string]string{
-	rowPost: "items.item.posted", "items.save": "items.item.changed", "items.drop": "items.item.dropped", "items.done": "items.item.finished",
-	"items.take": "items.item.taken", "items.free.take": "items.item.taken", "items.give": "items.item.given",
+var itemEvents = map[string]itemEvent{
+	rowPost: itemPosted, "items.save": itemChanged, "items.drop": itemDropped, "items.done": itemFinished, "items.take": itemTaken, "items.free.take": itemTaken, "items.give": itemGiven,
 }
 
 func (s *Server) posted(ctx context.Context, r *row, me *caller, p *wire.Posted) {
-	i, event := &p.Item, itemEvents[r.Name]
+	i := &p.Item
+	var event itemEvent
+	event = itemEvents[r.Name]
 	switch {
 	case p.Again: // it was logged before
 		s.numbers.replayed.Inc()
 		return
-	case event == "" || me.already:
+	case event.name == "" || me.already:
 		return
-	case event == "items.item.posted":
+	case event == itemPosted:
 		s.numbers.posts.Inc(itemKind(i))
-	case i.TakenBack && event == "items.item.dropped":
-		event = "items.item.taken_back"
-	case i.Owner == "" && event == "items.item.given":
-		event = "items.item.freed"
+	case i.TakenBack && event == itemDropped:
+		event = itemTakenBack
+	case i.Owner == "" && event == itemGiven:
+		event = itemFreed
 	}
 	fields := []any{"agent", me.name(), "item_id", i.ID, labelKind, itemKind(i)}
 	add := func(is bool, name string, v any) {
@@ -92,7 +107,7 @@ func (s *Server) posted(ctx context.Context, r *row, me *caller, p *wire.Posted)
 	add(i.Owner != "", "owner", i.Owner)
 	add(len(p.Parts) > 0, "parts", len(p.Parts))
 	add(len(p.Finished) > 0, "finished_ids", p.Finished)
-	s.log.InfoContext(ctx, event, append(fields, "woken", len(p.Woken), "quiet", p.Quiet, "asleep", len(p.CannotBeWoken))...)
+	s.log.InfoContext(ctx, event.name, append(fields, "woken", len(p.Woken), "quiet", p.Quiet, "asleep", len(p.CannotBeWoken))...)
 }
 
 // itemKind is what an item is, in one word.

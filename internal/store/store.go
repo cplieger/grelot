@@ -299,7 +299,7 @@ type work struct {
 	started   int64        // when the store was opened
 	shortened int64        // when somebody last set how long things stay, for a save
 	keep      rule.Keeping // how long things stay, for a save
-	lines     *[]line      // for the log, once this save is on the disk
+	log       *slog.Logger // its lines come once this save is on the disk
 }
 
 func (s *Store) work(tx *sqlitestore.Tx) work {
@@ -327,10 +327,10 @@ func (w *work) begin(ctx context.Context, gap time.Duration) (off time.Duration,
 // saved is what do returns when all it did is on the disk.
 func saved[T any](ctx context.Context, s *Store, do func(context.Context, work) (T, error)) (T, error) {
 	var off time.Duration
-	var lines []line
+	var lines pending
 	v, err := result(ctx, s, s.db.Save, func(ctx context.Context, w work) (v T, err error) {
-		lines = nil
-		w.lines = &lines
+		lines.records = nil
+		w.log = slog.New(&lines)
 		if off, err = w.begin(ctx, s.gap); err != nil {
 			return v, err
 		}
@@ -339,23 +339,42 @@ func saved[T any](ctx context.Context, s *Store, do func(context.Context, work) 
 	if err == nil && off != 0 {
 		s.log.InfoContext(ctx, "clock.gap.moved", "seconds", off.Seconds())
 	}
-	for _, l := range lines {
-		if err == nil {
-			s.log.InfoContext(ctx, l.event, l.fields...)
-		}
+	if err == nil {
+		lines.write(ctx, s.log.Handler())
 	}
 	return v, err
 }
 
-// line is something that happened, for the log. None of its fields is something that somebody wrote.
-type line struct {
-	event  string
-	fields []any
+// pending are lines for the log that wait until the save is on the disk.
+type pending struct{ records []slog.Record }
+
+// Enabled takes every line: who writes it at last says which.
+func (*pending) Enabled(context.Context, slog.Level) bool { return true }
+
+// Handle keeps a line.
+func (p *pending) Handle(_ context.Context, r slog.Record) error { //nolint:gocritic // the form of slog.Handler
+	p.records = append(p.records, r.Clone())
+	return nil
 }
 
+// WithAttrs is not used here.
+func (p *pending) WithAttrs([]slog.Attr) slog.Handler { return p }
+
+// WithGroup is not used here.
+func (p *pending) WithGroup(string) slog.Handler { return p }
+
+func (p *pending) write(ctx context.Context, to slog.Handler) {
+	for i := range p.records {
+		if r := p.records[i]; to.Enabled(ctx, r.Level) {
+			_ = to.Handle(ctx, r)
+		}
+	}
+}
+
+// happened writes a line once the save is on the disk. None of its fields is something that somebody wrote.
 func (w work) happened(event string, fields ...any) {
-	if w.lines != nil {
-		*w.lines = append(*w.lines, line{event, fields})
+	if w.log != nil {
+		w.log.Info(event, fields...)
 	}
 }
 

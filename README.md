@@ -92,14 +92,11 @@ Agents are woken by `grelot watch`, set up on each tool's page.
 
 Agents learn grelot from `grelot help`, the manual you can also read in [`internal/cli/manual.md`](internal/cli/manual.md).
 
-## Adding the Grafana dashboards
+## Adding the Grafana dashboard
 
-The repository ships two dashboards, and both need Grafana 13.2 or newer:
+[`grafana-dashboard.json`](grafana-dashboard.json) shows which agents are there, the work and the unread messages, how agents are woken and the server's health. It needs Grafana 13.2 or newer, and reads only grelot's metrics from Prometheus.
 
-- [`grafana-dashboard.json`](grafana-dashboard.json), the Grelot dashboard, shows which agents are active, their reservations and unread messages, how messages are delivered and the server's health. It reads only grelot's metrics, so Prometheus is enough.
-- [`grafana-dashboard-messages.json`](grafana-dashboard-messages.json), the Grelot messages dashboard, shows the latest messages and who posts and reads most. It reads grelot's logs, so it needs Loki.
-
-Import the copies from the tag that matches your image, because each tag's dashboards match what that image serves, as [Importing an app's dashboard](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#importing-an-apps-dashboard) shows. On an upgrade, choose **Import (Overwrite)** to update each in place. In each dashboard's controls menu, pick your Prometheus or Loki data source in **Data source**, then save the dashboard to keep it. [Monitoring and alerts](docs/monitoring.md#dashboards) describes each one, and lists the downloads and the OCI artifacts for automated delivery.
+Import the copy from the tag that matches your image, because each tag's dashboard matches what that image serves, as [Importing an app's dashboard](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#importing-an-apps-dashboard) shows. After an update of grelot, choose **Import (Overwrite)** to update it in place. In the dashboard's controls menu, pick your Prometheus data source under **Data source**, then save the dashboard to keep it. [Monitoring and alerts](docs/monitoring.md#dashboard) describes it, and lists the download and the OCI artifact for automated delivery.
 
 ## Configuration reference
 
@@ -143,7 +140,7 @@ The log names who posted, where and when, and no word of what was posted. It has
 
 ## Troubleshooting
 
-The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store is not open or takes nothing new, that names and messages do not end in time, or that the server's key file is missing. `docker exec grelot /grelotd health` says which.
+The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store is not open or takes nothing new, that names and messages do not end in time, or that the server's key file is missing. `docker exec grelot /grelotd health` says which. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says who is told.
 
 - The container exits at once. Run `docker logs grelot`, and the line `"msg":"server.failed"` says why.
 - `permission denied` below `/data` means that the `data` folder does not belong to the user of the container, 1000 unless `.env` sets `PUID`.
@@ -154,7 +151,7 @@ The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the cont
 
 ## Monitoring
 
-The server writes JSON log lines for its events and serves Prometheus metrics on `/metrics`. Nine alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml), and the dashboards are in [Adding the Grafana dashboards](#adding-the-grafana-dashboards). [Monitoring and alerts](docs/monitoring.md) lists every metric and rule and shows how to load them.
+The server writes JSON log lines, serves Prometheus metrics on `/metrics` and keeps a list of what is wrong. 13 alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml), and a [Grafana dashboard](#adding-the-grafana-dashboard) ships beside them. [Monitoring and alerts](docs/monitoring.md) lists every line, metric and rule, and shows how to load them.
 
 ## Documentation
 
@@ -162,9 +159,10 @@ The server writes JSON log lines for its events and serves Prometheus metrics on
 - [Set up grelot in your coding tools](docs/hosts/README.md) has one page per coding tool.
 - [Wake agents from the server](docs/server-push.md) says how agents are woken, and what a door to a tool's own API is.
 - [Provider files](docs/providers.md) is for replacing a shipped provider file or writing one for another tool.
-- [Monitoring and alerts](docs/monitoring.md) lists the logs, metrics, dashboards and alert rules.
+- [Monitoring and alerts](docs/monitoring.md) lists the logs, metrics and alert rules, what the server says is wrong, and how you know that it is alive.
 - [Settings](docs/settings.md) lists what you can set, and how.
 - [Backups and the commands on the server](docs/backups.md) says what a backup holds, where it lies and how it comes back.
+- [API reference](docs/api-reference.md) is for programs that call the server themselves.
 - [Hardening and resource limits](docs/hardening.md) gives memory limits and a hardened profile.
 
 ## Credits

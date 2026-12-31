@@ -89,25 +89,4 @@ Without a mounted data folder a new server ends at once and says so in its log. 
 
 The server writes one line when something begins to be wrong (`condition.began`) and one when it is over (`condition.ended`). Each has a `code`, and the first one says in `helps` what you can do.
 
-| Code | What it means |
-| --- | --- |
-| `backup_folder_gone` | the folder for the backups is not there |
-| `backup_failed` | the last backup has failed. The next try comes after 15 minutes |
-| `backup_late` | the backup of the last night is more than two hours late |
-| `backup_old_stay` | a backup that is too old cannot be removed |
-| `store_not_open` | the store is missing or cannot be read |
-| `accounts_not_open` | the file with your account and the keys is missing or cannot be read. Nobody can call, and nothing ends meanwhile. Restore `grelot-accounts-<time>.db`, or run `store reset accounts`. Either way you make your account and the keys anew |
-| `key_file_missing` | the server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
-| `store_damaged` | the nightly check has found damage in the store |
-| `store_saves_failing` | the disk has refused every save for two minutes |
-| `store_end_unknown` | the disk failed in the middle of a save, and the server has to start again |
-| `store_disk_low` | the disk has too little room for a backup or an update |
-| `store_limit_near` | the store has more than four fifths of its largest size |
-| `store_takes_nothing_new` | the store has nine tenths of its largest size, and takes nothing new |
-| `store_limit_reached` | the store is larger than its largest size |
-| `store_log_long` | the log of the store does not get shorter, as on a slow disk |
-| `settings_unconfirmed` | the settings came with a restore, or lie beside older backups. Nothing ends until you [have confirmed them](settings.md#after-a-restore) |
-| `data_reach_wide` | others than the server can read the folder of the store, of its key or of the backups. If that is what you want, [mute it](monitoring.md#what-is-wrong-and-what-waits) |
-| `settings_not_taken` | a new version does not take a stored setting any more, so nothing is deleted by it until somebody saves it again |
-| `store_words_stay` | the text of messages that were taken back is still in the file of the store |
-| `clock_failing` | some names or messages do not end in time |
+[Monitoring and alerts](monitoring.md#what-is-wrong-and-what-waits) lists the codes. Those about the store begin with `store_`, and those about the backups with `backup_`.

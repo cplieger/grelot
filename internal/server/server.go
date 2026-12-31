@@ -105,7 +105,7 @@ func New(c Config) (*Server, error) {
 		s.log = slog.Default()
 	}
 	s.nightly = c.Backups.Nights
-	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version), health.NewStatus(health.WithLogger(s.log))
+	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version, s.look), health.NewStatus(health.WithLogger(s.log))
 	s.endNews = func() {}
 	if s.people == nil {
 		err := s.begin()
