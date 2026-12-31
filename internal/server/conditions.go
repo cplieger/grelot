@@ -188,8 +188,11 @@ func (s *Server) ofStore(ctx context.Context) (all []health.Condition, unasked [
 		code string
 		is   bool
 	}{
-		{condPeople, s.people == nil || s.unread.Load()}, {condFull, unknown == nil && full}, {condWords, s.words.Load()},
-		{condClock, s.people != nil && s.late()}, {condInvalid, s.set.Load().Invalid},
+		{condPeople, s.people == nil || s.unread.Load()},
+		{condFull, unknown == nil && full},
+		{condWords, s.words.Load()},
+		{condClock, s.people != nil && s.late()},
+		{condInvalid, s.set.Load().Invalid},
 	} {
 		if x.is {
 			all = append(all, condition(x.code))
