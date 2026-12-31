@@ -40,6 +40,15 @@ const (
 	leastTry = time.Second
 )
 
+// patience is how many times as long the program waits for an answer. Only the tests that start it as a program of its own build it with
+// another one: with the race detector on a busy machine an answer takes longer than anybody would wait.
+var patience = "1"
+
+func patiently(d time.Duration) time.Duration {
+	n, _ := strconv.Atoi(patience)
+	return time.Duration(max(n, 1)) * d
+}
+
 // API makes the calls of one command.
 type API struct {
 	http   *http.Client
@@ -175,7 +184,7 @@ func (e *UnreachableError) Error() string {
 // answer as it came. A refusal is a *RefusedError, a call without an answer an
 // *UnreachableError, and the end of ctx its own error.
 func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
-	t := &tries{Call: c, pause: retryDelay, lasts: cmp.Or(c.Timeout, defaultTimeout)}
+	t := &tries{Call: c, pause: retryDelay, lasts: patiently(cmp.Or(c.Timeout, defaultTimeout))}
 	if c.Body != nil {
 		t.body = []byte(plainJSON(c.Body))
 	}
@@ -263,7 +272,7 @@ type flow struct {
 func (f *flow) Read(p []byte) (int, error) {
 	n, err := f.Reader.Read(p)
 	if n > 0 {
-		f.over.Reset(defaultTimeout)
+		f.over.Reset(patiently(defaultTimeout))
 	}
 	return n, err
 }

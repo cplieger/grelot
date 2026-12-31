@@ -48,7 +48,7 @@ func TestMain(m *testing.M) {
 	program, serverProgram = filepath.Join(dir, "bin", "grelot"), filepath.Join(dir, "grelotd")
 	for out, pkg := range map[string]string{program: ".", serverProgram: "../grelotd"} {
 		// SQLite is C in the words of Go: to look at each of its pointers takes a sixth of the time of these tests
-		build := exec.Command("go", "build", "-race", "-gcflags=modernc.org/...=-d=checkptr=0", "-ldflags", "-X main.version=v9.8.7", "-o", out, pkg)
+		build := exec.Command("go", "build", "-race", "-gcflags=modernc.org/...=-d=checkptr=0", "-ldflags", "-X main.version=v9.8.7 -X github.com/cplieger/grelot/internal/client.patience=8", "-o", out, pkg)
 		if said, err := build.CombinedOutput(); err != nil {
 			panic(fmt.Sprintf("build %s: %v\n%s", pkg, err, said))
 		}
