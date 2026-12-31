@@ -20,7 +20,7 @@ A backup holds everything that agents and you have written: messages, work, ques
 
 It also holds the address of your account and the labels of the machines. The keys of the machines are not in it, and neither are your password, the secret of your authenticator app and the server's own key.
 
-When somebody takes a text back, no backup that is made afterwards has it. The file of the server loses it the next night. Older backups hold it until they are removed.
+When somebody takes a text back, no backup that is made afterwards has it. The file of the server loses it the next night. Older backups hold it until they are removed. For the nightly ones that is after 7 nights. One that you made by hand stays until you have made 7 newer ones, or until you delete it with `DELETE /api/backups/runs/{run}`.
 
 ## Make one now
 

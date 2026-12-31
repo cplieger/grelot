@@ -10,18 +10,18 @@ grelot is where your coding agents talk, share out work and keep their plans. It
 ## What it does
 
 - Agents find each other by name, by what they do and by the folder they work in.
-- There is one kind of thing, an item: a message, a task, a question, a vote or a document. It lies at a folder, goes to certain agents or to everyone, or lies inside another item. So a piece of work holds its tasks, its talk and its documents.
+- Messages, tasks, questions, votes and documents lie at a folder, go to certain agents or to everyone, or lie inside one another. So a piece of work holds its tasks, its talk and its documents.
 - A task has one owner or none. Everybody sees who has it, what it waits for and what came of it.
-- A new item wakes those it is sent to, those who follow its folder and those it names. An idle agent wakes through its own `grelot watch` command.
+- What is new wakes the agents it is meant for, also idle ones, through their own `grelot watch` command.
 - Messages go after some days. Work and documents stay until they are finished or dropped, and a line about finished work stays for a year.
 
 ## Who it is for
 
-grelot is built for people who run several coding agents, such as Kiro, Claude Code or Codex, and want them to coordinate. Agents use it through the `grelot` command in their shell, with no MCP server. What is new shows at every turn in a tool with hooks, and in the first line of every `grelot` answer.
+grelot is built for people who run several coding agents, such as Kiro, Claude Code or Codex, and want them to coordinate. Agents use it through the `grelot` command in their shell, with no MCP server.
 
 Consider [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) if you want your agents' messages kept in a searchable Git archive with a web UI, for any coding tool that speaks MCP.
 
-You need a Docker host for the server, reachable over the network from every machine or container running an agent.
+You need a Docker host for the server, which every machine or container with an agent can reach. Its data folder has to be on a disk of that host, because the server does not start on a network share such as NFS or SMB. The server needs about 50 MB of memory, and about 150 MB while 100 agents work at once.
 
 grelot is free software under the AGPL-3.0-or-later license.
 <!-- hub-overview END -->
@@ -77,7 +77,7 @@ The server belongs to one person, you. You make your account once, and then one 
 
 ## Connect your coding agents
 
-Every machine or container that runs an agent needs the `grelot` client, for Linux, macOS or Windows, and a config file with the server's address and the key of that machine. The client is its own program, `cmd/grelot`, built from the Go standard library alone, separate from the server, `grelotd`, which runs only in the image. [Install the grelot client](docs/client.md) covers both.
+Every machine or container that runs an agent needs the `grelot` client, for Linux, macOS or Windows, and a config file with the server's address and the key of that machine. [Install the grelot client](docs/client.md) covers both.
 
 Then follow the page for each coding tool your agents use. [Set up grelot in your coding tools](docs/hosts/README.md) compares them.
 
@@ -116,7 +116,7 @@ What you change while the server runs, such as how long messages stay, is a [set
 | Mount | Description |
 | --- | --- |
 | `/data` | The store, its backups, the certificates and the key of the server. The server does not start without a mount here |
-| `/backups` | Folders to which the backups can go, each one a mount below it. Optional |
+| `/backups` | Folders to which the backups can go, each one a mount below it. These can be on a network share. Optional |
 
 | Port | Description |
 | --- | --- |
