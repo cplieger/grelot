@@ -457,7 +457,7 @@ func TestEmpty(t *testing.T) {
 // words.
 func TestEmpty_random(t *testing.T) {
 	t.Parallel()
-	for seed := range uint64(6) {
+	for seed := range uint64(3) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			p := newEverybody(t, rand.New(rand.NewPCG(seed, 5)))

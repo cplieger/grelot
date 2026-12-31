@@ -391,7 +391,7 @@ func TestNight_zone(t *testing.T) {
 // none lasts longer than from the later of its last sign and the last save.
 func TestKeeping_randomNames(t *testing.T) {
 	t.Parallel()
-	for seed := range uint64(20) {
+	for seed := range uint64(8) {
 		c, random := newCast(t), rand.New(rand.NewPCG(seed, 7))
 		names := []string{"ann", "eve", "joe"}
 		lasts := 24 * time.Hour

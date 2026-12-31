@@ -13,8 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -91,7 +89,7 @@ func openData(t *testing.T, c store.Config, key *sealed.Sealer) *data {
 	t.Helper()
 	settings := people.NewSettings(c.Logger)
 	c.Beside = []sqlitestore.File{settings.File()}
-	begins(t, c.Dir)
+	peopletest.Tables(t, c.Dir, "test")
 	d := &data{t: t, c: c}
 	var accounts *sqlitestore.DB
 	var err error
@@ -112,51 +110,6 @@ func openData(t *testing.T, c store.Config, key *sealed.Sealer) *data {
 		t.Fatal(err)
 	}
 	return d
-}
-
-// tables are the files of a store with nothing in it. They are made once: to make the tables is most of what a short test does.
-var tables = sync.OnceValues(func() (files map[string][]byte, err error) {
-	dir, err := os.MkdirTemp("", "grelot")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	settings := people.NewSettings(slog.New(slog.DiscardHandler))
-	made, err := store.OpenFiles(context.Background(), store.Config{Dir: dir, Version: "test", Logger: slog.New(slog.DiscardHandler), Beside: []sqlitestore.File{settings.File()}})
-	if err != nil {
-		return nil, err
-	}
-	files = map[string][]byte{}
-	if err := made.Close(context.Background()); err != nil {
-		return nil, err
-	}
-	for _, name := range []string{store.FileName, store.PeopleName} {
-		if files[name], err = os.ReadFile(filepath.Join(dir, "sqlite-live", name+".db")); err != nil {
-			return nil, err
-		}
-	}
-	return files, nil
-})
-
-// begins puts these files into a folder that is empty.
-func begins(t *testing.T, dir string) {
-	t.Helper()
-	if there, err := os.ReadDir(dir); err != nil || len(there) > 0 {
-		return
-	}
-	files, err := tables()
-	live := filepath.Join(dir, "sqlite-live")
-	if err == nil {
-		err = os.Mkdir(live, 0o700)
-	}
-	for name, content := range files {
-		if err == nil {
-			err = os.WriteFile(filepath.Join(live, name+".db"), content, 0o600)
-		}
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 // config is that of a server on it.

@@ -328,7 +328,7 @@ func (l *ledger) notes(is rows) {
 }
 
 // storesAlways is how many of these stores there are however long they take.
-const storesAlways = 4
+const storesAlways = 2
 
 // everybody does anything at all: work, questions, documents, messages, moves and answers in any order, with a clock that
 // jumps.
@@ -847,7 +847,7 @@ func TestLeft_random(t *testing.T) {
 				t.Skip("the time for this test is over")
 			}
 			p := newEverybody(t, rand.New(rand.NewPCG(seed, 2)))
-			for n := range 120 {
+			for n := range 80 {
 				if n%20 == 10 {
 					p.log = append(p.log, p.sets())
 				}

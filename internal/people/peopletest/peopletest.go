@@ -8,7 +8,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -112,9 +116,68 @@ func Config(dir, version string) store.Config {
 	return store.Config{Dir: dir, Version: version, Beside: []sqlitestore.File{people.NewSettings(nil).File()}}
 }
 
+// tables are the files of a store with nothing in it, by the version that made them.
+var tables = struct {
+	of map[string]map[string][]byte
+	mu sync.Mutex
+}{of: map[string]map[string][]byte{}}
+
+// Tables puts the files of an empty store into a folder without any. They are made once for each version: to make them takes most of
+// the time of a short test, under the race detector above all.
+func Tables(t testing.TB, dir, version string) {
+	t.Helper()
+	if there, err := os.ReadDir(dir); err != nil || len(there) > 0 {
+		return
+	}
+	files, err := of(version)
+	live := filepath.Join(dir, "sqlite-live")
+	if err == nil {
+		err = os.Mkdir(live, 0o700)
+	}
+	for name, content := range files {
+		if err == nil {
+			err = os.WriteFile(filepath.Join(live, name), content, 0o600)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func of(version string) (files map[string][]byte, err error) {
+	tables.mu.Lock()
+	defer tables.mu.Unlock()
+	if tables.of[version] == nil {
+		tables.of[version], err = made(version)
+	}
+	return tables.of[version], err
+}
+
+func made(version string) (files map[string][]byte, err error) {
+	dir, err := os.MkdirTemp("", "grelot")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	c := Config(dir, version)
+	c.Logger = slog.New(slog.DiscardHandler)
+	set, err := store.OpenFiles(context.Background(), c)
+	if err != nil {
+		return nil, err
+	}
+	err, files = set.Close(context.Background()), map[string][]byte{}
+	for _, name := range []string{store.FileName + ".db", store.PeopleName + ".db"} {
+		if err == nil {
+			files[name], err = os.ReadFile(filepath.Join(dir, "sqlite-live", name))
+		}
+	}
+	return files, err
+}
+
 // Seed makes the data of a server that somebody has set up, who has just signed in, and gives these machines their keys.
 func Seed(t testing.TB, dir, version string, machines ...string) {
 	t.Helper()
+	Tables(t, dir, version)
 	files, err := store.OpenFiles(t.Context(), Config(dir, version))
 	if err != nil {
 		t.Fatal(err)

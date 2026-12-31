@@ -29,12 +29,12 @@ import (
 // command runs the program on a folder while its server is stopped, and gives what it said.
 func command(t testing.TB, dir string, args ...string) (code int, said string) {
 	t.Helper()
-	return ended(t, prepared(dir, program, args...))
+	return ended(t, prepared(dir, plain(), args...))
 }
 
 func prepared(dir, name string, args ...string) *exec.Cmd {
 	c := exec.Command(name, args...)
-	c.Env = []string{"DATA_DIR=" + dir}
+	c.Env = []string{atOnce, "DATA_DIR=" + dir}
 	return c
 }
 
@@ -142,11 +142,11 @@ func differs(got, want string) string {
 // commands that it names bring everything back. "Nothing is ever replaced by itself."
 func TestStore_lost(t *testing.T) {
 	t.Parallel()
-	r := start(t, "")
+	r := start(t, "", plainly)
 	l := r.life()
 	r.stop()
 	name := saved(t, r.dir)
-	r = start(t, r.dir)
+	r = start(t, r.dir, plainly)
 	want := l.says(r)
 	in := l.eve.inbox()
 	l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"})
@@ -166,7 +166,7 @@ func TestStore_lost(t *testing.T) {
 			if err := lose(live); err != nil {
 				t.Fatal(err)
 			}
-			r := start(t, r.dir)
+			r := start(t, r.dir, plainly)
 			for _, words := range []string{"grelotd store backups", "grelotd store restore", "grelotd store reset grelot"} {
 				if !strings.Contains(r.log.String(), words) {
 					t.Errorf("the log does not name %q:\n%s", words, r.log)
@@ -219,7 +219,7 @@ func TestStore_lost(t *testing.T) {
 				done(t, r.dir, "store", "reset", "accounts")
 				seed(t, r.dir) // the person sets it up again, and gives the machines new keys with the same names
 			}
-			r = start(t, r.dir)
+			r = start(t, r.dir, plainly)
 			if !strings.Contains(r.log.String(), `"msg":"store.restore.ended"`) || !strings.Contains(r.log.String(), name) {
 				t.Errorf("the log does not say what came back:\n%s", r.log)
 			}
@@ -231,7 +231,7 @@ func TestStore_lost(t *testing.T) {
 			later.refused("not_registered", "GET", "/api/me", nil)
 			later.register("later")
 			r.stop()
-			r = start(t, r.dir)
+			r = start(t, r.dir, plainly)
 			if strings.Contains(r.log.String(), "store.restore.ended") {
 				t.Errorf("the start after that says it again:\n%s", r.log)
 			}
@@ -284,16 +284,16 @@ func TestStore_lostWithoutABackup(t *testing.T) {
 // After a backup came back over a newer store no number is given twice.
 func TestStore_numbers(t *testing.T) {
 	t.Parallel()
-	r := start(t, "")
+	r := start(t, "", plainly)
 	l := r.life()
 	r.stop()
 	name := saved(t, r.dir)
-	r = start(t, r.dir)
+	r = start(t, r.dir, plainly)
 	l.ann.r = r
 	newer := l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"}).Item.ID
 	r.stop()
 	done(t, r.dir, "store", "restore", name)
-	r = start(t, r.dir)
+	r = start(t, r.dir, plainly)
 	l.ann.r = r
 	l.ann.refused("no_item", "GET", itemPath(newer, ""), nil)
 	if id := l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "new"}).Item.ID; id <= newer {
@@ -305,7 +305,7 @@ func TestStore_numbers(t *testing.T) {
 func TestStore_commands(t *testing.T) {
 	t.Parallel()
 	dir, prog := reachable(t)
-	r := start(t, dir)
+	r := start(t, dir, plainly)
 	r.life()
 	if code, said := command(t, r.dir, "store", "check"); code != 1 || !strings.Contains(said, "is running. Stop it first.") {
 		t.Errorf("beside a running server: %d %s", code, said)
@@ -461,7 +461,7 @@ func TestReset_messages(t *testing.T) {
 // heavy is a store that takes some time to write, with the server stopped.
 func heavy(t testing.TB) (*running, *life) {
 	t.Helper()
-	r := start(t, "")
+	r := start(t, "", plainly)
 	l := r.life()
 	for range 12 {
 		l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "a large one", Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 60000))})
@@ -478,7 +478,7 @@ func cut(t *testing.T, dir string, args []string, after func(whole bool)) {
 		if wait > 20*time.Second {
 			t.Fatalf("%v came to its end %d times and was cut %d times", args, seen[true], seen[false])
 		}
-		c := prepared(dir, program, args...)
+		c := prepared(dir, plain(), args...)
 		said := &output{}
 		c.Stdout, c.Stderr = said, said
 		if err := c.Start(); err != nil {
@@ -516,7 +516,7 @@ func TestStore_cut(t *testing.T) {
 		if said := done(t, r.dir, "store", "check"); !strings.Contains(said, "in order") {
 			t.Fatal(said)
 		}
-		s := start(t, r.dir)
+		s := start(t, r.dir, plainly)
 		got := l.says(s)
 		s.stop()
 		if !slices.Contains(allowed, got) {
@@ -528,7 +528,7 @@ func TestStore_cut(t *testing.T) {
 	}
 	cut(t, r.dir, []string{"store", "backup"}, func(bool) { look(old) })
 	name := saved(t, r.dir)
-	r = start(t, r.dir)
+	r = start(t, r.dir, plainly)
 	l.ann.r = r
 	l.ann.post(wire.NewItem{Path: "/workspace/x", Title: "since the backup"})
 	now := l.says(r)
@@ -542,7 +542,7 @@ func TestStore_cut(t *testing.T) {
 	})
 	emptied := false
 	cut(t, r.dir, []string{"reset", "messages"}, func(whole bool) {
-		s := start(t, r.dir)
+		s := start(t, r.dir, plainly)
 		defer s.stop()
 		eve := s.on("one", "eve")
 		got, err := eve.send(t.Context(), "GET", itemPath(l.last, ""), nil, header{httpwire.HeaderPassive, "?1"})
@@ -590,7 +590,7 @@ func TestStore_fullDisk(t *testing.T) {
 		if left := list(); !slices.Equal(left, before) {
 			t.Errorf("%s has left %v, before %v", args, left, before)
 		}
-		s := start(t, r.dir)
+		s := start(t, r.dir, plainly)
 		if got := l.says(s); got != want {
 			t.Errorf("after %s %s", args, differs(got, want))
 		}
@@ -601,7 +601,7 @@ func TestStore_fullDisk(t *testing.T) {
 // The backup before a reset pushes no other out, though none by hand is to be kept, nor does one when nobody can read how many.
 func TestReset_removesNoBackup(t *testing.T) {
 	t.Parallel()
-	r := start(t, "")
+	r := start(t, "", plainly)
 	r.register("ann")
 	r.stop()
 	byHand := func() int { return kept(t, r.dir, "by_hand") }
@@ -656,7 +656,7 @@ func alter(t *testing.T, dir, query string, args ...any) {
 // How many backups stay is a setting, for the commands too.
 func TestStore_keepsAsManyAsSet(t *testing.T) {
 	t.Parallel()
-	r := start(t, "")
+	r := start(t, "", plainly)
 	ann := r.register("ann")
 	v := ask[struct {
 		Value   json.RawMessage `json:"value"`

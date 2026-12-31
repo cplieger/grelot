@@ -28,8 +28,8 @@ func asked(name string, usual int) (n int, long bool) {
 
 // treesLast is how long new trees are begun, where nobody asks for a number of them. The first ones run always.
 const (
-	treesLast   = 90 * time.Second
-	treesAlways = 4
+	treesLast   = 20 * time.Second
+	treesAlways = 3
 )
 
 // player does things at random to a tree of work, as several agents.

@@ -154,7 +154,7 @@ func TestServe_ops(t *testing.T) {
 	command := func(env string, args ...string) (int, string) {
 		t.Helper()
 		c := exec.Command(program, args...)
-		c.Env = []string{env, "DATA_DIR=" + t.TempDir()} // never the /data of whoever runs the test
+		c.Env = []string{atOnce, env, "DATA_DIR=" + t.TempDir()} // never the /data of whoever runs the test
 		out, err := c.CombinedOutput()
 		exit, failed := errors.AsType[*exec.ExitError](err)
 		if err != nil && !failed {
@@ -201,7 +201,7 @@ func TestHealth_slow(t *testing.T) {
 	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(5 * time.Second) }))
 	defer slow.Close()
 	c := exec.Command(program, "health")
-	c.Env = []string{"OPS_LISTEN_ADDR=" + slow.Listener.Addr().String()}
+	c.Env = []string{atOnce, "OPS_LISTEN_ADDR=" + slow.Listener.Addr().String()}
 	if out, err := c.CombinedOutput(); err != nil {
 		t.Errorf("%v: %s", err, out)
 	}

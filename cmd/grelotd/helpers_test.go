@@ -31,6 +31,22 @@ import (
 // program is the built server.
 var program string
 
+// plain is the server without the race detector, as it is in the image: for a test that kills it, fills its disk or runs its commands
+// one after another, and none that has it do two things at once.
+var plain = sync.OnceValue(func() string {
+	out := program + "-plain"
+	if said, err := exec.Command("go", "build", "-ldflags", "-X main.version=v9.8.7-test", "-o", out, ".").CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("build the server: %v\n%s", err, said))
+	}
+	return out
+})
+
+// plainly has [start] take that one.
+const plainly = "GRELOT_TEST=plainly"
+
+// atOnce has a program end without the second that the race detector gives it to find more.
+const atOnce = "GORACE=atexit_sleep_ms=0"
+
 // theKey is that of the machine one.
 var theKey = peopletest.KeyOf("one")
 
@@ -40,7 +56,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	program = filepath.Join(dir, "grelotd")
-	build := exec.Command("go", "build", "-race", "-ldflags", "-X main.version=v9.8.7-test", "-o", program, ".")
+	// SQLite is C in the words of Go: to look at each of its pointers takes a sixth of the time of these tests
+	build := exec.Command("go", "build", "-race", "-gcflags=modernc.org/...=-d=checkptr=0", "-ldflags", "-X main.version=v9.8.7-test", "-o", program, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		panic(fmt.Sprintf("build the server: %v\n%s", err, out))
 	}
@@ -151,7 +168,10 @@ func seed(t testing.TB, dir string) {
 func launch(t testing.TB, env ...string) *running {
 	t.Helper()
 	r := &running{t: t, log: &output{}, done: make(chan error, 1), cmd: exec.Command(program)}
-	r.cmd.Env = append([]string{"LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
+	if slices.Contains(env, plainly) {
+		r.cmd = exec.Command(plain())
+	}
+	r.cmd.Env = append([]string{atOnce, "LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
 	for _, v := range env {
 		if dir, ok := strings.CutPrefix(v, "DATA_DIR="); ok && len(dir) > 90 { // a socket has no longer path than 107 bytes
 			short, err := os.MkdirTemp("", "g")

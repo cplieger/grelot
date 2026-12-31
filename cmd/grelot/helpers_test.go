@@ -37,6 +37,9 @@ var program, serverProgram string
 
 const theKey = "grelot_sentinel"
 
+// atOnce has a program end without the second that the race detector gives it to find more.
+const atOnce = "GORACE=atexit_sleep_ms=0"
+
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "grelot")
 	if err != nil {
@@ -44,7 +47,8 @@ func TestMain(m *testing.M) {
 	}
 	program, serverProgram = filepath.Join(dir, "bin", "grelot"), filepath.Join(dir, "grelotd")
 	for out, pkg := range map[string]string{program: ".", serverProgram: "../grelotd"} {
-		build := exec.Command("go", "build", "-race", "-ldflags", "-X main.version=v9.8.7", "-o", out, pkg)
+		// SQLite is C in the words of Go: to look at each of its pointers takes a sixth of the time of these tests
+		build := exec.Command("go", "build", "-race", "-gcflags=modernc.org/...=-d=checkptr=0", "-ldflags", "-X main.version=v9.8.7", "-o", out, pkg)
 		if said, err := build.CombinedOutput(); err != nil {
 			panic(fmt.Sprintf("build %s: %v\n%s", pkg, err, said))
 		}
@@ -117,7 +121,7 @@ func start(t testing.TB, dir, addr string) *server {
 		addr = "127.0.0.1:0"
 	}
 	s := &server{t: t, dir: dir, log: &output{}, done: make(chan error, 1), cmd: exec.Command(serverProgram)}
-	s.cmd.Env = []string{"LISTEN_ADDR=" + addr, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "DATA_DIR=" + dir}
+	s.cmd.Env = []string{atOnce, "LISTEN_ADDR=" + addr, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "DATA_DIR=" + dir}
 	s.cmd.Stderr, s.cmd.Stdout = s.log, s.log
 	if err := s.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -307,9 +311,9 @@ func (a agent) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, program, args...)
 	c.Dir = a.dir
 	c.Env = []string{
-		"HOME=" + a.home, "PATH=" + filepath.Dir(program) + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-		"GORACE=atexit_sleep_ms=0", "SSL_CERT_FILE=" + a.trust,
-	} // a program built with -race waits a second before it ends
+		atOnce, "HOME=" + a.home, "PATH=" + filepath.Dir(program) + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		"SSL_CERT_FILE=" + a.trust,
+	}
 	for k, v := range a.env {
 		c.Env = append(c.Env, k+"="+v)
 	}

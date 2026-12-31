@@ -6,8 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,7 +16,7 @@ import (
 )
 
 // The README says how much memory the server needs, at rest and with a hundred agents at work. The program of the other tests looks
-// for races and needs far more, so this one builds its own.
+// for races and needs far more.
 func TestMemory(t *testing.T) {
 	page, err := os.ReadFile("../../README.md")
 	if err != nil {
@@ -28,13 +26,7 @@ func TestMemory(t *testing.T) {
 	if says == nil {
 		t.Fatal("the README has no sentence about the memory")
 	}
-	raced := program
-	defer func() { program = raced }()
-	program = filepath.Join(t.TempDir(), "grelotd")
-	if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	r := start(t, nobody(t))
+	r := start(t, nobody(t), plainly)
 	atMost := func(when string, said []byte) {
 		t.Helper()
 		most, _ := strconv.Atoi(string(said))
