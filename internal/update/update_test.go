@@ -444,8 +444,8 @@ func TestDiscoverNamesAFailureByItsClass(t *testing.T) {
 	rt := ts.Client().Transport.(*http.Transport).Clone()
 	rt.TLSClientConfig.ServerName = "grelot.test"
 	_, err := Discover(t.Context(), rt, ts.URL)
-	if err == nil || err.Error() != "the server "+ts.URL+" cannot be reached: TLS handshake failed" {
-		t.Errorf("error %v, want the server and the TLS class alone", err)
+	if want := "the server " + ts.URL + " cannot be reached: its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one"; err == nil || err.Error() != want {
+		t.Errorf("error %v, want %s", err, want)
 	}
 }
 
