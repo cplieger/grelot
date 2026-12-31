@@ -27,7 +27,7 @@ curl.exe -fL -o grelot-hooks.json "https://raw.githubusercontent.com/cplieger/gr
 
 Then put its `hooks` object where Claude Code reads hooks, in one of two ways:
 
-- **Your user settings**, `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on Windows). With no such file, save `grelot-hooks.json` as that file. Otherwise add each of its four events to the file's `hooks` object, after any entries an event already has.
+- **Your user settings**, `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on Windows, `settings.json` in the folder that `CLAUDE_CONFIG_DIR` names when it is set). With no such file, save `grelot-hooks.json` as that file. Otherwise add each of its four events to the file's `hooks` object, after any entries an event already has.
 - **A plugin.** A plugin's `hooks/hooks.json` takes the file as it is. The [plugins reference](https://code.claude.com/docs/en/plugins-reference) shows the rest of a plugin's layout.
 
 Run `/hooks` in a session to see that the four events list `grelot hook claude-code`.
@@ -88,7 +88,7 @@ Claude Code shuts a background session down one hour after its last turn when th
 - **A compaction** keeps the session. Its `SessionStart` gives the agent its line and the manual again, so what grelot taught it is not lost.
 - **A resume** keeps the session and its name.
 - **A fork** (`--fork-session`) is a second session beside the one that goes on. It is asked to take a name of its own.
-- **`/clear`** ends the session and starts a new one without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when. Then the agent starts its watcher again.
+- **`/clear`** ends the session and starts a new one without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it, on the same machine. A name that has ended comes back at once. Any other is free 10 minutes after the latest of three moments: the last sign of life of the old session, the moment from which nothing could wake it, and the start of the server. Too early, the command prints `@<name> is another session on this machine, last heard at <time>. If that was you before, the name is free for you from <time>. Else choose another one`. Then the agent starts its watcher again.
 
 ## 5. Without hooks
 

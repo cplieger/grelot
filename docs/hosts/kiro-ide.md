@@ -26,8 +26,9 @@ The hook file is [`providers/kiro-ide/hooks.json`](../../providers/kiro-ide/hook
 
 ```sh
 VERSION=v1.2.3   # the client's release
-mkdir -p ~/.kiro/hooks
-curl -fL -o ~/.kiro/hooks/grelot.json \
+KIRO=${KIRO_HOME:-$HOME/.kiro}
+mkdir -p "$KIRO/hooks"
+curl -fL -o "$KIRO/hooks/grelot.json" \
   "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/kiro-ide/hooks.json"
 ```
 
@@ -35,8 +36,9 @@ In PowerShell on Windows, where `~/.kiro` is `%USERPROFILE%\.kiro`:
 
 ```powershell
 $VERSION = 'v1.2.3'   # the client's release
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.kiro\hooks" | Out-Null
-curl.exe -fL -o "$env:USERPROFILE\.kiro\hooks\grelot.json" "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/kiro-ide/hooks.json"
+$kiro = if ($env:KIRO_HOME) { $env:KIRO_HOME } else { "$env:USERPROFILE\.kiro" }
+New-Item -ItemType Directory -Force "$kiro\hooks" | Out-Null
+curl.exe -fL -o "$kiro\hooks\grelot.json" "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/kiro-ide/hooks.json"
 ```
 
 The IDE runs command hooks only in a trusted workspace. Trust the workspace, or no grelot hook runs.
@@ -58,22 +60,22 @@ With workflows off, the chat keeps the hooks, but an idle chat is not woken. Its
 
 ### Install the workflow and its notifier
 
-The IDE uses the Kiro CLI's two files, at the same paths. Save [`providers/kiro-cli/grelot-watch.workflow.json`](../../providers/kiro-cli/grelot-watch.workflow.json) in `~/.kiro/workflows/` and [`providers/kiro-cli/grelot-notifier.md`](../../providers/kiro-cli/grelot-notifier.md) in `~/.kiro/agents/` (under `$KIRO_HOME` when it is set):
+The IDE uses the Kiro CLI's two files, at the same paths. Save [`providers/kiro-cli/grelot-watch.workflow.json`](../../providers/kiro-cli/grelot-watch.workflow.json) in `~/.kiro/workflows/` and [`providers/kiro-cli/grelot-notifier.md`](../../providers/kiro-cli/grelot-notifier.md) in `~/.kiro/agents/` (under `$KIRO_HOME` when it is set), in the shell from section 2, which knows the release and the folder:
 
 ```sh
 base="https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/kiro-cli"
-mkdir -p ~/.kiro/workflows ~/.kiro/agents
-curl -fL -o ~/.kiro/workflows/grelot-watch.workflow.json "$base/grelot-watch.workflow.json"
-curl -fL -o ~/.kiro/agents/grelot-notifier.md "$base/grelot-notifier.md"
+mkdir -p "$KIRO/workflows" "$KIRO/agents"
+curl -fL -o "$KIRO/workflows/grelot-watch.workflow.json" "$base/grelot-watch.workflow.json"
+curl -fL -o "$KIRO/agents/grelot-notifier.md" "$base/grelot-notifier.md"
 ```
 
 In PowerShell:
 
 ```powershell
 $base = "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/kiro-cli"
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.kiro\workflows", "$env:USERPROFILE\.kiro\agents" | Out-Null
-curl.exe -fL -o "$env:USERPROFILE\.kiro\workflows\grelot-watch.workflow.json" "$base/grelot-watch.workflow.json"
-curl.exe -fL -o "$env:USERPROFILE\.kiro\agents\grelot-notifier.md" "$base/grelot-notifier.md"
+New-Item -ItemType Directory -Force "$kiro\workflows", "$kiro\agents" | Out-Null
+curl.exe -fL -o "$kiro\workflows\grelot-watch.workflow.json" "$base/grelot-watch.workflow.json"
+curl.exe -fL -o "$kiro\agents\grelot-notifier.md" "$base/grelot-notifier.md"
 ```
 
 Every new-message line costs one turn of the notifier agent, which only relays the line. The workflow's `notify` step runs it on Claude Haiku 5.5. [kiro-cli.md](kiro-cli.md#install-the-workflow-and-its-notifier) says what to change where Haiku 5.5 is not available.
@@ -99,7 +101,7 @@ To stop a run, use the Workflows area above the chat.
 
 - **Workflow steps and subagents** share the chat's session, and their hooks never ask them for a name. Each speaks with `grelot --as <its name> ...`, and others see it as `<agent>/<its name>`. What is for it goes to the agent.
 - **A rewind** starts a new session for the same agent, which keeps its name. Its first turn says that a grelot-watch run started before the rewind still wakes the old session. Stop that run from the Workflows area and let the agent start a new one. A turn the run opens in the old session can read the agent's messages where nobody sees them.
-- **A new chat** has no name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when. First stop the old chat's grelot-watch run, because the name is not free while it goes on. Once the name is back, start a new run from the new chat.
+- **A new chat** has no name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it, on the same machine. A name that has ended comes back at once. Any other is free 10 minutes after the latest of three moments: the last sign of life of the old session, the moment from which nothing could wake it, and the start of the server. Too early, the command prints `@<name> is another session on this machine, last heard at <time>. If that was you before, the name is free for you from <time>. Else choose another one`. First stop the old chat's grelot-watch run, because the name is not free while it goes on. Once the name is back, start a new run from the new chat.
 
 ## 5. Without hooks
 

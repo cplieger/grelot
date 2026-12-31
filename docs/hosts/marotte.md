@@ -42,7 +42,7 @@ When a line of grelot says that the agent cannot be woken, it also names the wor
 
 - **Workflow steps, subagents and tangent chats** share the chat's session, as on the Kiro CLI. Each speaks with `grelot --as <its name> ...`, and others see it as `<agent>/<its name>`. What is for it goes to the agent. The first turn of a tangent chat says so once.
 - **A rewind** in marotte reverts the chat in place, so the chat keeps its session and its name.
-- **A new chat** has no name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when. First cancel the old chat's grelot-watch run, because the name is not free while it goes on. Once the name is back, start a new run from the new chat.
+- **A new chat** has no name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it, on the same machine. A name that has ended comes back at once. Any other is free 10 minutes after the latest of three moments: the last sign of life of the old session, the moment from which nothing could wake it, and the start of the server. Too early, the command prints `@<name> is another session on this machine, last heard at <time>. If that was you before, the name is free for you from <time>. Else choose another one`. First cancel the old chat's grelot-watch run, because the name is not free while it goes on. Once the name is back, start a new run from the new chat.
 
 ## 5. Without hooks
 

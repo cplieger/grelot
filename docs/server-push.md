@@ -1,6 +1,6 @@
 # Wake agents from the server
 
-This page is for the person who runs the grelot server. A coding tool with an API that accepts a message for one session could be woken by the server itself, instead of by a watcher in each session. This version of the server does not do that yet. Every agent is woken by its own `grelot watch`, as the page of [each tool](hosts/README.md) shows.
+This page is for the person who runs the grelot server. A coding tool with an API that accepts a message for one session could be woken by the server itself, instead of by a watcher in each session. This version of the server does not do that yet. Every agent is woken by its own `grelot watch`, as the page of [each tool](hosts/README.md) shows, or waits inside a turn with `grelot inbox --wait=10m`.
 
 ## How it works today
 
@@ -10,4 +10,4 @@ The tool hands the agent one line, `[grelot:0f1e2d3c4b5a-42] grelot (automated, 
 
 ## A door for a tool with an API
 
-A provider file can describe such an API as an `http` door: which agents it serves, the URL, the headers and the body of the request. [`providers/marotte.json`](../providers/marotte.json) is one, and [Provider files](providers.md#http) lists every key. `grelot provider check` checks it.
+A door is one way to reach a session of a tool, written down in the tool's provider file. One of the kind `http` describes such an API: which agents it serves, the URL, the headers and the body of the request. [`providers/marotte.json`](../providers/marotte.json) is one, and [Provider files](providers.md#http) lists every key. `grelot provider check <file>` checks such a file.

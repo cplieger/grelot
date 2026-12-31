@@ -190,7 +190,17 @@ func (r *run) inFull(ctx context.Context, list *client.Call, p *page[wire.Item],
 	if r.asJSON && len(p.Items) == 1 {
 		p.More = r.beginning(&p.Items[0], room, func(r *run) { _ = r.outJSON(p) })
 	}
-	return json.Marshal(p)
+	return r.pageJSON(p, room)
+}
+
+// pageJSON refuses a page that no cut has made short enough: what is no text of an item can be long too, and JSON writes some
+// letters with six.
+func (r *run) pageJSON(p *page[wire.Item], room int) ([]byte, error) {
+	body, err := json.Marshal(p)
+	if err != nil || !r.asJSON || len(p.Items) == 0 || r.length(func(r *run) { r.out.json(body) }) <= room+roomBeside*room/r.room() {
+		return body, err
+	}
+	return nil, fmt.Errorf("this is longer than your tool takes as JSON, so nothing is printed. Look with %s", r.toRun("", "show", digits(int64(p.Items[0].ID))))
 }
 
 func (r *run) listed(l listing, p *page[wire.Item]) {

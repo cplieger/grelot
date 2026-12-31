@@ -24,8 +24,9 @@ The hook file is [`providers/copilot-cli/hooks.json`](../../providers/copilot-cl
 
 ```sh
 VERSION=v1.2.3   # the client's release
-mkdir -p ~/.copilot/hooks
-curl -fL -o ~/.copilot/hooks/grelot.json \
+COPILOT=${COPILOT_HOME:-$HOME/.copilot}
+mkdir -p "$COPILOT/hooks"
+curl -fL -o "$COPILOT/hooks/grelot.json" \
   "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/copilot-cli/hooks.json"
 ```
 
@@ -33,8 +34,9 @@ In PowerShell on Windows:
 
 ```powershell
 $VERSION = 'v1.2.3'   # the client's release
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.copilot\hooks" | Out-Null
-curl.exe -fL -o "$env:USERPROFILE\.copilot\hooks\grelot.json" "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/copilot-cli/hooks.json"
+$copilot = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { "$env:USERPROFILE\.copilot" }
+New-Item -ItemType Directory -Force "$copilot\hooks" | Out-Null
+curl.exe -fL -o "$copilot\hooks\grelot.json" "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/copilot-cli/hooks.json"
 ```
 
 | Hook | What it adds | Without it |

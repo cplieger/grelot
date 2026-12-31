@@ -652,6 +652,11 @@ func TestInbox_manyReceivers(t *testing.T) {
 		t.Errorf("a heading that is longer than the tool takes: %s", r.out)
 	}
 	joe.run("", "show", head, "--more=line-1").ends(0).says("a heading a heading")
+
+	swells := "/workspace/" + strings.Repeat("long/", 120)
+	id := ann.post(swells, strings.Repeat("&", 200), "", "--desc=no change") // six characters each in JSON
+	joe.run("", "show", swells, "--full", "--json").ends(1).says("longer than your tool takes as JSON", "`grelot show "+id+"`")
+	joe.ok("", "show", id).says("&&&&")
 }
 
 // "The text has at most 64 KiB": what arrives is all of it, whatever its line ends, and a

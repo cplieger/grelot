@@ -19,7 +19,7 @@ Only `*.json` files at the root of a folder count. A symlink is read as its targ
 grelot provider check ~/.config/grelot/providers/mytool.json
 ```
 
-It exits with 0 when the file is right. Otherwise it exits with 1 and prints a line for each problem, which names the key and never quotes the file. It also renders every JSON template against sample values that hold quotes, backslashes, line ends and a control character, and fails one whose output is not JSON. A JSON template is one whose text starts with `{`, or an `http` body sent as a JSON content type.
+It exits with 0 when the file is right. Otherwise it exits with 1 and says what is wrong, naming the key and never quoting the file. It stops at the first mistake that keeps the file from being read, so check again after each repair. It also renders every JSON template against sample values that hold quotes, backslashes, line ends and a control character, and fails one whose output is not JSON. A JSON template is one whose text starts with `{`, or an `http` body sent as a JSON content type.
 
 ## The file
 
@@ -144,7 +144,7 @@ The request is a `POST` with a 10 second timeout and no redirects. Any 2xx count
 
 #### `exec`, `stdout` and `exit`
 
-The client's watcher, `grelot watch`, waits on the server and hands each wake over through one of these doors. `grelot watch --door <name>` picks one. With no `--door`, it takes the file's first one.
+The client's watcher, `grelot watch`, waits on the server and hands each wake over through one of these doors. `grelot watch --door <name>` picks one. With no `--door`, it takes the file's first one that is not `http`.
 
 - **`exec`** runs `argv` for each wake, with no shell and no input or output, and goes on. `argv` is required, one template per argument, its first element the program. A run has 10 seconds. One that fails is run again for the same wake after 2 seconds, and once more after 5. When that fails too, the watcher stops with exit code 1.
 - **`stdout`** prints `line` for each wake and goes on, for a tool that reads a background command's output as it comes.

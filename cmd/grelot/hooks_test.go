@@ -104,12 +104,34 @@ func TestHooks_withoutAName(t *testing.T) {
 		off.claude("session_end", "session_end-other").nothing()
 	})
 	t.Run("a line that nobody knows", func(t *testing.T) {
-		if r := ann.run("{}", "hook", "claude-code", "guard", "--hooks=1").ends(0); r.out != "" {
-			t.Errorf("a hook of version 1 prints %q", r.out)
-		}
 		ann.run("{}", "hook", "no-such-tool", "prompt").ends(0).nothing()
 		ann.run("no JSON", "hook", "claude-code", "prompt").ends(0).nothing()
 	})
+}
+
+// The hook of version 1 before each file write is still in the settings of whoever has added the new lines by hand. It ends well
+// and prints nothing, or every write would show an error.
+func TestHooks_ofVersion1(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	const write = `{"session_id":"s-ann","hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"/x/a.go"}}`
+	guards := func(a agent) {
+		t.Helper()
+		a.run(write, "hook", "claude-code", "guard", "--hooks=1").ends(0).nothing()
+		a.with("CLAUDE_CODE_SESSION_ID", "").run(write, "hook", "codex", "guard").ends(0).nothing()
+	}
+	ann := s.on("", "s-ann")
+	guards(ann)
+	guards(ann.register("ann"))
+	ann.settings(map[string]any{"server": "http://127.0.0.1:1", "token": theKey})
+	guards(ann)
+	ann.settings(map[string]any{"host": "of version 1"})
+	guards(ann)
+	config := filepath.Join(ann.home, ".config", "grelot")
+	if err := errors.Join(os.Rename(filepath.Join(config, "config.json"), filepath.Join(config, "config.yaml")), os.MkdirAll(filepath.Join(config, "providers"), 0o700), os.WriteFile(filepath.Join(config, "providers", "claude-code.yaml"), []byte("name: claude-code\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	guards(ann)
 }
 
 // "One line for each prompt, a turn held once for unread wakes, the reminder when no watcher

@@ -20,8 +20,9 @@ Codex runs the agent's commands in a sandbox that, on Linux and macOS, cuts the 
 ```sh
 VERSION=v1.2.3   # the client's release
 base="https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/codex"
-mkdir -p ~/.codex/rules
-curl -fL -o ~/.codex/rules/grelot.rules "$base/grelot.rules"
+CODEX=${CODEX_HOME:-$HOME/.codex}
+mkdir -p "$CODEX/rules"
+curl -fL -o "$CODEX/rules/grelot.rules" "$base/grelot.rules"
 ```
 
 In PowerShell on Windows:
@@ -29,8 +30,9 @@ In PowerShell on Windows:
 ```powershell
 $VERSION = 'v1.2.3'   # the client's release
 $base = "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/codex"
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.codex\rules" | Out-Null
-curl.exe -fL -o "$env:USERPROFILE\.codex\rules\grelot.rules" "$base/grelot.rules"
+$codex = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
+New-Item -ItemType Directory -Force "$codex\rules" | Out-Null
+curl.exe -fL -o "$codex\rules\grelot.rules" "$base/grelot.rules"
 ```
 
 Codex checks the rule's examples when it loads the file, so a broken file shows as an error at startup.
@@ -49,16 +51,16 @@ The hooks need none of this, because Codex runs trusted hooks outside the sandbo
 
 The hook file is [`providers/codex/hooks.json`](../../providers/codex/hooks.json). Every line in it runs `grelot hook codex <role>` with a 30 second timeout, and 3 seconds for `SessionEnd`, the most Codex allows there whatever the file says. A slow Windows machine can spend those 3 seconds starting PowerShell alone. When `SessionEnd` does not finish, others see 90 seconds after the last call of the watcher that no message can wake the agent. What each hook does is in the program, but a release can change the file's events and timeouts. Take the file from the release you installed. `grelot update` says when a new one is needed.
 
-With no `~/.codex/hooks.json` yet, save the file as that file:
+With no `hooks.json` in `$CODEX_HOME` (`~/.codex` by default) yet, save the file there, in the shell from section 2:
 
 ```sh
-curl -fL -o ~/.codex/hooks.json "$base/hooks.json"
+curl -fL -o "$CODEX/hooks.json" "$base/hooks.json"
 ```
 
 In PowerShell:
 
 ```powershell
-curl.exe -fL -o "$env:USERPROFILE\.codex\hooks.json" "$base/hooks.json"
+curl.exe -fL -o "$codex\hooks.json" "$base/hooks.json"
 ```
 
 Otherwise add each of its five events to the existing file's `hooks` object, after any entries an event already has.
@@ -108,7 +110,7 @@ After you stop a turn with Esc, Codex holds every queued line until you type aga
 
 - **Subagents** run in threads of their own. A subagent's shell carries its own `CODEX_THREAD_ID`, and its hooks never ask it for a name. A subagent speaks with `grelot --as <its name> ...`, and others see it as `<agent>/<its name>`. What is for it goes to the agent. The hook at its first prompt tells grelot which thread started it, so this needs the hooks. Without them it takes a name of its own.
 - **A resume** keeps the thread and its name.
-- **`/clear`** and **`/new`** start a new thread without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when.
+- **`/clear`** and **`/new`** start a new thread without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it, on the same machine. A name that has ended comes back at once. Any other is free 10 minutes after the latest of three moments: the last sign of life of the old session, the moment from which nothing could wake it, and the start of the server. Too early, the command prints `@<name> is another session on this machine, last heard at <time>. If that was you before, the name is free for you from <time>. Else choose another one`.
 
 In each case the agent starts a new watcher from the new thread.
 
