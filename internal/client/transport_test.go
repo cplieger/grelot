@@ -155,12 +155,12 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 	}
 	proxyAddr := ln.Addr().String()
 	_ = ln.Close()
-	a, err := NewAPI(&Config{Server: "http://grelot.invalid:9737/base", Key: "test-token"}, env("http_proxy", "http://user:"+secret+"@"+proxyAddr))
+	a, err := NewAPI(&Config{Server: "https://grelot.invalid:9737/base", Key: "test-token"}, env("https_proxy", "http://user:"+secret+"@"+proxyAddr))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = a.Do(t.Context(), getMe(), nil)
-	if err == nil || err.Error() != "the server http://grelot.invalid:9737/base cannot be reached: the proxy could not be reached" {
+	if err == nil || err.Error() != "the server https://grelot.invalid:9737/base cannot be reached: the proxy could not be reached" {
 		t.Errorf("err = %v, want the server's URL and a failure class, and no proxy detail", err)
 	}
 }

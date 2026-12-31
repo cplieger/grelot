@@ -144,6 +144,7 @@ const (
 	failTLS
 	failUntrusted
 	failOtherName
+	failNotHome
 	failProxyCert
 	failDNS
 	failNoHost
@@ -165,6 +166,7 @@ var failureText = [...]string{
 	failTLS:          "TLS handshake failed",
 	failUntrusted:    "this machine does not trust its certificate. Add the file tls-public/bundle.pem of the server's data folder to the trusted certificates of this machine, or the authority of the proxy in front of the server",
 	failOtherName:    "its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one",
+	failNotHome:      "it is not in your home network, and the key would go there for everybody to read. Write its address with https:// into the config file",
 	failProxyCert:    "this machine does not trust the certificate of the HTTPS proxy" + ownAuthority,
 	failDNS:          "the host name did not resolve in time",
 	failNoHost:       "no such host",
@@ -221,6 +223,8 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 		return failCanceled
 	case ended != nil:
 		return failDeadline
+	case errors.Is(err, errNotHome):
+		return failNotHome
 	case errors.As(err, &unknown) && proxy:
 		// The handshake with the proxy itself: net/http leaves one with the
 		// server behind it unwrapped.

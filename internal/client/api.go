@@ -63,6 +63,7 @@ func NewAPI(cfg *Config, lookup func(string) (string, bool)) (*API, error) {
 	if err != nil {
 		return nil, err
 	}
+	keepAtHome(base, cfg.Server)
 	return &API{
 		http:   &http.Client{Transport: base, CheckRedirect: refuseRedirects, Timeout: clientTimeout},
 		server: cfg.Server, token: cfg.Key,
