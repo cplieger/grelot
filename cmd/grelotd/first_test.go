@@ -604,6 +604,7 @@ func TestRestore_byThePerson(t *testing.T) {
 	if got := wrong(); !strings.Contains(got, "settings_unconfirmed") {
 		t.Errorf("after the restore nobody is asked for the settings: %s", got)
 	}
+	brief := ann.post(wire.NewItem{Path: "/workspace/x", Title: "for a minute", KeepMS: 60_000}).Item.ID
 	var sections struct {
 		Tag string `json:"tag"`
 	}
@@ -612,6 +613,9 @@ func TestRestore_byThePerson(t *testing.T) {
 	}
 	if got := r.asPerson("POST", "/api/settings/confirm", nil, header{"If-Match", `"` + sections.Tag + `"`}); got.status >= 300 {
 		t.Errorf("the settings are not confirmed: %d %s", got.status, got.body)
+	}
+	if ends := ask[wire.Shown](ann, "GET", itemPath(brief, ""), nil).Item.EndsAt; ends == nil || time.Until(*ends) < 23*time.Hour {
+		t.Errorf("once they are confirmed what was there ends at %v, and there is no day to put them right", ends)
 	}
 	if got := wrong(); strings.Contains(got, "settings_unconfirmed") {
 		t.Errorf("it asks once more: %s", got)
