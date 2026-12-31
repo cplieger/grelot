@@ -195,6 +195,37 @@ func TestConditions_diskGone(t *testing.T) {
 	})
 }
 
+// While the folder of the store is away no name and no message ends, and they get that time back.
+func TestConditions_folderGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		l := newLabIn(t, dir, false)
+		defer l.end()
+		l.register("ann")
+		time.Sleep(2 * beat)
+		synctest.Wait()
+		live, away := filepath.Join(dir, "sqlite-live"), filepath.Join(dir, "away")
+		if err := os.Rename(live, away); err != nil {
+			t.Fatal(err)
+		}
+		l.log.Reset()
+		time.Sleep(200 * time.Hour)
+		synctest.Wait()
+		if said := l.told("condition.began", "agents.name.ended"); !slices.Contains(said, "condition.began store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
+			t.Errorf("without its folder it says %v", said)
+		}
+		if err := os.Rename(away, live); err != nil {
+			t.Fatal(err)
+		}
+		l.log.Reset()
+		time.Sleep(3 * beat)
+		synctest.Wait()
+		if said := l.told("condition.ended", "agents.name.ended"); !slices.Contains(said, "condition.ended store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
+			t.Errorf("with its folder again it says %v", said)
+		}
+	})
+}
+
 // A wake that its watcher has goes on waiting for a reaction when the server was started again, and nobody gets a second one.
 func TestWait_reactionOverAStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

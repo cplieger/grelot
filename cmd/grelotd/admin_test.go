@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/grelot/internal/people/peopletest"
+	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -248,6 +249,52 @@ func TestStore_accountsLost(t *testing.T) {
 	if strings.Contains(r.log.String(), "agents.name.ended") {
 		t.Errorf("a name has ended while nobody could call:\n%s", r.log)
 	}
+}
+
+// The folder of the store goes away under a running server. What was there can still be read, nothing is taken that would be lost,
+// and the list says what is wrong. Once the folder is back everything goes on.
+func TestStore_folderGone(t *testing.T) {
+	r := start(t, "")
+	ann := r.register("ann")
+	before := ann.post(wire.NewItem{Path: "/workspace/x", Title: "from before"}).Item.ID
+	live, away := filepath.Join(r.dir, "sqlite-live"), filepath.Join(r.dir, "away")
+	if err := os.Rename(live, away); err != nil {
+		t.Fatal(err)
+	}
+	next := wire.NewItem{Path: "/workspace/x", Title: "from meanwhile"}
+	ann.refused("outcome_unknown", "POST", "/api/items", next)
+	if got := ask[wire.Shown](ann, "GET", itemPath(before, ""), nil).Item; got.Title != "from before" {
+		t.Errorf("what was there reads %+v", got)
+	}
+	ask[wire.Inbox](ann, "GET", "/api/inbox", nil)
+	if got := ids(ann.list("at", "/workspace/x").Items); !slices.Equal(got, []wire.Number{before}) {
+		t.Errorf("the place has %v", got)
+	}
+	if is := ann.wrong(); !slices.Contains(is, "store_gone") {
+		t.Errorf("what is wrong is %v", is)
+	}
+	if _, err := os.Stat(live); err == nil {
+		t.Error("it has made a new folder")
+	}
+	if err := os.Rename(away, live); err != nil {
+		t.Fatal(err)
+	}
+	after := ann.post(next).Item.ID
+	if got := ids(ann.list("at", "/workspace/x").Items); len(got) != 2 || !slices.Contains(got, after) || !slices.Contains(got, before) {
+		t.Errorf("the place has %v, want %d and %d", got, before, after)
+	}
+	if is := ann.wrong(); slices.Contains(is, "store_gone") {
+		t.Errorf("with the folder back it is still wrong: %v", is)
+	}
+}
+
+// wrong are the codes of what is wrong now.
+func (a agent) wrong() (all []string) {
+	a.r.t.Helper()
+	for _, c := range ask[server.Status](a, "GET", "/api/status", nil).Conditions {
+		all = append(all, string(c.Code))
+	}
+	return all
 }
 
 // lose takes a file of the store away, with its log.

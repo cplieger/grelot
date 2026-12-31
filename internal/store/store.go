@@ -384,10 +384,10 @@ func seen[T any](ctx context.Context, s *Store, do func(context.Context, work) (
 }
 
 // left is what do reads, together with what that leaves behind: with leave it saves it. A
-// store that is full or busy is logged and stops no read.
+// store that is full, busy or no longer in its place is logged and stops no read.
 func left[T any](ctx context.Context, s *Store, do func(ctx context.Context, w work, leave bool) (T, error)) (T, error) {
 	v, err := saved(ctx, s, func(ctx context.Context, w work) (T, error) { return do(ctx, w, true) })
-	if !errors.Is(err, sqlitestore.ErrFull) && !errors.Is(err, sqlitestore.ErrBusy) {
+	if !errors.Is(err, sqlitestore.ErrFull) && !errors.Is(err, sqlitestore.ErrBusy) && !errors.Is(err, sqlitestore.ErrGone) {
 		return v, err
 	}
 	s.log.WarnContext(ctx, "store.trace.failed", "error", err.Error())
@@ -423,7 +423,7 @@ func oneByOne[T any](ctx context.Context, s *Store, ids []int64, do func(work, c
 			continue
 		}
 		err = errors.Join(err, fmt.Errorf("%d: %w", id, failed))
-		for _, whole := range []error{ctx.Err(), sqlitestore.ErrFull, sqlitestore.ErrBusy, sqlitestore.ErrUnknown, sqlitestore.ErrClosed} {
+		for _, whole := range []error{ctx.Err(), sqlitestore.ErrFull, sqlitestore.ErrBusy, sqlitestore.ErrUnknown, sqlitestore.ErrGone, sqlitestore.ErrClosed} {
 			if whole != nil && errors.Is(failed, whole) {
 				return all, err
 			}

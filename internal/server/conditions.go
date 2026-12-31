@@ -63,6 +63,7 @@ var helps = map[string]string{
 	condKey:     keyGone,
 	condInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it: GET /api/settings/sections says which section it is in, and saving that one puts it right",
 
+	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
 	sqlitestore.CondFailing:  "nothing is saved: look whether the disk is full, or can only be read",
 	condFull:                 "the store has nine tenths of its largest size, and takes nothing new: raise max_mb in the settings of the store, or delete what nobody needs",

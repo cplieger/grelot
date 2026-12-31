@@ -57,6 +57,9 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	st, err := s.db.State(ctx)
+	if st.Gone {
+		err = sqlitestore.ErrGone
+	}
 	return err == nil && st.Bytes-st.FreeBytes >= most/10*9, err
 }
 

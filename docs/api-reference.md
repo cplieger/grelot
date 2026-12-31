@@ -7806,7 +7806,8 @@ Read how the server stands
 Everything that is wrong now, and how large the store is.
 
 - `conditions`\: what is wrong, each with its `code`, since when, and what is known of it. status.codes.all says what each code means.
-- `files`\: the files of the store. `unused_bytes` is room in one that is used again.
+- `files`\: the files of the store, without one that nobody can read now. `unused_bytes` is room in one that is used again.
+- `disk_free_bytes`\: the room on the disk of the store. Left out while nobody can tell.
 - `last_backup_at`\: when the last good backup was made, of the file for which that is longest ago. Left out while one has none.
 - `time_zone`\: the one that the nights are counted in, empty when the container does not say its name.
 
@@ -8394,7 +8395,7 @@ Type\: one of `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"back
 
 ### Shape `ConditionCode`
 
-Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"settings_not_taken"`, `"store_words_stay"`, `"key_file_missing"`, `"data_reach_wide"`, `"store_end_unknown"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, or a value a later version adds
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"settings_not_taken"`, `"store_words_stay"`, `"key_file_missing"`, `"data_reach_wide"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, or a value a later version adds
 
 ### Shape `ConditionFacts`
 
@@ -10002,7 +10003,7 @@ Members of Need
 
 ### Shape `NeedCode`
 
-Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"settings_not_taken"`, `"store_words_stay"`, `"key_file_missing"`, `"data_reach_wide"`, `"store_end_unknown"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"question"`, or a value a later version adds
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"settings_not_taken"`, `"store_words_stay"`, `"key_file_missing"`, `"data_reach_wide"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"question"`, or a value a later version adds
 
 ### Shape `NeedLevel`
 
@@ -10871,7 +10872,7 @@ Members of ServerStatus
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `conditions` | array of [`ServerCondition`](#shape-servercondition) or null | yes | |
-| `disk_free_bytes` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `disk_free_bytes` | integer | no | `-9007199254740991` to `9007199254740991` |
 | `files` | array of [`StoreFile`](#shape-storefile) or null | yes | |
 | `last_backup_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `time_zone` | string | yes | |

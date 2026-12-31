@@ -110,6 +110,8 @@ tests:
         values: "0x1 1x5"
       - series: 'grelot_condition{job="grelot",code="store_end_unknown",id="grelot"}'
         values: "0x1 1x5"
+      - series: 'grelot_condition{job="grelot",code="store_gone",id="grelot"}'
+        values: "0x1 1x5"
     alert_rule_test:
       - eval_time: 1m
         alertname: GrelotStoreFailing
@@ -125,6 +127,13 @@ tests:
                 how the last one ended. Posts are refused. Look at the
                 disk, then start grelot again.
           - exp_labels: {severity: critical, job: grelot, code: store_end_unknown, id: grelot}
+            exp_annotations:
+              summary: "grelot saves nothing"
+              description: >
+                The disk or SQLite refuses each save, or nobody knows
+                how the last one ended. Posts are refused. Look at the
+                disk, then start grelot again.
+          - exp_labels: {severity: critical, job: grelot, code: store_gone, id: grelot}
             exp_annotations:
               summary: "grelot saves nothing"
               description: >

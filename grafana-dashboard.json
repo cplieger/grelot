@@ -2468,7 +2468,7 @@
         "spec": {
           "id": 109,
           "title": "Nothing is saved",
-          "description": "Shows while the GrelotStoreFailing alert fires: the disk or SQLite refuses each save, or nobody knows how the last one ended. Look at the disk, then start grelot again.",
+          "description": "Shows while the GrelotStoreFailing alert fires: the disk refuses each save, nobody knows how the last one ended, or the files of the store are gone. Look at the disk and the folder first.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

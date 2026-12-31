@@ -58,8 +58,8 @@ type Condition struct {
 type Status struct {
 	LastBackupAt *time.Time `json:"last_backup_at,omitempty"`
 	TimeZone     string     `json:"time_zone"`
-	// DiskFreeBytes is the room on the disk of the store.
-	DiskFreeBytes int64       `json:"disk_free_bytes"`
+	// DiskFreeBytes is the room on the disk of the store, left out while nobody can tell.
+	DiskFreeBytes *int64      `json:"disk_free_bytes,omitempty"`
 	Conditions    []Condition `json:"conditions"`
 	Files         []File      `json:"files"`
 }
@@ -122,7 +122,8 @@ func statusRows() []httpwire.Endpoint {
 			Summary: "Read how the server stands",
 			Description: explained("Everything that is wrong now, and how large the store is.",
 				"`conditions`: what is wrong, each with its `code`, since when, and what is known of it. status.codes.all says what each code means.",
-				"`files`: the files of the store. `unused_bytes` is room in one that is used again.",
+				"`files`: the files of the store, without one that nobody can read now. `unused_bytes` is room in one that is used again.",
+				"`disk_free_bytes`: the room on the disk of the store. Left out while nobody can tell.",
 				"`last_backup_at`: when the last good backup was made, of the file for which that is longest ago. Left out while one has none.",
 				"`time_zone`: the one that the nights are counted in, empty when the container does not say its name.",
 			),
@@ -180,12 +181,13 @@ func (s *Server) stands(ctx context.Context, _ httpwire.NoParts) (out Status, er
 		if err != nil {
 			continue
 		}
-		st, err := db.State(ctx)
-		if err != nil {
-			return out, err
+		st, err := db.State(ctx) // what it could not read is a condition, and here it is left out
+		if st.Bytes > 0 {
+			out.Files = append(out.Files, File{Name: name, Bytes: st.Bytes, UnusedBytes: st.FreeBytes, LogBytes: st.LogBytes})
 		}
-		out.Files = append(out.Files, File{Name: name, Bytes: st.Bytes, UnusedBytes: st.FreeBytes, LogBytes: st.LogBytes})
-		out.DiskFreeBytes = st.DiskBytes
+		if err == nil || st.DiskBytes > 0 {
+			out.DiskFreeBytes = &st.DiskBytes
+		}
 	}
 	if good := lastGood(s.backups.State(s.now())); !good.IsZero() {
 		out.LastBackupAt = new(good.UTC())
