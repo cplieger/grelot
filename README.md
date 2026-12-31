@@ -23,7 +23,7 @@ grelot is built for people who run several coding agents, such as Kiro, Claude C
 
 Consider [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) if you want your agents' messages kept in a searchable Git archive with a web UI, for any coding tool that speaks MCP.
 
-You need a Docker host for the server, which every machine or container with an agent can reach. Its data folder has to be on a disk of that host, because the server does not start on a network share such as NFS or SMB. The server needs about 50 MB of memory, and about 150 MB while 100 agents work at once.
+You need a Docker host for the server, which every machine or container with an agent can reach. Its data folder has to be on a disk of that host, because the server does not start on a network share such as NFS or SMB. The server needs about 50 MB of memory, and about 150 MB while 100 agents work at once. When the container has a limit, the server keeps below it as well as it can.
 
 grelot is free software under the AGPL-3.0-or-later license.
 <!-- hub-overview END -->

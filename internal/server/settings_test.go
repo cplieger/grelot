@@ -191,7 +191,7 @@ func TestSettings_whoMaySave(t *testing.T) {
 // Messages of two days, and their time goes from three days to one: the check says how many, each has a day more, and then it ends.
 func TestSettings_shorter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newSettingsLab(t)
+		l := newLabIn(t, t.TempDir(), false, slow)
 		defer l.end()
 		time.Sleep(time.Millisecond)
 		l.register("ann", "eve")
@@ -220,7 +220,7 @@ func TestSettings_shorter(t *testing.T) {
 		if !there(old[0]) || !there(old[1]) || !there(young) {
 			t.Error("within the day more one of them is gone")
 		}
-		time.Sleep(time.Hour + 2*beat)
+		time.Sleep(time.Hour + 2*slow)
 		if there(old[0]) || there(old[1]) || there(young) {
 			t.Error("after the day more one of them is there")
 		}
@@ -296,7 +296,7 @@ func TestSettings_pathsStored(t *testing.T) {
 // The hour of the backup is one of the user's time zone.
 func TestSettings_hourOfTheBackup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newLabIn(t, t.TempDir(), true)
+		l := newLabIn(t, t.TempDir(), true, slow)
 		defer l.end()
 		time.Sleep(2 * beat)
 		for _, w := range []*httptest.ResponseRecorder{saves(l, "user", "general", settingsapi.GeneralSettings{TimeZone: "Asia/Tokyo"}), saves(l, "user", "backups", backupapi.Settings{Hour: 5, Nightly: 7, ByHand: 7, ByKey: 3})} {
@@ -331,7 +331,7 @@ func TestSettings_hourOfTheBackup(t *testing.T) {
 func TestSettings_movesTheNight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
-		l := newLabIn(t, dir, true)
+		l := newLabIn(t, dir, true, slow)
 		defer l.end()
 		time.Sleep(2 * beat)
 		dates := func() (all []string) {
@@ -471,8 +471,8 @@ func TestStore_nearlyFull(t *testing.T) {
 	if w := saves(l, "ann", "store", store.Size{MaxMB: 100}); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.began"), "condition.began "+condFull) || !slices.Contains(l.told("condition.began"), "condition.began store_limit_reached") {
-		t.Errorf("nobody hears that it takes nothing new: %v, %v", l.told("condition.began"), err)
+	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.state.began"), "condition.state.began "+condFull) || !slices.Contains(l.told("condition.state.began"), "condition.state.began store_limit_reached") {
+		t.Errorf("nobody hears that it takes nothing new: %v, %v", l.told("condition.state.began"), err)
 	}
 }
 
@@ -525,7 +525,7 @@ func TestSettings_notTaken(t *testing.T) {
 	if set.MaxMB != 0 || set.Zone != time.Local {
 		t.Errorf("it goes by %+v", set)
 	}
-	if got := l.told("condition.began"); !slices.Equal(got, []string{"condition.began settings_not_taken"}) {
+	if got := l.told("condition.state.began"); !slices.Equal(got, []string{"condition.state.began settings_not_taken"}) {
 		t.Errorf("it says %v", got)
 	}
 	b := section[backupapi.Settings](l, "backups").Value
@@ -534,8 +534,8 @@ func TestSettings_notTaken(t *testing.T) {
 		t.Errorf("a key has the older backups removed: %d %s", w.Code, w.Body)
 	}
 	stored(l, `delete from settings_sections`)
-	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil || !slices.Equal(l.told("condition.ended"), []string{"condition.ended settings_not_taken"}) {
-		t.Errorf("once all is right again: %v, %v", l.told("condition.ended"), err)
+	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil || !slices.Equal(l.told("condition.state.ended"), []string{"condition.state.ended settings_not_taken"}) {
+		t.Errorf("once all is right again: %v, %v", l.told("condition.state.ended"), err)
 	}
 }
 

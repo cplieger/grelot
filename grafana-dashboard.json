@@ -204,7 +204,7 @@
         "spec": {
           "id": 102,
           "title": "Store lost",
-          "description": "Shows while the GrelotStoreLost alert fires: a file of the store is missing or damaged. Nobody can call while it is missing. The condition.began line in the log names the commands that help.",
+          "description": "Shows while the GrelotStoreLost alert fires: a file of the store is missing or damaged. Nobody can call while it is missing. The condition.state.began line in the log names the commands that help.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2468,7 +2468,7 @@
         "spec": {
           "id": 109,
           "title": "Nothing is saved",
-          "description": "Shows while the GrelotStoreFailing alert fires: the disk refuses each save, nobody knows how the last one ended, or the files of the store are gone. Agents can still read. The condition.began line in the log says what helps. Do not start grelot again while its folder is gone.",
+          "description": "Shows while the GrelotStoreFailing alert fires: the disk refuses each save, nobody knows how the last one ended, or the files of the store are gone. Agents can still read. The condition.state.began line in the log says what helps. Do not start grelot again while its folder is gone.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

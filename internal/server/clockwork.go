@@ -20,9 +20,6 @@ const (
 	again = 15 * time.Minute
 )
 
-// lease is how long the last round without a fault may be ago. The clockwork may miss two beats.
-const lease = 3 * beat
-
 // Healthz answers whether somebody can come in, the store saves, and what is due is done: a round that fails again and again is no
 // round.
 func (s *Server) Healthz() http.Handler {
@@ -41,8 +38,8 @@ func (s *Server) Healthz() http.Handler {
 	)
 }
 
-// late says that no round has ended without a fault for as long as [lease], also while one hangs.
-func (s *Server) late() bool { return s.now().Sub(*s.whole.Load()) > lease }
+// late says that no round has ended without a fault for three beats, also while one hangs.
+func (s *Server) late() bool { return s.now().Sub(*s.whole.Load()) > 3*s.beat }
 
 // Readyz answers whether the server takes calls and does what they ask.
 func (s *Server) Readyz() http.Handler {
@@ -67,8 +64,8 @@ func (s *Server) Run(ctx context.Context) error {
 		<-ctx.Done()
 		return err
 	}
-	s.numbers.due(s.now()) // the first round can hang too
-	t := time.NewTicker(beat)
+	s.numbers.due(s.now().Add(2 * s.beat)) // the first round can hang too
+	t := time.NewTicker(s.beat)
 	defer t.Stop()
 	var nights nightWork
 	defer nights.end()
@@ -116,6 +113,7 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	} else {
 		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
 	}
+	s.numbers.due(now.Add(2 * s.beat))
 	s.numbers.round(now, err == nil)
 	if err := s.notice(ctx); err != nil && ctx.Err() == nil {
 		s.log.WarnContext(ctx, "status.read.failed", "error", err.Error())

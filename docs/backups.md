@@ -87,6 +87,6 @@ Without a mounted data folder a new server ends at once and says so in its log. 
 
 ## What the log says is wrong
 
-The server writes one line when something begins to be wrong (`condition.began`) and one when it is over (`condition.ended`). Each has a `code`, and the first one says in `helps` what you can do.
+The server writes one line when something begins to be wrong (`condition.state.began`), one when what is known of it changes (`condition.state.changed`), and one when it is over (`condition.state.ended`). Each has a `code`, and says in `detail` what you can do.
 
 [Monitoring and alerts](monitoring.md#what-is-wrong-and-what-waits) lists the codes. Those about the store begin with `store_`, and those about the backups with `backup_`.

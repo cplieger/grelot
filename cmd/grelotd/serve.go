@@ -126,7 +126,7 @@ func openStore(ctx context.Context, c store.Config) (d data, err error) {
 		if !store.Lost(err) {
 			return err
 		}
-		slog.Error("store.open.failed", "file", file, "error", err.Error(), "helps", explain(err)+" Nothing was put in its place. To begin anew: grelotd store reset "+file)
+		slog.Error("store.open.failed", "file", file, "error", err.Error(), "detail", explain(err)+" Nothing was put in its place. To begin anew: grelotd store reset "+file)
 		return nil
 	}
 	if d.files, err = store.OpenFiles(ctx, c); err != nil {
@@ -171,7 +171,7 @@ func openKey(ctx context.Context, file string, accounts *sqlitestore.DB) (*ownKe
 	}
 	n, err := k.sealed(ctx)
 	if k.gone = err != nil || n > 0; k.gone {
-		slog.Error("key.file.missing", "file", file, "sealed", n, "helps", "put the file back and start the server again. If it is lost for good: grelotd admin new-key")
+		slog.Error("key.file.missing", "file", file, "sealed", n, "detail", "Put the file back and start the server again. If it is lost for good: grelotd admin new-key.")
 		return k, nil
 	}
 	if err = k.Create(ctx); err != nil {

@@ -58,13 +58,14 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `httpserver.ports.opened` | `INFO` | it accepts calls, at the addresses in `https`, `plain` and `ops` |
 | `server.stopped` | `INFO` | it has stopped cleanly |
 | `server.failed` | `ERROR` | it could not start, or had to stop |
-| `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `helps` says what to do |
+| `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `detail` says what to do |
 | `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |
-| `condition.began`, `condition.ended` | `WARN`, `INFO` | something is wrong and lasts, or is over. The first line has a `code` and says in `helps` what you can do. The codes are in [What is wrong, and what waits](#what-is-wrong-and-what-waits) |
+| `condition.state.began`, `condition.state.changed`, `condition.state.ended` | `ERROR` for a problem, `WARN` for a warning, `INFO` at the end | something is wrong and lasts, what is known of it has changed, or it is over. Each has a `code`, says in `detail` what you can do, and has what is known of it in `facts`. The codes are in [What is wrong, and what waits](#what-is-wrong-and-what-waits) |
+| `memlimit.limit.near` | `WARN` | the memory in use has come close to what the container allows. The server gets slow, so give it more, as [Hardening](hardening.md#resource-limits) shows |
 | `clock.pass.failed` | `ERROR` | a round of the clock could not do all that was due. The next one comes a minute later |
 | `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
-| `store.open.failed` | `ERROR` | the store is missing or cannot be read. `helps` says what to do |
+| `store.open.failed` | `ERROR` | the store is missing or cannot be read. `detail` says what to do |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
 | `store.reset.done`, `store.reset.failed` | `INFO`, `ERROR` | how `grelotd reset messages` went while the server ran |
 | `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `ERROR` | the file was written anew, so that no deleted text is left in it |
@@ -74,7 +75,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 
 Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. No line holds a key, a password or a code.
 
-The library for the backups writes lines that begin with `backup.`, and the one for the files of the store lines that begin with `sqlitestore.`, such as `sqlitestore.file.not_in_place` when a file is gone while the server runs. A fault in the server itself is a line at `ERROR` that begins with `httpwire`, with the `row` of the call and the `request_id` that the caller got. Each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
+The library for the backups writes lines that begin with `backup.`, and the one for the files of the store lines that begin with `sqlitestore.`, such as `sqlitestore.file.not_in_place` when a file is gone while the server runs. A fault in the server itself is a line at `ERROR` that begins with [`httpwire.`](https://github.com/cplieger/go/blob/dev/httpwire/docs/logs.md), with the `row` of the call and the `request_id` that the caller got. Each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
 
 ## What is wrong, and what waits
 
@@ -85,6 +86,8 @@ The library for the backups writes lines that begin with `backup.`, and the one 
 The same list stands in the metric `grelot_condition{code, id}`, which is 1 while something is wrong.
 
 A `problem` needs you. A `warning` can wait.
+
+While nobody can judge something, it stays in the list as it was. So a store that was nearly full still is when its disk goes away.
 
 | Code | Level | What it means, and what helps |
 | --- | --- | --- |

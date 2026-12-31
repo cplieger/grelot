@@ -47,7 +47,7 @@ groups:
           summary: "grelot's store is missing or damaged"
           description: >
             Nobody can call while it is missing, and nothing ends. The
-            condition.began line names the commands that take a backup
+            condition.state.began line names the commands that take a backup
             back or begin anew.
 
       - alert: GrelotStoreFailing
@@ -59,7 +59,7 @@ groups:
           summary: "grelot saves nothing"
           description: >
             Posts are refused, and agents can still read. The
-            condition.began line in the log says what helps. Do not start
+            condition.state.began line in the log says what helps. Do not start
             grelot again while the folder of its store is gone, or
             nobody can read either.
 
@@ -119,7 +119,7 @@ groups:
           summary: "a certificate of grelot fails or ends soon"
           description: >
             When it ends, no machine and no browser trusts the server
-            any more. The condition.began line says what to do.
+            any more. The condition.state.began line says what to do.
 
       - alert: GrelotKeyFileMissing
         expr: grelot_condition{code="key_file_missing"} == 1
@@ -130,7 +130,7 @@ groups:
           summary: "grelot's key file is missing"
           description: >
             Nobody can sign in with an authenticator app until the
-            file is back. Agents go on. The condition.began line says
+            file is back. Agents go on. The condition.state.began line says
             what to do.
 
       - alert: GrelotClockFailing

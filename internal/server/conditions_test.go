@@ -21,6 +21,8 @@ import (
 
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/health/v2/healthtest"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/people"
@@ -33,13 +35,13 @@ import (
 func (l *lab) told(which ...string) (all []string) {
 	l.t.Helper()
 	for line := range strings.Lines(l.log.String()) {
-		var said struct{ Msg, Code, Helps, Name string }
+		var said struct{ Msg, Code, Detail, Name string }
 		if err := json.Unmarshal([]byte(line), &said); err != nil {
 			l.t.Fatal(err)
 		}
 		if slices.Contains(which, said.Msg) {
 			all = append(all, strings.TrimSpace(said.Msg+" "+said.Code))
-			if said.Msg == "condition.began" && said.Helps == "" {
+			if said.Msg == "condition.state.began" && said.Detail == "" {
 				l.t.Errorf("%s: it does not say what helps", said.Code)
 			}
 		}
@@ -52,11 +54,7 @@ func TestConditions_help(t *testing.T) {
 	if err := codes.Validate(); err != nil {
 		t.Error(err)
 	}
-	for _, code := range codes.Names() {
-		if helps[code] == "" {
-			t.Errorf("nobody says what helps against %s", code)
-		}
-	}
+	healthtest.CheckDetail(t, codes, detail)
 	for code := range helps {
 		if !slices.Contains(codes.Names(), code) {
 			t.Errorf("%s is no condition", code)
@@ -68,11 +66,11 @@ func TestConditions_help(t *testing.T) {
 func TestConditions_backups(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
-		l := newLabIn(t, dir, true)
+		l := newLabIn(t, dir, true, slow)
 		defer l.end()
 		time.Sleep(2 * beat)
 		synctest.Wait()
-		if got := l.told("backup.made", "condition.began"); !slices.Equal(got, []string{"backup.made", "backup.made"}) {
+		if got := l.told("backup.made", "condition.state.began"); !slices.Equal(got, []string{"backup.made", "backup.made"}) {
 			t.Fatalf("the first start has said %v, want a backup of each file", got)
 		}
 		l.log.Reset()
@@ -86,7 +84,7 @@ func TestConditions_backups(t *testing.T) {
 		night := rule.Night(time.Now().UTC())
 		time.Sleep(time.Until(night) + 25*time.Hour)
 		synctest.Wait()
-		if got, want := l.told("condition.began", "condition.ended", "store.rewrite.done"), []string{"condition.began backup_failed", "store.rewrite.done", "condition.began backup_late"}; !slices.Equal(got, want) {
+		if got, want := l.told("condition.state.began", "condition.state.ended", "store.rewrite.done"), []string{"condition.state.began backup_failed", "store.rewrite.done", "condition.state.began backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("without the folder it says\n%v, want\n%v", got, want)
 		}
 		l.log.Reset()
@@ -95,9 +93,9 @@ func TestConditions_backups(t *testing.T) {
 		}
 		time.Sleep(2 * time.Hour)
 		synctest.Wait()
-		got := l.told("backup.made", "condition.began", "condition.ended")
+		got := l.told("backup.made", "condition.state.began", "condition.state.ended")
 		slices.Sort(got)
-		if want := []string{"backup.made", "backup.made", "condition.ended backup_failed", "condition.ended backup_late"}; !slices.Equal(got, want) {
+		if want := []string{"backup.made", "backup.made", "condition.state.ended backup_failed", "condition.state.ended backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("with the folder again it says %v, want %v", got, want)
 		}
 	})
@@ -183,7 +181,7 @@ func TestConditions_diskGone(t *testing.T) {
 		reads := storetest.FailReads(t, l.store.DB(), errors.New("the disk is gone"))
 		time.Sleep(5 * beat)
 		synctest.Wait()
-		if got, want := l.told("condition.began", "condition.ended"), []string{"condition.began clock_failing", "condition.began store_saves_failing"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		if got, want := l.told("condition.state.began", "condition.state.ended"), []string{"condition.state.began clock_failing", "condition.state.began store_saves_failing"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 			t.Errorf("it says %v, want %v", got, want)
 		}
 		saves()
@@ -191,7 +189,7 @@ func TestConditions_diskGone(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(3 * beat)
 		synctest.Wait()
-		if got, want := l.told("condition.began", "condition.ended"), []string{"condition.ended clock_failing", "condition.ended store_saves_failing"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		if got, want := l.told("condition.state.began", "condition.state.ended"), []string{"condition.state.ended clock_failing", "condition.state.ended store_saves_failing"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 			t.Errorf("with the disk again it says %v, want %v", got, want)
 		}
 	})
@@ -201,7 +199,7 @@ func TestConditions_diskGone(t *testing.T) {
 func TestConditions_folderGone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
-		l := newLabIn(t, dir, false)
+		l := newLabIn(t, dir, false, slow)
 		defer l.end()
 		l.register("ann")
 		time.Sleep(2 * beat)
@@ -213,16 +211,16 @@ func TestConditions_folderGone(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(30 * time.Hour) // a name ends after 24
 		synctest.Wait()
-		if said := l.told("condition.began", "agents.name.ended"); !slices.Contains(said, "condition.began store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
+		if said := l.told("condition.state.began", "agents.name.ended"); !slices.Contains(said, "condition.state.began store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
 			t.Errorf("without its folder it says %v", said)
 		}
 		if err := os.Rename(away, live); err != nil {
 			t.Fatal(err)
 		}
 		l.log.Reset()
-		time.Sleep(3 * beat)
+		time.Sleep(3 * slow)
 		synctest.Wait()
-		if said := l.told("condition.ended", "agents.name.ended"); !slices.Contains(said, "condition.ended store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
+		if said := l.told("condition.state.ended", "agents.name.ended"); !slices.Contains(said, "condition.state.ended store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
 			t.Errorf("with its folder again it says %v", said)
 		}
 	})
@@ -320,6 +318,7 @@ func TestRun_nobodyHasAnAccount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		s.beat = slow
 		ctx, stop := context.WithCancel(t.Context())
 		over := make(chan error, 1)
 		go func() { over <- s.Run(ctx) }()
@@ -353,7 +352,7 @@ func TestRun_nobodyHasAnAccount(t *testing.T) {
 // that they had once they can.
 func TestRun_accountsLost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newLabIn(t, t.TempDir(), true)
+		l := newLabIn(t, t.TempDir(), true, slow)
 		defer l.end()
 		l.register("ann")
 		time.Sleep(2 * beat)
@@ -366,7 +365,7 @@ func TestRun_accountsLost(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(50 * time.Hour)
 		synctest.Wait()
-		if got := l.told("condition.began", "agents.name.ended", "backup.made", "backup.removed"); !slices.Contains(got, "condition.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.began") }) {
+		if got := l.told("condition.state.began", "agents.name.ended", "backup.made", "backup.removed"); !slices.Contains(got, "condition.state.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.state.began") }) {
 			t.Errorf("without the accounts it says %v", got)
 		}
 		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "account") {
@@ -376,7 +375,7 @@ func TestRun_accountsLost(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(20 * time.Hour)
 		synctest.Wait()
-		if got := l.told("condition.ended", "agents.name.ended"); !slices.Contains(got, "condition.ended accounts_not_open") || slices.Contains(got, "agents.name.ended") {
+		if got := l.told("condition.state.ended", "agents.name.ended"); !slices.Contains(got, "condition.state.ended accounts_not_open") || slices.Contains(got, "agents.name.ended") {
 			t.Errorf("with the accounts again it says %v", got)
 		}
 		if code, says := l.health(); code != http.StatusOK {
@@ -413,7 +412,7 @@ func TestHealth_roundsThatFail(t *testing.T) {
 		synctest.Wait()
 		undo := storetest.FailReads(t, l.store.DB(), errors.New("a page of it cannot be read"))
 		wrong := func() bool {
-			all, _, _ := l.Conditions(t.Context())
+			all, _ := l.Conditions(t.Context())
 			return slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == condClock })
 		}
 		time.Sleep(2 * beat)
@@ -497,6 +496,9 @@ func TestCondition_nobodyCanTell(t *testing.T) {
 		live := filepath.Join(dir, "sqlite-live")
 		if err := os.Rename(live, live+"-away"); err != nil {
 			t.Fatal(err)
+		}
+		if got := say[Status](l, "ann", "GET", "/api/status", nil); !slices.ContainsFunc(got.Conditions.Conditions, func(c httpwire.Condition[ConditionCode]) bool { return c.Code == "store_limit_near" }) {
+			t.Errorf("the status no longer says it: %+v", got.Conditions)
 		}
 		if near, gone := l.figure(near), l.figure(`grelot_condition{code="store_gone",id="grelot"}`); near != "1" || gone != "1" {
 			t.Errorf("without its folder the store is near its limit: %s, and gone: %s", near, gone)

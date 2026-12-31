@@ -80,7 +80,9 @@ The server needed 50 MB of memory at rest in a measurement. These are the most t
 | 100 | 114 MB | 148 MB |
 | 250 | 164 MB | not measured |
 
-`mem_limit: 512m` leaves room for three times as much. Set `memswap_limit` to the same value, so that the server never swaps. `pids_limit: 64` leaves the Go runtime room for its threads.
+The server reads the memory limit of its container and keeps below it as well as it can, by cleaning up sooner. `GOMEMLIMIT` in the environment sets another goal for that. The same 100 agents were as fast with the goal that the server sets itself in a container of 256 MB. With 128 MB and long messages they took more than twice as long. When the memory in use comes close to the limit, the log says so once, in `memlimit.limit.near`.
+
+`mem_limit: 512m` leaves room for three times what 100 agents need. For fewer agents 256 MB are enough. Set `memswap_limit` to the same value, so that the server never swaps. `pids_limit: 64` leaves the Go runtime room for its threads.
 
 How large the store may become is the setting `max_mb` in the section `store`, 2048 at first.
 

@@ -88,11 +88,13 @@ type Server struct {
 	calls    *backupapi.Calls
 	nightly  func(context.Context, func() (int, *time.Location)) // makes the backups
 	needs    *needsapi.Needs[NeedCode]
+	beat     time.Duration // from one round of the clock to the next
 	found    found
-	noticed  map[subject]health.Condition // what the log says is wrong
-	words    atomic.Bool                  // what was taken back can still be in the file, for its last night has failed
-	whole    atomic.Pointer[time.Time]    // when the last round without a fault was over, or the server was made
-	unread   atomic.Bool                  // nobody can tell whether somebody has an account
+	known    health.LastKnown
+	told     *health.ConditionLog      // what the log says is wrong
+	words    atomic.Bool               // what was taken back can still be in the file, for its last night has failed
+	whole    atomic.Pointer[time.Time] // when the last round without a fault was over, or the server was made
+	unread   atomic.Bool               // nobody can tell whether somebody has an account
 }
 
 // New builds the server of an open store.
@@ -105,12 +107,16 @@ func New(c Config) (*Server, error) {
 	if s.log == nil {
 		s.log = slog.Default()
 	}
-	s.nightly = c.Backups.Nights
+	s.nightly, s.beat = c.Backups.Nights, beat
+	var err error
+	if s.told, err = health.NewConditionLog(codes, health.ConditionLogOptions{Logger: s.log, Detail: detail}); err != nil {
+		return nil, err
+	}
 	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version, s.look), health.NewStatus(health.WithLogger(s.log))
 	s.whole.Store(new(s.now()))
 	s.endNews = func() {}
 	if s.people == nil {
-		err := s.begin()
+		err = s.begin()
 		return s, err
 	}
 	// A session makes some calls at once when it starts, and many can start at once.

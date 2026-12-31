@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,8 +90,17 @@ var helps = map[string]string{
 	"trusted_proxies_refused":      "an entry of the trusted proxies is no address and no network: put it right in the settings",
 	"trusted_proxies_unverifiable": "the routes of this machine cannot be read, so no network of proxies is trusted: name each proxy by its address",
 	"host_list_refused":            "a name of the server is no https address: put it right in the settings",
-	"host_list_empty":              "the server has no name, so it can be reached by its number alone: grelotd admin set-address https://<name>:29250",
+	"host_list_empty":              "no name that the server was given can be used, so it can be reached by its number alone: grelotd admin set-address https://<name>:29250",
 	"host_setting_refused":         "a name for monitoring is no host name and no number: put it right in the settings",
+}
+
+// detail is that as a sentence, for the log.
+func detail(code string) string {
+	s := helps[code]
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:] + "."
 }
 
 // notOpen is what helps when there is no store to serve. It names no file, since who asks for the health does not sign in.
@@ -110,8 +120,8 @@ type found struct {
 
 type subject struct{ code, id string }
 
-// all gives each condition the time since which it is known, where nobody has said one. What nobody can tell now is as it was.
-func (f *found) all(now time.Time, all []health.Condition, unasked []string) []health.Condition {
+// all gives each condition the time since which it is known, where nobody has said one.
+func (f *found) all(now time.Time, all []health.Condition) []health.Condition {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	is := make(map[subject]time.Time, len(all))
@@ -125,25 +135,8 @@ func (f *found) all(now time.Time, all []health.Condition, unasked []string) []h
 		}
 		c.Since = is[of].UTC().Truncate(time.Second)
 	}
-	for of, since := range f.since {
-		if _, still := is[of]; !still && slices.Contains(unasked, of.code) {
-			is[of] = since
-		}
-	}
 	f.since = is
 	return all
-}
-
-// asWas are the conditions of which nobody could tell at the last look, and that were there before it.
-func (f *found) asWas(all []health.Condition) (more []health.Condition) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for of, since := range f.since {
-		if !slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == of.code && c.ID == of.id }) {
-			more = append(more, health.Condition{Code: of.code, ID: of.id, Since: since})
-		}
-	}
-	return more
 }
 
 // condition is one of our own.
@@ -152,9 +145,10 @@ func condition(code string) health.Condition {
 	return health.Condition{Code: code, Level: codes[i].Level}
 }
 
-// Conditions are all that is wrong now: for the status, for what waits for the person, for the numbers and for the log. unasked are
-// the codes of which nobody can tell, and err says why.
-func (s *Server) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+// Conditions are all that is wrong now: for the status, for what waits for the person, for the numbers and for the log. What nobody
+// can tell now is among them as it was, and err says why nobody can.
+func (s *Server) Conditions(ctx context.Context) (all []health.Condition, err error) {
+	var unasked []string
 	if s.keyGone {
 		c := condition(condKey)
 		c.Facts.SetText("path", health.Text(s.keyFile))
@@ -174,10 +168,10 @@ func (s *Server) Conditions(ctx context.Context) (all []health.Condition, unaske
 		all = append(all, s.people.OfPorts()...)
 	}
 	all = append(all, s.reaches()...)
-	return s.found.all(s.now(), all, unasked), unasked, err
+	return s.found.all(s.now(), s.known.Fill(all, unasked...)), err
 }
 
-// ofStore are those of a store that is open.
+// ofStore are those of a store that is open. unasked are the codes of which nobody can tell.
 func (s *Server) ofStore(ctx context.Context) (all []health.Condition, unasked []string, err error) {
 	all, unasked, err = s.store.Conditions(ctx)
 	full, unknown := s.store.Full(ctx)
@@ -260,27 +254,9 @@ func grant(r *filesafe.Reach) health.Text {
 	return "group"
 }
 
-// notice says in the log of each condition once that it has begun and once that it is over. What nobody can tell now is as it was.
+// notice says in the log what has begun, what has changed and what is over since the last round.
 func (s *Server) notice(ctx context.Context) error {
-	all, unasked, err := s.Conditions(ctx)
-	is := make(map[subject]health.Condition, len(all))
-	for _, c := range all {
-		of := subject{c.Code, c.ID}
-		if _, was := s.noticed[of]; !was {
-			s.log.WarnContext(ctx, "condition.began", "code", c.Code, "id", c.ID, "helps", helps[c.Code])
-		}
-		is[of] = c
-	}
-	for of, c := range s.noticed {
-		if _, still := is[of]; still {
-			continue
-		}
-		if slices.Contains(unasked, of.code) {
-			is[of] = c
-			continue
-		}
-		s.log.InfoContext(ctx, "condition.ended", "code", of.code, "id", of.id, "seconds", s.now().Sub(c.Since).Seconds())
-	}
-	s.noticed = is
+	all, err := s.Conditions(ctx)
+	s.told.Record(all)
 	return err
 }

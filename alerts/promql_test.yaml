@@ -86,21 +86,21 @@ tests:
               summary: "grelot's store is missing or damaged"
               description: >
                 Nobody can call while it is missing, and nothing ends.
-                The condition.began line names the commands that take
+                The condition.state.began line names the commands that take
                 a backup back or begin anew.
           - exp_labels: {severity: warning, job: grelot, code: accounts_not_open}
             exp_annotations:
               summary: "grelot's store is missing or damaged"
               description: >
                 Nobody can call while it is missing, and nothing ends.
-                The condition.began line names the commands that take
+                The condition.state.began line names the commands that take
                 a backup back or begin anew.
           - exp_labels: {severity: warning, job: grelot, code: store_damaged, id: grelot}
             exp_annotations:
               summary: "grelot's store is missing or damaged"
               description: >
                 Nobody can call while it is missing, and nothing ends.
-                The condition.began line names the commands that take
+                The condition.state.began line names the commands that take
                 a backup back or begin anew.
 
   - name: GrelotStoreFailing fires for each of its conditions once it has lasted
@@ -124,7 +124,7 @@ tests:
               summary: "grelot saves nothing"
               description: >
                 Posts are refused, and agents can still read. The
-                condition.began line in the log says what helps. Do not
+                condition.state.began line in the log says what helps. Do not
                 start grelot again while the folder of its store is gone,
                 or nobody can read either.
           - exp_labels: {severity: critical, job: grelot, code: store_end_unknown, id: grelot}
@@ -132,7 +132,7 @@ tests:
               summary: "grelot saves nothing"
               description: >
                 Posts are refused, and agents can still read. The
-                condition.began line in the log says what helps. Do not
+                condition.state.began line in the log says what helps. Do not
                 start grelot again while the folder of its store is gone,
                 or nobody can read either.
           - exp_labels: {severity: critical, job: grelot, code: store_gone, id: grelot}
@@ -140,7 +140,7 @@ tests:
               summary: "grelot saves nothing"
               description: >
                 Posts are refused, and agents can still read. The
-                condition.began line in the log says what helps. Do not
+                condition.state.began line in the log says what helps. Do not
                 start grelot again while the folder of its store is gone,
                 or nobody can read either.
 
@@ -272,28 +272,28 @@ tests:
               summary: "a certificate of grelot fails or ends soon"
               description: >
                 When it ends, no machine and no browser trusts the
-                server any more. The condition.began line says what to
+                server any more. The condition.state.began line says what to
                 do.
           - exp_labels: {severity: warning, job: grelot, code: tls_files_failing}
             exp_annotations:
               summary: "a certificate of grelot fails or ends soon"
               description: >
                 When it ends, no machine and no browser trusts the
-                server any more. The condition.began line says what to
+                server any more. The condition.state.began line says what to
                 do.
           - exp_labels: {severity: warning, job: grelot, code: tls_files_expiring}
             exp_annotations:
               summary: "a certificate of grelot fails or ends soon"
               description: >
                 When it ends, no machine and no browser trusts the
-                server any more. The condition.began line says what to
+                server any more. The condition.state.began line says what to
                 do.
           - exp_labels: {severity: warning, job: grelot, code: tls_root_expiring}
             exp_annotations:
               summary: "a certificate of grelot fails or ends soon"
               description: >
                 When it ends, no machine and no browser trusts the
-                server any more. The condition.began line says what to
+                server any more. The condition.state.began line says what to
                 do.
 
   - name: GrelotKeyFileMissing fires for each of its conditions once it has lasted
@@ -313,7 +313,7 @@ tests:
               summary: "grelot's key file is missing"
               description: >
                 Nobody can sign in with an authenticator app until the
-                file is back. Agents go on. The condition.began line
+                file is back. Agents go on. The condition.state.began line
                 says what to do.
 
   - name: GrelotClockFailing fires for each of its conditions once it has lasted

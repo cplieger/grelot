@@ -26,11 +26,11 @@ import (
 )
 
 // minutes runs a test in a bubble of its own time.
-func minutes(t *testing.T, name string, test func(*lab)) {
+func minutes(t *testing.T, name string, test func(*lab), beats ...time.Duration) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			l := newLab(t)
+			l := newLabIn(t, t.TempDir(), false, beats...)
 			defer l.end()                // also when the test gives up, or the bubble waits for its goroutines
 			time.Sleep(time.Millisecond) // whoever registers was not there before the start
 			l.register("ann", "eve")
@@ -535,7 +535,7 @@ func TestStatus_asks(t *testing.T) {
 		if got := l.stands("eve").Asks; !slices.Equal(got, []wire.Ask{wire.AskDescription}) {
 			l.t.Errorf("eve is asked %v, want about its description", got)
 		}
-	})
+	}, slow)
 }
 
 // "A turn is held once for each wake that is unread", so one that nobody reads holds no second turn.
@@ -697,14 +697,14 @@ func TestRun_minutes(t *testing.T) {
 		})
 	})
 	minutes(t, "and on one message that cannot end, after three rounds", func(l *lab) {
-		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"})
+		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t", KeepMS: 60_000})
 		if err := l.store.DB().Save(l.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 			_, err := tx.ExecContext(ctx, "create trigger item before delete on items begin select raise(abort, 'it fails'); end")
 			return err
 		}); err != nil {
 			l.t.Fatal(err)
 		}
-		time.Sleep(3*24*time.Hour + 2*beat)
+		time.Sleep(2*beat + time.Second)
 		synctest.Wait()
 		w := httptest.NewRecorder()
 		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))

@@ -112,7 +112,7 @@ func statusRows() []httpwire.Endpoint {
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: anybody, Response: reflect.TypeFor[Status](),
 			Summary: "Read how the server stands",
 			Description: explained("Everything that is wrong now, and how large the store is.",
-				"`conditions`: what is wrong, each with its `code`, since when, and what is known of it. status.codes.all says what each code means.",
+				"`conditions`: what is wrong, each with its `code`, since when, and what is known of it. One that nobody can judge now stays as it was, such as how full a store is whose disk is gone. status.codes.all says what each code means.",
 				"`files`: the files of the store, without one that nobody can read now. `unused_bytes` is room in one that is used again.",
 				"`disk_free_bytes`: the room on the disk of the store. Left out while nobody can tell.",
 				"`last_backup_at`: when the last good backup was made, of the file for which that is longest ago. Left out while one has none.",
@@ -148,8 +148,8 @@ func (s *Server) newNeeds() (*needsapi.Needs[NeedCode], error) {
 		},
 		File: store.FileName, Entries: s.asked,
 		Conditions: func(ctx context.Context) ([]health.Condition, []string, error) {
-			all, unasked, _ := s.Conditions(ctx) // the round of the clock logs why, and an error here would hide them all
-			return all, unasked, nil
+			all, _ := s.Conditions(ctx) // the round of the clock logs why, and an error here would hide them all
+			return all, nil, nil
 		},
 		Caller: func(ctx context.Context) (person, name string) { return userName, s.whoSaves(ctx) },
 		Read:   anybody, Mute: anybody,

@@ -19,8 +19,10 @@ import (
 
 	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/core/lifecycle"
+	"github.com/cplieger/go/core/memlimit"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
+	"github.com/cplieger/go/sqlitestore"
 	buildver "github.com/cplieger/grelot/internal/version"
 )
 
@@ -77,7 +79,10 @@ func built() string {
 	return cmp.Or(envx.String(keyBuild), buildver.Build(version, debug.ReadBuildInfo))
 }
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile}) // the store and the accounts
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
 
 // noCommand does not say the word again: it can be a secret in the wrong place, and the log of the container keeps it.
 const noCommand = "grelotd: there is no such command\n"

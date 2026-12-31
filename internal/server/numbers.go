@@ -145,11 +145,10 @@ func troubles(look func(context.Context) ([]health.Condition, map[string][]strin
 	}, is)
 }
 
-// look has the conditions with the names of the files they can be about. What nobody can tell now is as it was, or an alarm would be
-// over in the middle of the trouble.
+// look has the conditions with the names of the files they can be about.
 func (s *Server) look(ctx context.Context) (all []health.Condition, ids map[string][]string, err error) {
-	all, _, _ = s.Conditions(ctx)
-	return append(all, s.found.asWas(all)...), map[string][]string{"store_file": {store.FileName, store.PeopleName}}, nil
+	all, _ = s.Conditions(ctx) // what could not be asked is a condition itself, and the round of the clock logs it
+	return all, map[string][]string{"store_file": {store.FileName, store.PeopleName}}, nil
 }
 
 // Metrics serves the numbers.
@@ -162,11 +161,10 @@ func (n *numbers) called(m httpserver.RequestMetric) {
 }
 
 // due notes by when the next round has to be over.
-func (n *numbers) due(now time.Time) { n.deadline.Set(float64(now.Add(2 * beat).Unix())) }
+func (n *numbers) due(by time.Time) { n.deadline.Set(float64(by.Unix())) }
 
-// round notes how a round of the clock went, and by when the next one has to be over.
+// round notes how a round of the clock went.
 func (n *numbers) round(now time.Time, well bool) {
-	n.due(now)
 	if !well {
 		n.failed.Inc()
 		return

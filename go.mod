@@ -7,11 +7,11 @@ require (
 	github.com/cplieger/access/accessdb v1.0.0-dev.1.0.20261231053842-8ff528aeeecc
 	github.com/cplieger/access/accesswire v1.0.0-dev.6.0.20261231053842-8ff528aeeecc
 	github.com/cplieger/go/apptest v1.0.0-dev.32
-	github.com/cplieger/go/core v1.0.0-dev.21
-	github.com/cplieger/go/health/v2 v2.1.0-dev.24
+	github.com/cplieger/go/core v1.0.0-dev.22
+	github.com/cplieger/go/health/v2 v2.1.0-dev.26
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.54
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.97
-	github.com/cplieger/go/httpwire v1.0.0-dev.137
+	github.com/cplieger/go/httpwire v1.0.0-dev.139
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.39
@@ -24,7 +24,7 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.53 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.55 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
