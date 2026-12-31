@@ -125,7 +125,7 @@ func New(c Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.people.AsksAlsoAtHome(s.calls.Found)
+	s.people.AsksAlsoAtHome(func(ctx context.Context) bool { return s.calls.Found(ctx) || s.store != nil && s.store.HadPeople(ctx) })
 	err = s.begin()
 	return s, err
 }

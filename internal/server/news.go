@@ -77,6 +77,13 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 	}
 	first := s.sessions.gave(me.on, true) // before the store lets the next wake go out
 	in, err := s.store.Inbox(ctx, me.as.ID, store.Most{Bytes: cmp.Or(int(q.Bytes), inboxBytes), Items: int(q.Limit)})
+	if q.WaitMS > 0 && err == nil {
+		err = s.still(ctx, me)
+	}
+	if err != nil {
+		s.sessions.gave(me.on, false)
+		return wire.Inbox{}, err
+	}
 	s.unarmed(me, &in)
 	out := inboxOf(&in)
 	if len(in.Entries) == 0 {

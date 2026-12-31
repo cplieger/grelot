@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -96,8 +97,8 @@ func (s *Settings) File() sqlitestore.File {
 	return sqlitestore.File{Name: FileName, Parts: []sqlitestore.Part{accessdb.Part(), s.set.Part()}}
 }
 
-// AsksAlsoAtHome has the first setup need its code at home too while found says that there is a backup of an older grelot, whose
-// data a new person would have then.
+// AsksAlsoAtHome has the first setup need its code at home too while found says that somebody was here before, whose data a new
+// person would have then.
 func (s *Settings) AsksAlsoAtHome(found func(context.Context) bool) { s.copy.Store(&found) }
 
 func (s *Settings) copyFound(ctx context.Context) bool {
@@ -185,6 +186,18 @@ func (p *People) Accounts() *account.Service {
 // SetAddress saves the address that people open the server by, for a command on the server. It says what that takes from them.
 func (p *People) SetAddress(ctx context.Context, address string) (account.RulesImpact, error) {
 	return p.set.SetAddress(ctx, p.Service, address)
+}
+
+// Keys are the numbers of all keys that there are, also of one that is paused. One that has run out is none.
+func (p *People) Keys(ctx context.Context) ([]string, error) {
+	all, err := p.AllAPIKeys(ctx, account.OutOfBand("machines"))
+	there := []string{}
+	for i := range all {
+		if ends := all[i].Key.ExpiresAt; ends.IsZero() || time.Now().Before(ends) {
+			there = append(there, strconv.FormatInt(all[i].Key.ID, 10))
+		}
+	}
+	return there, err
 }
 
 // Logs writes what somebody does into the security log.

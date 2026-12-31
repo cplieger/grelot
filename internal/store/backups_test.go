@@ -222,14 +222,14 @@ func TestBackup_keys(t *testing.T) {
 	if bytes.Contains(file, []byte("key of")) {
 		t.Error("a key is in the backup")
 	}
-	renamed, err := c.Machine(t.Context(), "key of one", "the first")
+	renamed, err := c.Machine(t.Context(), "key of one", "the first", keys())
 	ok(t, err)
-	_, err = c.Machine(t.Context(), "key of later", "later")
+	_, err = c.Machine(t.Context(), "key of later", "later", keys())
 	ok(t, err)
 	c.restore(name)
 	is := func(key, called string, want int64) {
 		t.Helper()
-		if id, err := c.Machine(t.Context(), key, called); err != nil || id != want {
+		if id, err := c.Machine(t.Context(), key, called, keys()); err != nil || id != want {
 			t.Errorf("%s of %q is machine %d, %v, want %d", key, called, id, err, want)
 		}
 	}
@@ -247,7 +247,7 @@ func TestBackup_keys(t *testing.T) {
 		t.Errorf("on another server the old key is %d, %v", a.ID, err)
 	}
 	is("another key", "one", renamed)
-	if second, err := c.Machine(t.Context(), "a third key", "one"); err != nil || second == renamed {
+	if second, err := c.Machine(t.Context(), "a third key", "one", keys("another key")); err != nil || second == renamed {
 		t.Errorf("two keys are one machine: %d, %v", second, err)
 	}
 }

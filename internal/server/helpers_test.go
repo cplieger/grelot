@@ -260,7 +260,7 @@ func say[T any](l *lab, who, method, path string, body any) T {
 
 func (l *lab) session(who string) store.Session {
 	l.t.Helper()
-	on, err := l.store.Machine(l.t.Context(), strconv.FormatInt(l.numberOf("one"), 10), "one")
+	on, err := l.store.Machine(l.t.Context(), strconv.FormatInt(l.numberOf("one"), 10), "one", l.people.Keys)
 	if err != nil {
 		l.t.Fatal(err)
 	}

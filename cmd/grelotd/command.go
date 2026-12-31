@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -37,9 +38,9 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 			b.Keep = c.Kept(ctx)
 		}
 		code := storecmd.Run(ctx, b, args, stdout, stderr)
-		if code == storecmd.Done && len(args) > 1 && args[0] == wordReset && args[1] == people.FileName {
-			if err := peopleReset(ctx, c, stdout); err != nil {
-				fmt.Fprintf(stderr, "grelotd: the first setup needs a code from now on, and it could not be made: %v. Start the server and ask it: grelotd admin setup-token\n", err)
+		if code == storecmd.Done && len(args) > 0 && args[0] == wordReset && slices.Contains(args[1:], people.FileName) {
+			if err := setupCode(ctx, c, stdout); err != nil {
+				fmt.Fprintf(stderr, "grelotd: the first setup needs a code now, and it could not be made: %v. Start the server and ask it: grelotd admin setup-token\n", err)
 				return storecmd.Failed
 			}
 		}
@@ -56,8 +57,8 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 	return storecmd.Done
 }
 
-// peopleReset has the first setup of new accounts need a code, also at home: what the old ones led to is still there.
-func peopleReset(ctx context.Context, c store.Config, out io.Writer) error {
+// setupCode prints the code that the first setup asks for after a reset of the accounts.
+func setupCode(ctx context.Context, c store.Config, out io.Writer) error {
 	settings := people.NewSettings(slog.New(slog.DiscardHandler))
 	c.Beside = []sqlitestore.File{settings.File()}
 	files, err := store.OpenFiles(ctx, c)

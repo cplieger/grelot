@@ -389,6 +389,40 @@ func TestFirstStart_code(t *testing.T) {
 	b.setUp(strings.TrimSpace(lines[len(lines)-1]))
 }
 
+// "The store knows a machine and nobody has an account": then somebody was there before, and a new person needs the code at home too,
+// however the accounts went.
+func TestFirstStart_afterAReset(t *testing.T) {
+	t.Parallel()
+	asks := func(t *testing.T, r *running, code string) {
+		t.Helper()
+		b := r.browser()
+		if s := b.step("state", nil); !s.Setup || !s.Token {
+			t.Errorf("it says %+v, want one that asks for the code", s)
+		}
+		if s := b.step("setup/password", map[string]string{"username": me, "password": password}); s.Code != "auth_setup_token_required" {
+			t.Errorf("without the code %+v", s)
+		}
+		if code != "" {
+			b.setUp(code)
+		}
+	}
+	t.Run("both files", func(t *testing.T) {
+		t.Parallel()
+		r := start(t, "")
+		r.register("ann")
+		r.stop()
+		said := strings.Split(strings.TrimSpace(done(t, r.dir, "store", "reset", "grelot", "accounts")), "\n")
+		asks(t, start(t, r.dir), said[len(said)-1])
+	})
+	t.Run("one that broke off", func(t *testing.T) {
+		t.Parallel()
+		r := start(t, nobody(t))
+		r.stop()
+		alter(t, r.dir, "insert into machines(name, key, created_at) values('laptop', '7', 1)")
+		asks(t, start(t, r.dir), "")
+	})
+}
+
 // backedUp makes a backup as the person does, who tries again while the server makes one of its own, and is its name.
 func (r *running) backedUp() (run string) {
 	r.t.Helper()

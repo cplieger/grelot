@@ -14,6 +14,7 @@ import (
 // The conditions of the server's own, beside those of the store and of its backups.
 const (
 	condNotOpen = "store_not_open"
+	condPeople  = "accounts_not_open"
 	condWords   = "store_words_stay"
 	condClock   = "clock_failing"
 	condFull    = "store_takes_nothing_new"
@@ -31,6 +32,7 @@ type condition struct {
 // helps says for each code what helps. They are all that there are.
 var helps = map[string]string{
 	condNotOpen:             notOpen,
+	condPeople:              peopleGone,
 	sqlitestore.CondDamaged: "a part of the store is damaged: stop the server, look with grelotd store check, and take the newest good backup back with grelotd store restore <name>",
 	condWords:               "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
 	condClock:               "some names or messages do not end in time: look for clock.pass.failed in the log",
@@ -55,6 +57,9 @@ var helps = map[string]string{
 // notOpen is what helps when there is no store to serve. It names no file, since who asks for the health does not sign in.
 const notOpen = "the store is gone or cannot be read, and the server puts nothing in its place: grelotd store backups lists what can come back, and grelotd store restore <name> takes it back. Then start the server again"
 
+// peopleGone is what helps when nobody can be let in.
+const peopleGone = "the file with the account and the keys is gone or cannot be read, so nobody can call, and no name and no message ends meanwhile. Stop the server. Take it back with grelotd store restore <name>, as grelotd store backups lists it, or begin an empty one with grelotd store reset accounts. Either way you make your account anew, and a new key with the label of its machine gives the agents there back what is theirs"
+
 // keyGone is what helps when the key file is not there.
 const keyGone = "the key file of the server is gone, so no code of an authenticator app is right and no new key is made: put the file back where KEY_PATH says, and start the server again. If it is lost for good, grelotd admin new-key makes another one"
 
@@ -62,6 +67,9 @@ const keyGone = "the key file of the server is gone, so no code of an authentica
 func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 	if s.store == nil {
 		return []string{condNotOpen}, nil
+	}
+	if s.people == nil {
+		return []string{condPeople}, nil
 	}
 	if s.backups != nil {
 		codes = s.backups.State(s.now()).Conditions

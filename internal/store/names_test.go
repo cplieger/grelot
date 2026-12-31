@@ -3,6 +3,8 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -21,8 +23,37 @@ func TestMachine(t *testing.T) {
 		t.Errorf("one = %d, two = %d, one again = %d: a machine has a number of its own, which stays", one, two, h.machine("one"))
 	}
 	for _, name := range []string{"", "a\nb", strings.Repeat("x", 129)} {
-		_, err := h.Machine(t.Context(), "a key", name)
+		_, err := h.Machine(t.Context(), "a key", name, keys())
 		refused(t, err, store.Invalid)
+	}
+}
+
+// "A new key takes over the machine of its label, once the key that machine had is gone": of several the one whose agents were heard
+// last. Two keys that are there are two machines.
+func TestMachine_newKey(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	is := func(key, name string, want int64, there ...string) {
+		t.Helper()
+		if id, err := h.Machine(t.Context(), key, name, keys(there...)); err != nil || id != want {
+			t.Errorf("%s of %q is machine %d, %v, want %d", key, name, id, err, want)
+		}
+	}
+	one := h.machine("one")
+	is("a second key", "one", one+1, "key of one", "a second key")
+	_, err := h.Register(t.Context(), store.Session{Machine: one + 1, Tool: "claude", ID: "s"}, store.Details{Name: "zoe", Description: "works"})
+	ok(t, err)
+	h.forward(time.Minute)
+	h.agentOn("one", "ann")
+	is("a third key", "one", one, "a third key")
+	if id, err := h.Machine(t.Context(), "a fourth key", "two", keys()); err != nil || id <= one+1 {
+		t.Errorf("another label is machine %d, %v", id, err)
+	}
+	is("a fifth key", "one", one, "a fourth key")
+	is("a second key", "one", one+1)
+	is("a fifth key", "one", one)
+	if _, err := h.Machine(t.Context(), "a sixth key", "one", func(context.Context) ([]string, error) { return nil, errors.New("closed") }); err == nil {
+		t.Error("nobody knows which keys there are, and it takes a machine over")
 	}
 }
 

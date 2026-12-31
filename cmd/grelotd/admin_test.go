@@ -5,7 +5,12 @@ package main_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,20 +56,30 @@ func output1(t testing.TB, r *running, args ...string) string {
 // keyOf is the number of the key of a machine, as the list has it.
 func (r *running) keyOf(machine string) int64 {
 	r.t.Helper()
+	return keyIn(r.t, r.asPerson("GET", "/api/auth/apikeys", nil).body, machine)
+}
+
+func (b *browser) keyOf(machine string) int64 {
+	b.t.Helper()
+	_, got := b.call(http.MethodGet, "/api/auth/apikeys", nil)
+	return keyIn(b.t, got, machine)
+}
+
+func keyIn(t testing.TB, body []byte, machine string) int64 {
+	t.Helper()
 	var list []struct {
 		ID    int64  `json:"id"`
 		Label string `json:"label"`
 	}
-	got := r.asPerson("GET", "/api/auth/apikeys", nil)
-	if err := json.Unmarshal(got.body, &list); err != nil {
-		r.t.Fatalf("%v in %s", err, got.body)
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatalf("%v in %s", err, body)
 	}
 	for _, k := range list {
 		if k.Label == machine {
 			return k.ID
 		}
 	}
-	r.t.Fatalf("no key of %s in %s", machine, got.body)
+	t.Fatalf("no key of %s in %s", machine, body)
 	return 0
 }
 
@@ -137,6 +152,116 @@ func TestKeys(t *testing.T) {
 	for _, k := range []string{key.Key, second} {
 		if strings.Contains(r.log.String(), k) || strings.Contains(string(list.body), k) {
 			t.Error("a key is in the log, or in the list")
+		}
+	}
+}
+
+// "A new key takes over the machine of its label, once the key that machine had is gone": whichever way it went, the work and the
+// messages of the agents there wait for them.
+func TestKeys_ofOneLabel(t *testing.T) {
+	t.Parallel()
+	anew := func(r *running) string {
+		return strings.TrimSpace(output1(r.t, r, "admin", "create-key", "--label", "laptop", "--right", "use"))
+	}
+	setUp := func(r *running) *running {
+		t := r.t.(*testing.T)
+		r.stop()
+		said := strings.Split(strings.TrimSpace(done(t, r.dir, "store", "reset", "accounts")), "\n")
+		r = start(t, r.dir)
+		r.browser().setUp(strings.TrimSpace(said[len(said)-1]))
+		return r
+	}
+	for way, loses := range map[string]func(*running, *browser) *running{
+		"it was deleted": func(r *running, b *browser) *running {
+			for range 2 { // the second time nobody has used the key before
+				if status, got := b.call(http.MethodDelete, fmt.Sprintf("/api/auth/apikeys/%d", b.keyOf("laptop")), nil); status >= 300 {
+					r.t.Fatalf("%d %s", status, got)
+				}
+				anew(r)
+			}
+			if status, got := b.call(http.MethodDelete, fmt.Sprintf("/api/auth/apikeys/%d", b.keyOf("laptop")), nil); status >= 300 {
+				r.t.Fatalf("%d %s", status, got)
+			}
+			return r
+		},
+		"a password for one day": func(r *running, _ *browser) *running {
+			output1(r.t, r, "admin", "temporary-password", me)
+			return r
+		},
+		"the accounts were reset": func(r *running, _ *browser) *running { return setUp(r) },
+		"their file was lost": func(r *running, _ *browser) *running {
+			r.stop()
+			lose(r.t, r.dir, "accounts")
+			r = start(r.t, r.dir)
+			return setUp(r)
+		},
+	} {
+		t.Run(way, func(t *testing.T) {
+			t.Parallel()
+			r := start(t, nobody(t))
+			b := r.browser()
+			b.setUp("")
+			first, other := withKey(b.key("laptop")), withKey(b.key("server"))
+			ann, eve := r.on("", "ann"), r.on("", "eve")
+			ask[wire.Me](ann, "POST", "/api/register", wire.Register{Name: "ann", Description: "plans"}, first)
+			ask[wire.Me](eve, "POST", "/api/register", wire.Register{Name: "eve", Description: "builds"}, other)
+			work := ask[wire.Posted](ann, "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a task", Task: true}, first).Item.ID
+			ask[wire.Posted](ann, "POST", itemPath(work, "/take"), nil, first)
+			waits := ask[wire.Posted](eve, "POST", "/api/items", wire.NewItem{To: wire.Names{"ann"}, Title: "for ann alone"}, other).Item.ID
+
+			r = loses(r, b)
+			key := withKey(anew(r))
+			ann = ann.at(r)
+			ask[wire.Me](ann, "POST", "/api/register", wire.Register{Name: "ann", Description: "plans"}, key)
+			if got := ask[wire.Shown](ann, "GET", itemPath(work, ""), nil, key).Item; got.Owner != "ann" {
+				t.Errorf("the work of ann is %+v", got)
+			}
+			if in := ask[wire.Inbox](ann, "GET", "/api/inbox", nil, key); !slices.Contains(newsOf(in), waits) {
+				t.Errorf("ann finds %v, want %d", newsOf(in), waits)
+			}
+		})
+	}
+}
+
+// "`accounts.db` lost alone": nobody can call, so the server is not well and says what helps, and no name and no message ends
+// meanwhile. The next good start gives them the time back.
+func TestStore_accountsLost(t *testing.T) {
+	r := start(t, "")
+	r.register("ann")
+	r.stop()
+	alter(t, r.dir, "update agents set ends_at = 1000 where name = 'ann'")
+	lose(t, r.dir, "accounts")
+	r = start(t, r.dir)
+	until(t, "the log says what is wrong", func() bool { return strings.Contains(r.log.String(), `"code":"accounts_not_open"`) })
+	for _, path := range []string{"/healthz", "/readyz"} {
+		resp, err := http.Get(r.ops + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		says, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusServiceUnavailable || path == "/healthz" && !strings.Contains(string(says), "grelotd store reset accounts") {
+			t.Errorf("%s answers %d %s", path, resp.StatusCode, says)
+		}
+	}
+	r.on("one", "ann").refused("store_not_open", "GET", "/api/me", nil)
+	time.Sleep(200 * time.Millisecond) // a round would have been over long ago
+	r.stop()
+	if strings.Contains(r.log.String(), "agents.name.ended") {
+		t.Errorf("a name has ended while nobody could call:\n%s", r.log)
+	}
+}
+
+// lose takes a file of the store away, with its log.
+func lose(t testing.TB, dir, name string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "sqlite-live", name+".db*"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("%q, %v", files, err)
+	}
+	for _, f := range files {
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

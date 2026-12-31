@@ -35,9 +35,10 @@ type Details struct {
 	Paths       []Place // where it works
 }
 
-// Machine returns the number of the machine that has a key, a new one the first time. It is called what its key is called. One
-// that came with a backup from another server has no key, and the first of its name is it.
-func (s *Store) Machine(ctx context.Context, key, name string) (int64, error) {
+// Machine returns the number of the machine that has a key. It is called what its key is called. A key that comes for the first time
+// takes over the machine of its name whose own key is gone, with all agents there: the one that was heard last, of several. keys are
+// those that there are now, and a machine that came with a backup from another server has none. Else it is a new machine.
+func (s *Store) Machine(ctx context.Context, key, name string, keys func(context.Context) ([]string, error)) (int64, error) {
 	if err := oneLine("machine", name, 128); err != nil {
 		return 0, err
 	}
@@ -48,9 +49,13 @@ func (s *Store) Machine(ctx context.Context, key, name string) (int64, error) {
 	if id, err := seen(ctx, s, known); id != 0 || err != nil {
 		return id, err
 	}
+	there, err := keys(ctx)
+	if err != nil {
+		return 0, err
+	}
 	return saved(ctx, s, func(ctx context.Context, w work) (int64, error) {
 		err := w.run(ctx, "update machines set name = ? where key = ?", name, key)
-		err = w.runIf(ctx, err, "update machines set key = ?1 where id = (select min(id) from machines where key is null and name = ?2) and not exists(select 1 from machines where key = ?1)", key, name)
+		err = w.runIf(ctx, err, takesOver, key, name, list(there))
 		err = w.runIf(ctx, err, "insert into machines(name, key, created_at) values(?, ?, ?) on conflict(key) do nothing", name, key, w.now)
 		if err != nil {
 			return 0, err
@@ -58,6 +63,20 @@ func (s *Store) Machine(ctx context.Context, key, name string) (int64, error) {
 		return known(ctx, w)
 	})
 }
+
+// HadPeople says that somebody had an account here: only the person makes a key, and only with a key a machine comes. When nobody
+// can read that, somebody had.
+func (s *Store) HadPeople(ctx context.Context) bool {
+	had, err := seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
+		is, _, err := one[bool](ctx, w, "select exists(select 1 from machines)")
+		return is, err
+	})
+	return had || err != nil
+}
+
+const takesOver = `update machines set key = ?1 where not exists(select 1 from machines where key = ?1) and id = (
+	select m.id from machines m where m.name = ?2 and (m.key is null or m.key not in (select value from json_each(?3)))
+	order by (select max(a.heard_at) from agents a where a.machine = m.id) desc nulls last, m.id desc limit 1)`
 
 // Behind is the agent that a session of the machine with this key is, nobody when it is none. Looking is no sign of life. In the
 // middle of a save tx is that one, else nil.

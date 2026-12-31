@@ -3,6 +3,7 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -11,10 +12,15 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
+// keys are those that there are when a machine comes with a new one.
+func keys(there ...string) func(context.Context) ([]string, error) {
+	return func(context.Context) ([]string, error) { return there, nil }
+}
+
 // machine is the number of a machine.
 func (h *home) machine(name string) int64 {
 	h.t.Helper()
-	id, err := h.Machine(h.t.Context(), "key of "+name, name)
+	id, err := h.Machine(h.t.Context(), "key of "+name, name, keys())
 	if err != nil {
 		h.t.Fatalf("Machine(%q): %v", name, err)
 	}

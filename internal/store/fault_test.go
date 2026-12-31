@@ -59,7 +59,7 @@ func TestRefusedSaves(t *testing.T) {
 	text, given := "new", c.give("eve", plenty).Given
 	calls := map[string]func(context.Context) error{
 		"Beat":    c.Beat,
-		"Machine": func(ctx context.Context) error { _, err := c.Machine(ctx, "a new key", "new"); return err },
+		"Machine": func(ctx context.Context) error { _, err := c.Machine(ctx, "a new key", "new", keys()); return err },
 		"Register": func(ctx context.Context) error {
 			_, err := c.Register(ctx, store.Session{Machine: 1, Tool: "claude", ID: "new"}, store.Details{Name: "new", Description: "new"})
 			return err
@@ -144,7 +144,7 @@ func TestRefusedSaves_read(t *testing.T) {
 			if a, err := c.Caller(t.Context(), store.Session{Machine: 1, Tool: "claude", ID: "eve"}); err != nil || a.ID != c.id["eve"] || a.Idle.IsZero() {
 				t.Errorf("Caller() = %+v, %v", a, err)
 			}
-			if n, err := c.Machine(t.Context(), "key of one", "one"); err != nil || n != 1 {
+			if n, err := c.Machine(t.Context(), "key of one", "one", keys()); err != nil || n != 1 {
 				t.Errorf("Machine() = %d, %v", n, err)
 			}
 			if in, err := c.Inbox(t.Context(), c.id["eve"], store.Most{Bytes: plenty}); err != nil || !slices.Equal(numbers(in), []int64{id}) || in.Given.Waking == 0 {
@@ -185,7 +185,7 @@ func TestFailedReads(t *testing.T) {
 			_, err := c.List(ctx, c.id["ann"], store.Which{At: "/"}, store.Page{})
 			return err
 		},
-		"Machine":  func(ctx context.Context) error { _, err := c.Machine(ctx, "key of one", "one"); return err },
+		"Machine":  func(ctx context.Context) error { _, err := c.Machine(ctx, "key of one", "one", keys()); return err },
 		"Caller":   func(ctx context.Context) error { _, err := c.Caller(ctx, c.session("ann")); return err },
 		"Look":     func(ctx context.Context) error { _, err := c.Look(ctx, c.by("ann"), id, store.Part{}); return err },
 		"Standing": func(ctx context.Context) error { _, err := c.Standing(ctx, c.id["ann"], true); return err },

@@ -151,6 +151,11 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 		if l.ended {
 			return slept, &httpwire.Error{Code: codeEnded}
 		}
+		if slept {
+			if err := s.still(ctx, me); err != nil {
+				return slept, err
+			}
+		}
 		n, err := s.store.Unread(ctx, me.as.ID)
 		if err != nil || n.Waking > 0 {
 			return slept, err
@@ -159,6 +164,16 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 			return slept, stops(ctx)
 		}
 	}
+}
+
+// still is an error once the session of a call that was held open is no longer the agent that it was: its name was given to another
+// machine, or another session has taken it.
+func (s *Server) still(ctx context.Context, me *caller) error {
+	id, err := s.store.Reachable(ctx, me.on)
+	if err == nil && id != me.as.ID {
+		err = &store.Error{Code: store.NotRegistered}
+	}
+	return err
 }
 
 func (s *Server) hold(ctx context.Context, me *caller, c call[none, none, wire.EndOfTurn]) (wire.Held, error) {

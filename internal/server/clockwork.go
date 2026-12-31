@@ -20,6 +20,9 @@ func (s *Server) Healthz() http.Handler {
 	if s.store == nil {
 		return health.CheckHandler(health.Check{Name: "store", Reason: notOpen})
 	}
+	if s.people == nil {
+		return health.CheckHandler(health.Check{Name: "accounts", Reason: peopleGone})
+	}
 	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
 	return health.CheckHandler(
 		health.Check{Name: "store", Signal: s.clock, Reason: "the store does not take what is new"},
@@ -31,7 +34,7 @@ func (s *Server) Healthz() http.Handler {
 // Readyz answers whether the server takes calls and does what they ask.
 func (s *Server) Readyz() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if s.store == nil || s.stopped.Load() {
+		if s.store == nil || s.people == nil || s.stopped.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	})
@@ -43,9 +46,10 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
-// watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small.
+// watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small. While nobody can call,
+// it does nothing of all that: the next start gives the time back.
 func (s *Server) Run(ctx context.Context) error {
-	if s.store == nil {
+	if s.store == nil || s.people == nil {
 		err := s.notice(ctx)
 		<-ctx.Done()
 		return err

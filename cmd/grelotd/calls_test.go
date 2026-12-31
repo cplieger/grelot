@@ -169,12 +169,25 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			ask[wire.Posted](c.eve, "POST", itemPath(work, "/take"), struct{}{})
 			end := c.eve.watch(t.Context(), long)
 			until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
+			held := make(chan answer, 1)
+			go func() {
+				got, err := c.eve.send(t.Context(), "GET", "/api/inbox?wait_ms=20000", nil)
+				if err != nil {
+					t.Error(err)
+				}
+				held <- got
+			}()
+			time.Sleep(200 * time.Millisecond) // it is held open by then, or it is refused all the same
 			for range 2 {
 				if got := c.asPerson("POST", "/api/agents/move", map[string]any{"name": "eve", "key": c.keyOf("two")}); got.status != http.StatusOK {
 					t.Fatalf("%d %s", got.status, got.body)
 				}
 			}
 			c.eve.ends(end, "not_registered")
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Title: "for eve alone"})
+			if got := <-held; !strings.Contains(string(got.body), "not_registered") {
+				t.Errorf("the inbox that was held open answers %d %s", got.status, got.body)
+			}
 			c.eve.refused("not_registered", "GET", "/api/me", nil)
 			c.eve.refused("name_taken", "POST", "/api/register", wire.Register{Name: "eve", Description: "me"})
 			there := c.on("two", "another").register("eve")

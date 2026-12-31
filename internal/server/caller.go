@@ -124,7 +124,7 @@ func (s *Server) machine(ctx context.Context, key int64, label string) (int64, e
 			return m.id, nil
 		}
 	}
-	id, err := s.store.Machine(ctx, strconv.FormatInt(key, 10), label)
+	id, err := s.store.Machine(ctx, strconv.FormatInt(key, 10), label, s.people.Keys)
 	if err == nil {
 		s.machines.Store(key, machine{label, id})
 	}
