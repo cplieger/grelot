@@ -7,10 +7,9 @@ import (
 	"database/sql"
 
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/grelot/internal/rule"
 )
 
-// What is left of a root for [rule.Keeping.Left], each with left_over set: the lines, which are its finished work without
+// What is left of a root for the time that is Left in rule.Keeping, each with left_over set: the lines, which are its finished work without
 // their text and its questions to the user; the items in such a question that hold a word of the user, as answers to it, with their
 // text also where they are lines, and with all versions and sentences of the user; and the root itself, which says where that was, who can read it and when all of it goes, and has no words
 // unless it is a line too.
@@ -34,7 +33,7 @@ func (w work) leave(ctx context.Context, root int64) error {
 	err = w.runIf(ctx, err, "update items set "+emptyShell+" where id = ?1 and left_over = 0", root)
 	err = w.runIf(ctx, err, "delete from items where root = ? and left_over = 0", root)
 	err = w.runIf(ctx, err, "update items set over_at = ?1 where id = ?2", w.now, root)
-	err = w.runIf(ctx, err, endLeft+" and id = ?4", millis(w.keep.Left), w.shortened, millis(rule.Regret), root)
+	err = w.runIf(ctx, err, endLeft+" and id = ?4", millis(w.keep.Left), w.spared, w.reprieve(), root)
 	for _, traces := range []string{
 		"delete from news where item in " + inRoots, "delete from places where item in " + inRoots, "delete from needs where item in " + inRoots,
 		"delete from asked where item in " + inRoots + " and who <> 1",
@@ -82,7 +81,7 @@ const (
 	emptyShell = "left_over = 1, " + noWords + ", answers = null, choices = null, rows = null, taken_back_at = null, " + plain
 	inRoots    = "(select id from items where root = ?1)"
 	ofWords    = "(select value ->> 'ID' from json_each(?2))"
-	// endLeft works out when what is left ends: ?1 after its root did, or never. What is from before ?2 stays for ?3 from then.
-	endLeft = "update items set ends_at = iif(?1 = 0, null, iif(over_at <= ?2, max(over_at + ?1, ?2 + ?3), over_at + ?1)) where over_at is not null"
+	// endLeft works out when what is left ends: ?1 after its root did, or never. What is from before ?2 stays until ?3 at least.
+	endLeft = "update items set ends_at = iif(?1 = 0, null, iif(over_at <= ?2, max(over_at + ?1, ?3), over_at + ?1)) where over_at is not null"
 	endRoot = "delete from items where root = ?"
 )

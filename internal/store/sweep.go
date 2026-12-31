@@ -6,13 +6,16 @@ import (
 	"context"
 	"slices"
 
-	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // Sweep ends the roots whose time is over, each with all that lies in it and in a
 // save of its own, and takes away what was left of others, and returns them.
 func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
+		if ok, err := w.mayEnd(ctx); err != nil || !ok {
+			return nil, err
+		}
 		return each[int64](ctx, w, overRoots, w.now)
 	})
 	if err != nil {
@@ -28,9 +31,15 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	return slices.DeleteFunc(gone, func(id int64) bool { return id == 0 }), err
 }
 
+// mayEnd says that something may end by its time: not while nobody has confirmed the settings, also where an item has a lifetime of its
+// own. After a restore they are those of another day, and nobody has seen yet what is there.
+func (w work) mayEnd(ctx context.Context) (bool, error) {
+	return settingsapi.Confirmed(ctx, w.Tx, settingsapi.Deletes)
+}
+
 // end ends a root, or takes away what was left of one, when its time is still over.
 func (w work) end(ctx context.Context, id int64) (bool, error) {
-	err := w.run(ctx, endLeft+" and id = ?4", millis(w.keep.Left), w.shortened, millis(rule.Regret), id) // that may have changed
+	err := w.run(ctx, endLeft+" and id = ?4", millis(w.keep.Left), w.spared, w.reprieve(), id) // that may have changed
 	var left, over bool
 	if err == nil {
 		left, err = scanned(ctx, w, []any{&over}, "select coalesce(ends_at <= ?2, 0) from items where id = ?1 and left_over = 1", id, w.now)

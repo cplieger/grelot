@@ -164,6 +164,7 @@ type Store struct {
 	log *slog.Logger
 
 	sections *Settings
+	spared   sparing
 	most     atomic.Int64 // how many bytes the store may have, 0 for no limit
 
 	started int64
@@ -209,7 +210,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 // again.
 func (f *Files) Store(ctx context.Context) (*Store, error) {
 	set, c := f.Set, f.c
-	s := &Store{set: set, sections: f.sections, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
+	s := &Store{set: set, sections: f.sections, spared: settingsapi.SparedBefore, now: c.Now, log: c.Logger, gap: rule.OffAtStart}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -294,16 +295,20 @@ const kindNews = "news"
 // work is one save or one read. All of it happens at one time.
 type work struct {
 	*sqlitestore.Tx
-	sections  *Settings
-	now       int64
-	started   int64        // when the store was opened
-	shortened int64        // when somebody last set how long things stay, for a save
-	keep      rule.Keeping // how long things stay, for a save
-	log       *slog.Logger // its lines come once this save is on the disk
+	sections *Settings
+	now      int64
+	started  int64        // when the store was opened
+	sparing  sparing      // reads spared
+	spared   int64        // what is from before it stays for now, for a save. 0 when nobody has just made a time shorter
+	keep     rule.Keeping // how long things stay, for a save
+	log      *slog.Logger // its lines come once this save is on the disk
 }
 
+// sparing is [settingsapi.SparedBefore].
+type sparing func(ctx context.Context, q sqlitestore.Queryer, section string) (time.Time, error)
+
 func (s *Store) work(tx *sqlitestore.Tx) work {
-	return work{Tx: tx, sections: s.sections, now: s.now().UnixMilli(), started: s.started}
+	return work{Tx: tx, sections: s.sections, sparing: s.spared, now: s.now().UnixMilli(), started: s.started}
 }
 
 // begin is the beginning of every save: the deadlines move when the clock has, and what holds now is read.
@@ -312,7 +317,10 @@ func (w *work) begin(ctx context.Context, gap time.Duration) (off time.Duration,
 		w.keep, err = w.keeping(ctx)
 	}
 	if err == nil {
-		_, err = scanned(ctx, *w, []any{&w.shortened}, "select shortened_at from clock")
+		var before time.Time
+		if before, err = w.sparing(ctx, w.Tx, sectionKeeping); !before.IsZero() {
+			w.spared = before.UnixMilli()
+		}
 	}
 	if err != nil {
 		return off, err

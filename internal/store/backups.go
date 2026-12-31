@@ -77,15 +77,17 @@ func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
 	return kept
 }
 
-// Chosen are the settings by which a closed store deletes something, for a command that says what counts now.
-func (c Config) Chosen(ctx context.Context) (k Keeping, b backupapi.Settings, err error) {
+// Chosen are the settings by which a closed store deletes something, for a command that says what counts now, and whether somebody
+// has confirmed them.
+func (c Config) Chosen(ctx context.Context) (k Keeping, b backupapi.Settings, confirmed bool, err error) {
 	err = c.look(ctx, func(ctx context.Context, sections *Settings, tx *sqlitestore.Tx) error {
 		keeping, err1 := sections.Keeping.Get(ctx, tx)
 		backups, err2 := sections.Backups.Get(ctx, tx)
-		k, b = keeping.Value, backups.Value
-		return errors.Join(err1, err2)
+		is, err3 := settingsapi.Confirmed(ctx, tx, settingsapi.Deletes)
+		k, b, confirmed = keeping.Value, backups.Value, is
+		return errors.Join(err1, err2, err3)
 	})
-	return k, b, err
+	return k, b, confirmed && err == nil, err
 }
 
 // look reads a store that is closed, and neither makes nor updates one.

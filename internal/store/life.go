@@ -157,7 +157,7 @@ const turnOver = "ends_at = max(ends_at, min(coalesce(turn_ends_at, 0), ?2) + ?3
 
 // forNames is how long a name lasts from now on, in milliseconds: no less than to the end of a day that a save has promised.
 func (w work) forNames() int64 {
-	return max(millis(w.keep.ForNames()), w.shortened+millis(rule.Regret)-w.now)
+	return max(millis(w.keep.ForNames()), w.reprieve()-w.now)
 }
 
 // unwatched is what changes from ?2 on for one that nothing can wake any more.
@@ -184,6 +184,9 @@ type Gone struct {
 // messages, paths and follows wait for them.
 func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
+		if ok, err := w.mayEnd(ctx); err != nil || !ok {
+			return nil, err
+		}
 		keep, err := w.keeping(ctx)
 		if err != nil {
 			return nil, err
@@ -196,7 +199,12 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	if err != nil {
 		return nil, err
 	}
-	all, err := oneByOne(ctx, s, due, work.endName)
+	all, err := oneByOne(ctx, s, due, func(w work, ctx context.Context, id int64) (Gone, error) {
+		if w.spared != 0 { // no name ends while a time that was made shorter can be put right
+			return Gone{}, w.run(ctx, "update agents set ends_at = max(ends_at, ?2) where id = ?1 and ended_at is null", id, w.reprieve())
+		}
+		return w.endName(ctx, id)
+	})
 	return slices.DeleteFunc(all, func(g Gone) bool { return g.Agent == 0 }), err
 }
 

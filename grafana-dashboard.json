@@ -2468,7 +2468,7 @@
         "spec": {
           "id": 109,
           "title": "Nothing is saved",
-          "description": "Shows while the GrelotStoreFailing alert fires: the disk refuses each save, nobody knows how the last one ended, or the files of the store are gone. Look at the disk and the folder first.",
+          "description": "Shows while the GrelotStoreFailing alert fires: the disk refuses each save, nobody knows how the last one ended, or the files of the store are gone. Agents can still read. The condition.began line in the log says what helps. Do not start grelot again while its folder is gone.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2883,7 +2883,7 @@
         "spec": {
           "id": 114,
           "title": "Things do not end",
-          "description": "Shows while the GrelotClockFailing alert fires: some names or messages do not end in time. The clock.pass.failed line in the log names what failed.",
+          "description": "Shows while the GrelotClockFailing alert fires: for three minutes no round of the clock has done all that was due, so some names or messages do not end in time. The clock.pass.failed line in the log names what failed.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

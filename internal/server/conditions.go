@@ -45,7 +45,7 @@ const (
 var codes = slices.Concat(health.Codes{
 	{Name: condNotOpen, Level: health.LevelProblem, Urgent: true, Meaning: "The store is gone or cannot be read, and nothing was put in its place."},
 	{Name: condPeople, Level: health.LevelProblem, Urgent: true, Meaning: "The file with the account and the keys is gone or cannot be read, so nobody can call, and nothing ends meanwhile."},
-	{Name: condClock, Level: health.LevelProblem, Urgent: true, Meaning: "Some names or messages do not end in time."},
+	{Name: condClock, Level: health.LevelProblem, Urgent: true, Meaning: "For three minutes no round of the clock has done all that was due, so some names or messages do not end in time."},
 	{Name: condFull, Level: health.LevelProblem, Urgent: true, Meaning: "The store has nine tenths of its largest size, and takes nothing new."},
 	{Name: condInvalid, Level: health.LevelWarning, Meaning: "This version does not take a stored setting any more, so nothing is deleted or refused by it until somebody saves it again."},
 	{Name: condWords, Level: health.LevelWarning, Meaning: "The words of a message that was taken back are still in the file of the store."},
@@ -63,9 +63,9 @@ var helps = map[string]string{
 	condKey:     keyGone,
 	condInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it: GET /api/settings/sections says which section it is in, and saving that one puts it right",
 
-	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
+	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back, and do not start the server again before that. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
-	sqlitestore.CondFailing:  "nothing is saved: look whether the disk is full, or can only be read",
+	sqlitestore.CondFailing:  "nothing is saved, and agents can still read: look whether the disk is full, or can only be read. It goes on by itself, so the server needs no start",
 	condFull:                 "the store has nine tenths of its largest size, and takes nothing new: raise max_mb in the settings of the store, or delete what nobody needs",
 	sqlitestore.CondFull:     "the store has reached its largest size: raise max_mb in the settings of the store",
 	sqlitestore.CondNearFull: "the store has more than four fifths of its largest size. From nine tenths on it takes nothing new: raise max_mb in the settings of the store",
@@ -73,7 +73,7 @@ var helps = map[string]string{
 	sqlitestore.CondLogLong:  "the log of the store does not get shorter, as on a slow disk: start the server again if it stays so",
 
 	backup.CondFolderGone: "the folder for the backups is not there: mount it again",
-	backup.CondFailed:     "the last backup has failed: look for backup.failed in the log. The next try comes after 15 minutes",
+	backup.CondFailed:     "the last backup has failed: look for backup.failed in the log. One of the night is tried again after 15 minutes. After one that somebody asked for, the next good backup ends this",
 	backup.CondLate:       "the backup of the last night is late: look for backup.failed in the log",
 	backup.CondOldStay:    "a backup that is too old cannot be removed, so the folder grows: delete it by hand, or let the server write there",
 
@@ -134,37 +134,38 @@ func (f *found) all(now time.Time, all []health.Condition, unasked []string) []h
 	return all
 }
 
+// asWas are the conditions of which nobody could tell at the last look, and that were there before it.
+func (f *found) asWas(all []health.Condition) (more []health.Condition) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for of, since := range f.since {
+		if !slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == of.code && c.ID == of.id }) {
+			more = append(more, health.Condition{Code: of.code, ID: of.id, Since: since})
+		}
+	}
+	return more
+}
+
+// condition is one of our own.
+func condition(code string) health.Condition {
+	i := slices.IndexFunc(codes, func(c health.Code) bool { return c.Name == code })
+	return health.Condition{Code: code, Level: codes[i].Level}
+}
+
 // Conditions are all that is wrong now: for the status, for what waits for the person, for the numbers and for the log. unasked are
 // the codes of which nobody can tell, and err says why.
 func (s *Server) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
-	add := func(is bool, code string, facts ...func(*health.Facts)) {
-		if i := slices.IndexFunc(codes, func(c health.Code) bool { return c.Name == code }); is {
-			c := health.Condition{Code: code, Level: codes[i].Level}
-			for _, set := range facts {
-				set(&c.Facts)
-			}
-			all = append(all, c)
-		}
+	if s.keyGone {
+		c := condition(condKey)
+		c.Facts.SetText("path", health.Text(s.keyFile))
+		all = append(all, c)
 	}
-	add(s.store == nil, condNotOpen)
-	add(s.people == nil && s.store != nil, condPeople)
-	add(s.keyGone, condKey, func(f *health.Facts) { f.SetText("path", health.Text(s.keyFile)) })
-	if s.store != nil {
-		var ours []health.Condition
-		ours, unasked, err = s.store.Conditions(ctx)
-		all = append(all, ours...)
-		full, unknown := s.store.Full(ctx)
-		add(unknown == nil && full, condFull)
-		if unknown != nil {
-			unasked = append(unasked, condFull)
-		}
-		add(s.words.Load(), condWords)
-		add(s.faulty.Load(), condClock)
-		add(s.set.Load().Invalid, condInvalid)
-		asks, unread := s.store.Unconfirmed(ctx)
-		if all = append(all, asks...); unread != nil {
-			unasked, err = append(unasked, settingsapi.CondUnconfirmed), errors.Join(err, unread)
-		}
+	if s.store == nil {
+		all = append(all, condition(condNotOpen))
+	} else {
+		var its []health.Condition
+		its, unasked, err = s.ofStore(ctx)
+		all = append(all, its...)
 	}
 	if s.backups != nil && s.store != nil {
 		all = append(all, s.backups.State(s.now()).Conditions...)
@@ -174,6 +175,31 @@ func (s *Server) Conditions(ctx context.Context) (all []health.Condition, unaske
 	}
 	all = append(all, s.reaches()...)
 	return s.found.all(s.now(), all, unasked), unasked, err
+}
+
+// ofStore are those of a store that is open.
+func (s *Server) ofStore(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+	all, unasked, err = s.store.Conditions(ctx)
+	full, unknown := s.store.Full(ctx)
+	if unknown != nil {
+		unasked = append(unasked, condFull)
+	}
+	for _, x := range []struct {
+		code string
+		is   bool
+	}{
+		{condPeople, s.people == nil || s.unread.Load()}, {condFull, unknown == nil && full}, {condWords, s.words.Load()},
+		{condClock, s.people != nil && s.late()}, {condInvalid, s.set.Load().Invalid},
+	} {
+		if x.is {
+			all = append(all, condition(x.code))
+		}
+	}
+	asks, unread := s.store.Unconfirmed(ctx)
+	if unread != nil {
+		unasked = append(unasked, settingsapi.CondUnconfirmed)
+	}
+	return append(all, asks...), unasked, errors.Join(err, unread)
 }
 
 // lastGood is when the last good backup was made, of the file for which that is longest ago, and zero while one has none.

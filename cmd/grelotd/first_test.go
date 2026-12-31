@@ -177,6 +177,13 @@ func withKey(key string) header { return header{"Authorization", "Bearer " + key
 // alone", the machines go on, and the person makes another key on the server.
 func TestFirstStart(t *testing.T) {
 	r := start(t, nobody(t))
+	for _, status := range []string{"401", "403", "429"} { // or the first burst is no increase for the alarm
+		for _, step := range []string{"password", "code"} {
+			if line := `grelot_http_requests_total{code="` + status + `",method="POST",refusal="",route="/api/auth/login/` + step + `"} 0`; !strings.Contains(r.page(), "\n"+line+"\n") {
+				t.Errorf("a new server has no %s", line)
+			}
+		}
+	}
 	b := r.browser()
 	time.Sleep(300 * time.Millisecond) // the first round was long ago then
 	if strings.Contains(r.log.String(), `"msg":"backup.made"`) {
@@ -213,14 +220,8 @@ func TestFirstStart(t *testing.T) {
 	b2 := r.browser()
 	b2.secret, b2.used, b2.saved = b.secret, b.used, b.saved
 	b2.call(http.MethodPost, "/api/auth/login/password", map[string]string{"username": me, "password": "sentinel, not mine"})
-	seen, err := http.Get(r.ops + "/metrics")
-	if err != nil {
-		t.Fatal(err)
-	}
-	figures, _ := io.ReadAll(seen.Body)
-	seen.Body.Close()
-	if line := regexp.MustCompile(`grelot_http_requests_total\{[^}]*code="401"[^}]*route="/api/auth/login/password"`); !line.Match(figures) {
-		t.Errorf("the alarm GrelotSignInsRefused cannot count a wrong password: %s", figures)
+	if line := regexp.MustCompile(`grelot_http_requests_total\{[^}]*code="401"[^}]*route="/api/auth/login/password"\} 1`); !line.MatchString(r.page()) {
+		t.Errorf("the alarm GrelotSignInsRefused cannot count a wrong password: %s", r.page())
 	}
 	first := b2.step("login/password", map[string]string{"username": me, "password": password})
 	if first.SignedIn != nil || first.Pending == nil {

@@ -109,6 +109,7 @@ func (h *home) open() {
 	if err != nil {
 		h.t.Fatalf("open the store: %v", err)
 	}
+	s.SpareBy(h.now)
 	h.Store = s
 }
 

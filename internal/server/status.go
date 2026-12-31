@@ -146,7 +146,11 @@ func (s *Server) newNeeds() (*needsapi.Needs[NeedCode], error) {
 			}
 			return s.store.Files()
 		},
-		File: store.FileName, Conditions: s.Conditions, Entries: s.asked,
+		File: store.FileName, Entries: s.asked,
+		Conditions: func(ctx context.Context) ([]health.Condition, []string, error) {
+			all, unasked, _ := s.Conditions(ctx) // the round of the clock logs why, and an error here would hide them all
+			return all, unasked, nil
+		},
 		Caller: func(ctx context.Context) (person, name string) { return userName, s.whoSaves(ctx) },
 		Read:   anybody, Mute: anybody,
 		See: httpwire.Access{Class: httpwire.Session, Schemes: []string{accesswire.SchemeSession}, Scope: people.Use, PersonOnly: true},
@@ -158,13 +162,17 @@ func statusBindings(s *Server) []httpwire.Binding {
 }
 
 func (s *Server) stands(ctx context.Context, _ httpwire.NoParts) (out Status, err error) {
-	found, _, err := s.needs.Conditions(ctx)
-	if err != nil && len(found) == 0 {
-		return out, err
-	}
+	found, _, _ := s.needs.Conditions(ctx) // without the store it has them all the same
 	out.Conditions, out.Files = httpwire.ConditionsOf[ConditionCode](ctx, found), []File{}
-	out.TimeZone = settingsapi.ZoneName(s.set.Load().Zone)
-	for _, name := range []string{store.FileName, store.PeopleName} {
+	out.TimeZone = settingsapi.ZoneName(time.Local)
+	if set := s.set.Load(); set != nil {
+		out.TimeZone = settingsapi.ZoneName(set.Zone)
+	}
+	var names []string
+	if s.store != nil {
+		names = []string{store.FileName, store.PeopleName}
+	}
+	for _, name := range names {
 		db, err := s.store.Files().DB(name)
 		if err != nil {
 			continue
@@ -199,10 +207,7 @@ func entryOf(a *store.Asking) needsapi.Entry {
 
 func (s *Server) waiting(ctx context.Context, c call[none, needsQuery, none]) (out Needs, err error) {
 	out.At = time.Now().UTC()
-	all, err := s.all(ctx)
-	if err != nil {
-		return out, err
-	}
+	all := s.all(ctx)
 	rows, counts := []Need{}, map[string]map[string]int64{byCode: {}, byLevel: {}, byNew: {}}
 	for i := range all {
 		n := &all[i]
@@ -225,18 +230,18 @@ func (s *Server) waiting(ctx context.Context, c call[none, needsQuery, none]) (o
 	return out, err
 }
 
-// all is what waits, muted or not.
-func (s *Server) all(ctx context.Context) ([]Need, error) {
-	conditions, _, err := s.needs.Conditions(ctx)
-	if err != nil {
-		return nil, err
+// all is what waits, muted or not. When the store is in trouble this is where somebody looks: what cannot be read is left out, and the
+// conditions say why.
+func (s *Server) all(ctx context.Context) (all []Need) {
+	conditions, _, _ := s.needs.Conditions(ctx)
+	var questions []store.Asking
+	if s.store != nil {
+		var err error
+		if questions, err = s.store.Asked(ctx); err != nil {
+			s.log.WarnContext(ctx, "status.read.failed", "error_type", errorType(err))
+		}
 	}
-	questions, err := s.store.Asked(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var entries []needsapi.Entry
-	var all []Need
+	entries := make([]needsapi.Entry, 0, len(conditions)+len(questions))
 	for i := range conditions {
 		entries, all = append(entries, needsapi.OfCondition(&conditions[i])), append(all, Need{Facts: conditions[i].Facts})
 	}
@@ -244,10 +249,14 @@ func (s *Server) all(ctx context.Context) ([]Need, error) {
 		entries, all = append(entries, entryOf(&questions[i])), append(all, Need{Item: wire.Number(questions[i].ID), Title: questions[i].Title})
 	}
 	judged, err := s.needs.Judge(ctx, userName, entries)
-	for i := range judged {
-		all[i].Need = judged[i]
+	for i := range entries {
+		if e := &entries[i]; err == nil {
+			all[i].Need = judged[i]
+		} else { // nobody can tell what is muted, or what the person has seen
+			all[i].Need = needsapi.Need[NeedCode]{Since: moment(e.Since), Code: NeedCode(e.Code), ID: needsapi.ID(e.ID), Mark: needsapi.Mark(e.Mark), Level: e.Level, New: true}
+		}
 	}
-	return all, err
+	return all
 }
 
 // pageOfNeeds cuts the page out of a list that is worked out whole each time. A cursor is the place in it.

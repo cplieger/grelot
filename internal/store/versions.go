@@ -115,6 +115,9 @@ func (w work) forgets(ctx context.Context, id int64, by rule.Who) (left int, err
 // thins deletes the versions that were set aside as long ago as [rule.Keeping.Version] says, and of those that were for a day all but the last of
 // each day of that zone. What the user wrote stays.
 func (w work) thins(ctx context.Context, zone *time.Location) error {
+	if w.spared != 0 {
+		return nil // the next night does it
+	}
 	var err error
 	if w.keep.Version != 0 {
 		_, east := w.time().In(zone).Zone()

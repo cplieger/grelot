@@ -91,7 +91,8 @@ type Server struct {
 	found    found
 	noticed  map[subject]health.Condition // what the log says is wrong
 	words    atomic.Bool                  // what was taken back can still be in the file, for its last night has failed
-	faulty   atomic.Bool                  // the last pass could not do all that was due
+	whole    atomic.Pointer[time.Time]    // when the last round without a fault was over, or the server was made
+	unread   atomic.Bool                  // nobody can tell whether somebody has an account
 }
 
 // New builds the server of an open store.
@@ -106,6 +107,7 @@ func New(c Config) (*Server, error) {
 	}
 	s.nightly = c.Backups.Nights
 	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version, s.look), health.NewStatus(health.WithLogger(s.log))
+	s.whole.Store(new(s.now()))
 	s.endNews = func() {}
 	if s.people == nil {
 		err := s.begin()

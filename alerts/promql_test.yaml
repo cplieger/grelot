@@ -123,23 +123,26 @@ tests:
             exp_annotations:
               summary: "grelot saves nothing"
               description: >
-                The disk or SQLite refuses each save, or nobody knows
-                how the last one ended. Posts are refused. Look at the
-                disk, then start grelot again.
+                Posts are refused, and agents can still read. The
+                condition.began line in the log says what helps. Do not
+                start grelot again while the folder of its store is gone,
+                or nobody can read either.
           - exp_labels: {severity: critical, job: grelot, code: store_end_unknown, id: grelot}
             exp_annotations:
               summary: "grelot saves nothing"
               description: >
-                The disk or SQLite refuses each save, or nobody knows
-                how the last one ended. Posts are refused. Look at the
-                disk, then start grelot again.
+                Posts are refused, and agents can still read. The
+                condition.began line in the log says what helps. Do not
+                start grelot again while the folder of its store is gone,
+                or nobody can read either.
           - exp_labels: {severity: critical, job: grelot, code: store_gone, id: grelot}
             exp_annotations:
               summary: "grelot saves nothing"
               description: >
-                The disk or SQLite refuses each save, or nobody knows
-                how the last one ended. Posts are refused. Look at the
-                disk, then start grelot again.
+                Posts are refused, and agents can still read. The
+                condition.began line in the log says what helps. Do not
+                start grelot again while the folder of its store is gone,
+                or nobody can read either.
 
   - name: GrelotStoreNearlyFull fires for each of its conditions once it has lasted
     interval: 1m
@@ -319,18 +322,18 @@ tests:
       - series: 'grelot_condition{job="grelot",code="clock_failing"}'
         values: "0x1 1x20"
     alert_rule_test:
-      - eval_time: 16m
+      - eval_time: 2m
         alertname: GrelotClockFailing
         exp_alerts: []
-      - eval_time: 17m
+      - eval_time: 3m
         alertname: GrelotClockFailing
         exp_alerts:
           - exp_labels: {severity: warning, job: grelot, code: clock_failing}
             exp_annotations:
               summary: "some names or messages of grelot do not end"
               description: >
-                A round of the clock could not do all that was due.
-                The clock.pass.failed line names what failed.
+                For three minutes no round of the clock has done all that
+                was due. The clock.pass.failed line names what failed.
 
   - name: GrelotServerErrors sees the first error of a route, and no 503 or 507
     interval: 1m
@@ -365,6 +368,23 @@ tests:
       - eval_time: 15m
         alertname: GrelotServerErrors
         exp_alerts: []
+
+  - name: GrelotSignInsRefused sees a first burst between two scrapes after a start
+    interval: 1m
+    input_series:
+      - series: 'grelot_http_requests_total{job="grelot",method="POST",route="/api/auth/login/password",code="401",refusal=""}'
+        values: "0 25x10"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: GrelotSignInsRefused
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "somebody tries passwords at grelot"
+              description: >
+                More than 20 sign-ins were refused in 10m. The
+                auth.sign_in.refused lines in the log have the address
+                in client_ip.
 
   - name: GrelotSignInsRefused fires for a guesser, and not for a person who mistypes
     interval: 1m

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // SearchLasts has a search end after another time, for the rest of a test.
@@ -16,6 +17,18 @@ func SearchLasts(t testing.TB, d time.Duration) {
 	was := searchLasts
 	searchLasts = d
 	t.Cleanup(func() { searchLasts = was })
+}
+
+// SpareBy has the day of [settingsapi.SparedBefore] pass by the clock of a test.
+func (s *Store) SpareBy(now func() time.Time) {
+	s.spared = func(ctx context.Context, q sqlitestore.Queryer, section string) (time.Time, error) {
+		from, _, err := sqlitestore.One(ctx, q, value[int64], "select max(saved_at, again_at) from settingsapi_shorter where section = ?", section)
+		if err != nil || now().Sub(at(from)) >= settingsapi.SpareTime {
+			return time.Time{}, err
+		}
+		saved, _, err := sqlitestore.One(ctx, q, value[int64], "select saved_at from settingsapi_shorter where section = ?", section)
+		return at(saved), err
+	}
 }
 
 // Tables is what makes the tables.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -295,6 +296,97 @@ func (a agent) wrong() (all []string) {
 		all = append(all, string(c.Code))
 	}
 	return all
+}
+
+// "Each of the three trials asks for the status, for what waits, as the person and with a key, and for the figures": they are for the
+// day on which something is broken.
+func TestTrouble_isTold(t *testing.T) {
+	setUp := func(t *testing.T) (*running, agent) {
+		r := start(t, "")
+		ann := r.register("ann")
+		ann.post(wire.NewItem{Path: "/workspace/x", Title: "which one?", Ask: wire.Names{"user"}})
+		return r, ann
+	}
+	// says asks both lists as both, and for the figure.
+	says := func(t *testing.T, r *running, ann agent, status int, code, figure string) {
+		t.Helper()
+		for _, path := range []string{"/api/status", "/api/needs"} {
+			key, err := ann.at(r).send(t.Context(), "GET", path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for who, got := range map[string]answer{"a key": key, "the person": r.asPerson("GET", path, nil)} {
+				if got.status != status || !strings.Contains(string(got.body), `"code":"`+code+`"`) {
+					t.Errorf("%s asks %s, and is answered %d %s, want %d with %s", who, path, got.status, got.body, status, code)
+				}
+			}
+		}
+		if page := r.page(); !strings.Contains(page, "\n"+figure+" 1\n") {
+			t.Errorf("the figures have no %s:\n%s", figure, page)
+		}
+	}
+	t.Run("the accounts are away", func(t *testing.T) {
+		t.Parallel()
+		r, ann := setUp(t)
+		r.stop()
+		lose(t, r.dir, "accounts")
+		r = start(t, r.dir)
+		says(t, r, ann, http.StatusServiceUnavailable, "store_not_open", `grelot_condition{code="accounts_not_open",id=""}`)
+	})
+	t.Run("the folder is gone", func(t *testing.T) {
+		t.Parallel()
+		r, ann := setUp(t)
+		live := filepath.Join(r.dir, "sqlite-live")
+		if err := os.Rename(live, live+"-away"); err != nil {
+			t.Fatal(err)
+		}
+		says(t, r, ann, http.StatusOK, "store_gone", `grelot_condition{code="store_gone",id="grelot"}`)
+		var needs server.Needs
+		if err := json.Unmarshal(r.asPerson("GET", "/api/needs", nil).body, &needs); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(needs.Items, func(n server.Need) bool { return n.Code == "store_gone" })
+		if !slices.ContainsFunc(needs.Items, func(n server.Need) bool { return n.Title == "which one?" }) || i < 0 {
+			t.Fatalf("the list is %+v", needs.Items)
+		}
+		mute := map[string]any{"needs": []any{map[string]any{"code": needs.Items[i].Code, "id": needs.Items[i].ID, "mark": needs.Items[i].Mark}}}
+		ann.refused("store_unavailable", "POST", "/api/needs/mute", mute)
+	})
+	t.Run("the store is damaged", func(t *testing.T) {
+		t.Parallel()
+		r, ann := setUp(t)
+		run := r.backedUp()
+		r.stop()
+		if err := os.WriteFile(filepath.Join(r.dir, "sqlite-live", "grelot.db"), []byte("sentinel: no database any more"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r = start(t, r.dir)
+		says(t, r, ann, http.StatusOK, "store_not_open", `grelot_condition{code="store_not_open",id=""}`)
+		ann.at(r).refused("store_not_open", "GET", "/api/me", nil)
+		if got := r.asPerson("GET", "/api/backups/runs", nil); got.status != http.StatusOK || !strings.Contains(string(got.body), run) {
+			t.Errorf("the list of the backups is %d %s", got.status, got.body)
+		}
+		wish := map[string]any{"run": run, "wish": strings.Repeat("sentinel", 3)}
+		if got := r.asPerson("POST", "/api/backups/restore", wish); got.status != http.StatusConflict || !strings.Contains(string(got.body), `"reason":"other_store"`) {
+			t.Errorf("nobody can tell whose store the damaged one was, and the restore is answered %d %s", got.status, got.body)
+		}
+		for i, agreed := range [][]string{{"other_store"}, {"other_store", "today_unreadable:grelot"}} { // what was saved since the backup is lost
+			wish["agreed"], wish["wish"] = agreed, strings.Repeat("sentinel", 3)+strconv.Itoa(i)
+			if got := r.asPerson("POST", "/api/backups/restore", wish); got.status != http.StatusAccepted {
+				t.Fatalf("with a yes to %v it is answered %d %s", agreed, got.status, got.body)
+			}
+			r.waits()
+			if is := strings.Contains(r.log.String(), `"refused":"today_unreadable"`); !is {
+				t.Error("the first yes does not say that what came since is lost, and nobody is asked for it")
+			}
+		}
+		if got := ask[wire.Me](ann.at(r), "GET", "/api/me", nil); got.Status.Name != "ann" {
+			t.Errorf("ann is %+v", got)
+		}
+		if got := r.asPerson("GET", "/api/status", nil); got.status != http.StatusOK || strings.Contains(string(got.body), "store_not_open") {
+			t.Errorf("after it the status is %d %s", got.status, got.body)
+		}
+	})
 }
 
 // lose takes a file of the store away, with its log.

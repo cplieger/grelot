@@ -13,12 +13,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/people"
@@ -343,6 +345,168 @@ func TestRun_nobodyHasAnAccount(t *testing.T) {
 		stop()
 		if err := <-over; err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+// "Ask at each beat; on an error nothing ends": the accounts cannot be read any more while the server runs. The names have the time
+// that they had once they can.
+func TestRun_accountsLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLabIn(t, t.TempDir(), true)
+		defer l.end()
+		l.register("ann")
+		time.Sleep(2 * beat)
+		synctest.Wait()
+		accounts, err := l.on.files.DB(people.FileName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		undo := storetest.FailReads(t, accounts, errors.New("the disk is gone"))
+		l.log.Reset()
+		time.Sleep(50 * time.Hour)
+		synctest.Wait()
+		if got := l.told("condition.began", "agents.name.ended", "backup.made", "backup.removed"); !slices.Contains(got, "condition.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.began") }) {
+			t.Errorf("without the accounts it says %v", got)
+		}
+		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "account") {
+			t.Errorf("its health is %d %s", code, says)
+		}
+		undo()
+		l.log.Reset()
+		time.Sleep(20 * time.Hour)
+		synctest.Wait()
+		if got := l.told("condition.ended", "agents.name.ended"); !slices.Contains(got, "condition.ended accounts_not_open") || slices.Contains(got, "agents.name.ended") {
+			t.Errorf("with the accounts again it says %v", got)
+		}
+		if code, says := l.health(); code != http.StatusOK {
+			t.Errorf("its health is %d %s", code, says)
+		}
+	})
+}
+
+// health is what the health check is answered.
+func (l *lab) health() (int, string) {
+	w := httptest.NewRecorder()
+	l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))
+	return w.Code, w.Body.String()
+}
+
+// figure is a line of the metrics page, by how it begins.
+func (l *lab) figure(name string) string {
+	w := httptest.NewRecorder()
+	l.Metrics().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/metrics", nil))
+	for line := range strings.Lines(w.Body.String()) {
+		if value, is := strings.CutPrefix(line, name+" "); is {
+			return strings.TrimSpace(value)
+		}
+	}
+	return "none"
+}
+
+// "Unhealthy when no round has ended without a fault for three beats, and the list says the same": the store saves all the while.
+func TestHealth_roundsThatFail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(beat / 2)
+		synctest.Wait()
+		undo := storetest.FailReads(t, l.store.DB(), errors.New("a page of it cannot be read"))
+		wrong := func() bool {
+			all, _, _ := l.Conditions(t.Context())
+			return slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == condClock })
+		}
+		time.Sleep(2 * beat)
+		synctest.Wait()
+		if code, says := l.health(); code != http.StatusOK || wrong() {
+			t.Errorf("after two such rounds its health is %d %s, and the list says it: %t", code, says, wrong())
+		}
+		time.Sleep(beat)
+		synctest.Wait()
+		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "do not end") || !wrong() {
+			t.Errorf("after three its health is %d %s, and the list says it: %t", code, says, wrong())
+		}
+		undo()
+		time.Sleep(beat)
+		synctest.Wait()
+		if code, says := l.health(); code != http.StatusOK || wrong() {
+			t.Errorf("after a good one its health is %d %s, and the list says it: %t", code, says, wrong())
+		}
+	})
+}
+
+// The first round hangs: the list, the health and the deadline that an alarm reads say so.
+func TestHealth_firstRoundHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := &output{}
+		d := openData(t, store.Config{Dir: t.TempDir(), Version: "test", Logger: slog.New(slog.NewJSONHandler(log, nil))}, sealed.NewEphemeral())
+		defer d.close()
+		c := d.config()
+		c.Sealer = sealed.NewEphemeral()
+		s, err := New(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := &lab{Server: s, on: d, t: t, log: log}
+		goOn, held, over := make(chan struct{}), make(chan struct{}), make(chan error, 2)
+		go func() {
+			over <- d.store.DB().Save(t.Context(), func(context.Context, *sqlitestore.Tx) error { close(held); <-goOn; return nil })
+		}()
+		<-held
+		ctx, stop := context.WithCancel(t.Context())
+		go func() { over <- s.Run(ctx) }()
+		began := time.Now()
+		time.Sleep(4 * beat)
+		if got, want := l.figure("grelot_clock_deadline_timestamp_seconds"), strconv.FormatInt(began.Add(2*beat).Unix(), 10); got != want {
+			t.Errorf("the deadline is %s, want %v", got, want)
+		}
+		if got := l.figure(`grelot_condition{code="clock_failing",id=""}`); got != "1" {
+			t.Errorf("the figure is %s", got)
+		}
+		if code, _ := l.health(); code != http.StatusServiceUnavailable {
+			t.Errorf("its health is %d", code)
+		}
+		close(goOn)
+		time.Sleep(beat)
+		if code, says := l.health(); code != http.StatusOK {
+			t.Errorf("after a round its health is %d %s", code, says)
+		}
+		stop()
+		if err := errors.Join(<-over, <-over); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// "It keeps its last value": the size of the store is near its limit, and then nobody can tell how large it is.
+func TestCondition_nobodyCanTell(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		l := newLabIn(t, dir, false)
+		defer l.end()
+		time.Sleep(time.Second)
+		l.register("ann")
+		l.store.Limit(4)
+		near := `grelot_condition{code="store_limit_near",id="grelot"}`
+		for i := 0; l.figure(near) != "1"; i++ {
+			if i > 100 {
+				t.Fatal("the store does not grow")
+			}
+			say[wire.Posted](l, userName, "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a document", Document: true, Text: wire.Text(strings.Repeat("a", 60_000))})
+		}
+		live := filepath.Join(dir, "sqlite-live")
+		if err := os.Rename(live, live+"-away"); err != nil {
+			t.Fatal(err)
+		}
+		if near, gone := l.figure(near), l.figure(`grelot_condition{code="store_gone",id="grelot"}`); near != "1" || gone != "1" {
+			t.Errorf("without its folder the store is near its limit: %s, and gone: %s", near, gone)
+		}
+		if err := os.Rename(live+"-away", live); err != nil {
+			t.Fatal(err)
+		}
+		l.store.Limit(0)
+		if got := l.figure(near); got != "0" {
+			t.Errorf("without a limit it is near it: %s", got)
 		}
 	})
 }

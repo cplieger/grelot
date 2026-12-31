@@ -70,7 +70,7 @@ func TestBackup_tables(t *testing.T) {
 	at := h.now().UnixMilli()
 	h.put("update machines set key = 'sentinel'")
 	h.put("insert into settingsapi_waits values('trusts', 1)")
-	h.put("insert into settingsapi_shorter values('keeping', 1)")
+	h.put("insert into settingsapi_shorter values('keeping', 1, 0)")
 	h.put("insert into needs_first values('store_log_long', 'grelot', 1)")
 	h.put("insert into needs_mutes values('store_log_long', 'grelot', 'x', 1, 'user', null, null, '')")
 	h.put("insert into needs_seen values('user', 1)")
@@ -317,11 +317,13 @@ func TestBack_sameKey(t *testing.T) {
 }
 
 // "Until somebody has confirmed the settings the app deletes nothing by age or number": after a restore everything stays, also a
-// name, however long that takes, and every backup. A day after the yes the old times count again.
+// name and an item with a lifetime of its own, however long that takes, and every backup. With the yes the old times count at once.
 func TestBackup_asksForTheSettings(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	old := c.post("ann", atX, "a message").Item.ID
+	short, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "for five minutes", Keep: 5 * time.Minute})
+	ok(t, err)
 	name, _ := c.backup(backup.ByHand)
 	c.putBack(name)
 	c.open()
@@ -335,9 +337,9 @@ func TestBackup_asksForTheSettings(t *testing.T) {
 	}
 	there := func(want int) {
 		t.Helper()
-		got := get[int](c.home, fmt.Sprintf("select count(*) from items where id = %d", old)) + get[int](c.home, "select count(*) from agents where name = 'ann' and ended_at is null")
-		if got != 2*want {
-			t.Errorf("of the message and the name there are %d, want %d", got, 2*want)
+		got := get[int](c.home, fmt.Sprintf("select count(*) from items where id in (%d, %d)", old, short.Item.ID)) + get[int](c.home, "select count(*) from agents where name = 'ann' and ended_at is null")
+		if got != 3*want {
+			t.Errorf("of the messages and the name there are %d, want %d", got, 3*want)
 		}
 	}
 	for range 40 {
@@ -354,9 +356,6 @@ func TestBackup_asksForTheSettings(t *testing.T) {
 	}
 	ok(t, c.Confirm(t.Context()))
 	pass(0)
-	pass(23 * time.Hour)
-	there(1)
-	pass(2 * time.Hour)
 	there(0)
 }
 

@@ -27,6 +27,10 @@ func (h *home) keeps(k store.Keeping) {
 		if err == nil {
 			_, err = section.Set(ctx, tx, "user", settings.Input[store.Keeping]{Tag: was.Tag, Value: k})
 		}
+		is, before := h.Settings().Rule(k), was.Value.Rule(was.Invalid)
+		if err == nil && is.Shorter(&before) { // as the library does before it calls Resettle
+			_, err = tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('keeping', ?, 0)", h.now().UnixMilli())
+		}
 		if err != nil {
 			return err
 		}
@@ -157,6 +161,45 @@ func TestKeeping_grace(t *testing.T) {
 	ok(t, err)
 	if a, b := c.ends(fresh), c.ends(kept.Item.ID); !a.Equal(c.now().Add(day)) || !b.Equal(c.now().Add(5*time.Minute)) {
 		t.Errorf("what came after it ends at %v and %v", a, b)
+	}
+}
+
+// "The first start after that day gives one more": nothing from before the save ends on it, and what came after the save does.
+func TestKeeping_graceAgain(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	k := store.NewSettings().Keeping.Default()
+	old := c.post("ann", atX, "").Item.ID
+	d := c.document("ann", atX, "one").ID
+	c.forward(2 * day)
+	c.put("update agents set ends_at = ? where ended_at is null and id > 1", c.now().Add(time.Hour).UnixMilli())
+	k.MessageDays, k.NameHours, k.VersionDays = 1, 2, 1
+	c.keeps(k)
+	c.save("ann", d, "two")
+	c.forward(time.Minute)
+	kept, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 26 * time.Hour})
+	ok(t, err)
+	c.forward(25 * time.Hour)
+	c.put("update settingsapi_shorter set again_at = ?", c.now().UnixMilli())
+	round := func(d time.Duration) (roots []int64, names int) {
+		t.Helper()
+		c.forward(d)
+		gone, err := c.EndNames(t.Context())
+		ok(t, err)
+		_, err = c.Night(t.Context())
+		ok(t, err)
+		return c.sweep(), len(gone)
+	}
+	for range 11 {
+		if roots, names := round(2 * time.Hour); slices.Contains(roots, old) || names != 0 {
+			t.Fatalf("on the second day %v and %d names end", roots, names)
+		}
+	}
+	if n := get[int](c.home, "select count(*) from items where id = ?", kept.Item.ID); n != 0 || len(c.versions("ann", d)) != 1 {
+		t.Errorf("of what has come since, with a lifetime of its own, there are %d, and %d versions are left", n, len(c.versions("ann", d)))
+	}
+	if roots, names := round(3 * time.Hour); !slices.Contains(roots, old) || names == 0 {
+		t.Errorf("after it %v and %d names end", roots, names)
 	}
 }
 

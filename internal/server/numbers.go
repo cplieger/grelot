@@ -44,7 +44,7 @@ func newNumbers(s *Server, version string, look func(context.Context) ([]health.
 	ways := measure.WithValues("via", viaWatcher, viaHook, viaInbox)
 	n := &numbers{
 		all:      measure.NewRegistry("grelot"),
-		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", byCode, "refusal"}),
+		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", byCode, "refusal"}, measure.WithSeed(refusedSignIns()...)),
 		duration: measure.NewLabeledHistogram("http_request_duration_seconds", "How long calls took, by method and route.", seconds, []string{"method", "route"}),
 		posts:    measure.NewLabeledCounter("posts_total", "Posts, by what they were then. What came inside one is not counted.", count, []string{labelKind}, measure.WithValues(labelKind, kindMessage, kindAnswer, kindQuestion, kindWork, kindDocument)),
 		refused:  measure.NewLabeledCounter("posts_refused_total", "Posts that were refused, by reason.", count, []string{"reason"}, measure.WithValues("reason", refusedFull, refusedRate, refusedScope)),
@@ -60,6 +60,17 @@ func newNumbers(s *Server, version string, look func(context.Context) ([]health.
 	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock(), s.most(), troubles(look))
 	build.Set(version)
 	return n
+}
+
+// refusedSignIns are the series that the alarm about them reads. They are there from the start, or the first burst of them would be no
+// increase.
+func refusedSignIns() (all [][]string) {
+	for _, step := range []string{"password", "code"} {
+		for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests} {
+			all = append(all, []string{http.MethodPost, prefix + "/auth/login/" + step, strconv.Itoa(status), ""})
+		}
+	}
+	return all
 }
 
 // stock reads how much there is, at each look.
@@ -134,11 +145,11 @@ func troubles(look func(context.Context) ([]health.Condition, map[string][]strin
 	}, is)
 }
 
-// look has the conditions with the names of the files they can be about. What could not be asked is a condition itself, or the next
-// look has it.
+// look has the conditions with the names of the files they can be about. What nobody can tell now is as it was, or an alarm would be
+// over in the middle of the trouble.
 func (s *Server) look(ctx context.Context) (all []health.Condition, ids map[string][]string, err error) {
 	all, _, _ = s.Conditions(ctx)
-	return all, map[string][]string{"store_file": {store.FileName, store.PeopleName}}, nil
+	return append(all, s.found.asWas(all)...), map[string][]string{"store_file": {store.FileName, store.PeopleName}}, nil
 }
 
 // Metrics serves the numbers.
@@ -150,9 +161,12 @@ func (n *numbers) called(m httpserver.RequestMetric) {
 	n.duration.Observe(m.Latency.Seconds(), m.Method, m.Path)
 }
 
+// due notes by when the next round has to be over.
+func (n *numbers) due(now time.Time) { n.deadline.Set(float64(now.Add(2 * beat).Unix())) }
+
 // round notes how a round of the clock went, and by when the next one has to be over.
 func (n *numbers) round(now time.Time, well bool) {
-	n.deadline.Set(float64(now.Add(2 * beat).Unix()))
+	n.due(now)
 	if !well {
 		n.failed.Inc()
 		return

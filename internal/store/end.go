@@ -46,13 +46,26 @@ func (w work) unreadIn(ctx context.Context, root int64) ([]rule.Unread, error) {
 	}, stillToRead, root)
 }
 
-// endOf is when a root ends. One whose time ran already when somebody made a time shorter stays for [rule.Regret] from then.
+// endOf is when a root ends. One whose time ran already when somebody made a time shorter stays for now, see [work.reprieve].
 func (w work) endOf(r *rule.Root) (time.Time, bool) {
 	end, ends := r.Ends(&w.keep)
-	if grace := at(w.shortened).Add(rule.Regret); ends && !r.From().After(at(w.shortened)) && end.Before(grace) {
-		end = grace
+	if until := at(w.reprieve()); ends && !r.From().After(at(w.spared)) && end.Before(until) {
+		end = until
 	}
 	return end, ends
+}
+
+// reprieve is until when at least everything stays that is from before [work.spared]: for a day after the save that made a time
+// shorter. The library gives a second day after a start of the server, and says only while it lasts, so on that one it is an hour more
+// each time that somebody looks.
+func (w work) reprieve() int64 {
+	switch day := w.spared + millis(rule.Regret); {
+	case w.spared == 0:
+		return 0
+	case w.now < day:
+		return day
+	}
+	return w.now + millis(time.Hour)
 }
 
 // reckon works out anew when a root ends. Whatever changes something in a root

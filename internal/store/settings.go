@@ -72,6 +72,9 @@ func (s span) check(f settings.Findings, v int64) {
 	}
 }
 
+// sectionKeeping is the name of [Keeping] among the sections.
+const sectionKeeping = "keeping"
+
 // The fields of [Keeping].
 const (
 	fieldMessage  = "message_days"
@@ -113,7 +116,7 @@ func NewSettings() *Settings {
 	s := &Settings{
 		General: settingsapi.General(),
 		Keeping: &settings.Section[Keeping]{
-			Name: "keeping",
+			Name: sectionKeeping,
 			Default: func() Keeping {
 				d, days := rule.Default, func(d time.Duration) int64 { return int64(d / (24 * time.Hour)) }
 				return Keeping{days(d.Message), days(d.Everyone), days(d.Work), days(d.Left), days(d.Version), int64(d.Name / time.Hour), days(d.Waits)}
@@ -304,8 +307,8 @@ func (w work) moveWaits(ctx context.Context, by time.Duration, most, least int64
 	return w.runIf(ctx, err, "update names set until_at = a.ends_at from agents a where a.id = names.agent and a.name = names.name and a.ended_at is not null and a.ends_at > ?1", w.now)
 }
 
-// Resettle works out anew when everything ends, in the save that has changed how long things stay. When that makes one of the
-// times shorter, nothing that is there ends within [rule.Regret] of it.
+// Resettle works out anew when everything ends, in the save that has changed how long things stay. When that has made one of the
+// times shorter, the library has written it down before, and nothing that is there ends for now, see [work.reprieve].
 func (s *Store) Resettle(ctx context.Context, tx *sqlitestore.Tx) error {
 	w := s.work(tx)
 	if _, err := w.begin(ctx, s.gap); err != nil {
@@ -319,20 +322,15 @@ func (s *Store) Resettle(ctx context.Context, tx *sqlitestore.Tx) error {
 }
 
 func (w *work) resettle(ctx context.Context, was rule.Keeping) error {
-	err := w.apply(ctx, &w.keep)
-	var grace int64
-	if w.keep.Shorter(&was) {
-		w.shortened, grace = w.now, w.now+millis(rule.Regret)
-		err = w.runIf(ctx, err, "update clock set shortened_at = ?, thinned_at = ?", w.now, grace)
-	}
-	most := func(d time.Duration) int64 { return max(w.now+millis(d), w.shortened+millis(rule.Regret)) } // no longer than from now on, but for a day that was promised
+	err, grace := w.apply(ctx, &w.keep), w.reprieve()
+	most := func(d time.Duration) int64 { return max(w.now+millis(d), grace) } // no longer than from now on, but for a day that was promised
 	names := w.keep.ForNames()
 	err = w.runIf(ctx, err, "update agents set ends_at = max(min(ends_at + ?1, ?2), ?3) where ended_at is null and id > 1", millis(names-was.ForNames()), most(names), grace)
 	if err == nil {
 		waits := w.keep.ForWaits()
 		err = w.moveWaits(ctx, waits-was.ForWaits(), most(waits), grace)
 	}
-	err = w.runIf(ctx, err, endLeft, millis(w.keep.Left), w.shortened, millis(rule.Regret))
+	err = w.runIf(ctx, err, endLeft, millis(w.keep.Left), w.spared, grace)
 	if err != nil {
 		return err
 	}

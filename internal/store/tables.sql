@@ -210,7 +210,6 @@ create table clock(
   ran_at integer not null,
   wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
   thinned_at integer, -- when the older versions of documents were last thinned out
-  shortened_at integer not null default 0, -- when somebody last made one of the times shorter: nothing from before it ends within a day of it
   keeping text, -- how long things stay by what the ends were worked out with, null for the times at first
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))

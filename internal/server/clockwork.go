@@ -20,7 +20,11 @@ const (
 	again = 15 * time.Minute
 )
 
-// Healthz answers whether the clockwork runs, and can save. It may miss two beats.
+// lease is how long the last round without a fault may be ago. The clockwork may miss two beats.
+const lease = 3 * beat
+
+// Healthz answers whether somebody can come in, the store saves, and what is due is done: a round that fails again and again is no
+// round.
 func (s *Server) Healthz() http.Handler {
 	if s.store == nil {
 		return health.CheckHandler(health.Check{Name: condNotOpen, Reason: notOpen})
@@ -28,13 +32,17 @@ func (s *Server) Healthz() http.Handler {
 	if s.people == nil {
 		return health.CheckHandler(health.Check{Name: condPeople, Reason: peopleGone})
 	}
-	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
+	is := func(well func() bool) health.Signal { return health.SignalFunc(well) }
 	return health.CheckHandler(
+		health.Check{Name: condPeople, Signal: is(func() bool { return !s.unread.Load() }), Reason: "nobody can read the file with the account and the keys, so nobody can call, and nothing ends meanwhile"},
 		health.Check{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
-		health.Check{Name: condKey, Signal: health.SignalFunc(func() bool { return !s.keyGone }), Reason: keyGone},
-		health.Check{Name: condClock, Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
+		health.Check{Name: condKey, Signal: is(func() bool { return !s.keyGone }), Reason: keyGone},
+		health.Check{Name: condClock, Signal: is(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
 	)
 }
+
+// late says that no round has ended without a fault for as long as [lease], also while one hangs.
+func (s *Server) late() bool { return s.now().Sub(*s.whole.Load()) > lease }
 
 // Readyz answers whether the server takes calls and does what they ask.
 func (s *Server) Readyz() http.Handler {
@@ -52,33 +60,24 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
 // watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small. While nobody has an
-// account it does nothing of all that: the first save after it gives the time back.
+// account, or nobody can tell, it does nothing of all that: the first save after it gives the time back.
 func (s *Server) Run(ctx context.Context) error {
 	if s.store == nil || s.people == nil {
 		err := s.notice(ctx)
 		<-ctx.Done()
 		return err
 	}
+	s.numbers.due(s.now()) // the first round can hang too
 	t := time.NewTicker(beat)
 	defer t.Stop()
-	for !s.inhabited(ctx) {
-		if err := s.untilBeat(ctx, t); err != nil || ctx.Err() != nil {
-			return err
-		}
-	}
-	nights, stop := context.WithCancel(ctx)
-	defer stop()
-	go s.nights(nights) // nothing waits for it: it can wait for a backup on a share that is silent
-	if s.calls != nil {
-		over := make(chan struct{})
-		go func() {
-			defer close(over)
-			s.nightly(nights, s.calls.Night)
-		}()
-		defer func() { stop(); <-over }()
-	}
+	var nights nightWork
+	defer nights.end()
 	for {
-		s.pass(ctx)
+		if s.pass(ctx) {
+			nights.begin(ctx, s)
+		} else {
+			nights.stop()
+		}
 		if err := s.untilBeat(ctx, t); err != nil || ctx.Err() != nil {
 			return err
 		}
@@ -95,42 +94,96 @@ func (s *Server) untilBeat(ctx context.Context, t *time.Ticker) error {
 	return nil
 }
 
-// inhabited says that somebody has an account. Without one a round of the clock is what is wrong, and nothing else.
-func (s *Server) inhabited(ctx context.Context) bool {
-	is, err := s.people.Inhabited(ctx)
-	if is || ctx.Err() != nil {
-		return is
+// pass is one round, and says whether somebody has an account. Without one, or when nobody can tell, a round is what is wrong, and
+// nothing else.
+func (s *Server) pass(ctx context.Context) (inhabited bool) {
+	inhabited, err := s.people.Inhabited(ctx)
+	if ctx.Err() != nil { // the server stops
+		return false
 	}
-	if err = errors.Join(err, s.notice(ctx)); err != nil {
+	s.unread.Store(err != nil)
+	if inhabited {
+		err = s.ends(ctx)
+	} else if err == nil {
+		s.clock.Set(true)
+	}
+	if ctx.Err() != nil {
+		return false
+	}
+	now := s.now()
+	if err == nil {
+		s.whole.Store(&now)
+	} else {
 		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
 	}
-	s.numbers.round(s.now(), err == nil)
-	s.clock.Set(err == nil)
-	return false
+	s.numbers.round(now, err == nil)
+	if err := s.notice(ctx); err != nil && ctx.Err() == nil {
+		s.log.WarnContext(ctx, "status.read.failed", "error", err.Error())
+	}
+	return inhabited
 }
 
-// pass is one round. Whether the server is well hangs on its first save alone: one thing that cannot end, of thousands, is said
-// in the log, and in the time of the last round without a fault.
-func (s *Server) pass(ctx context.Context) {
+// ends does what is due.
+func (s *Server) ends(ctx context.Context) error {
 	err := s.store.Beat(ctx)
-	saves := err == nil
+	s.clock.Set(err == nil)
 	_, nameErr := s.store.EndNames(ctx)
 	workErr := s.store.Due(ctx)
 	roots, rootErr := s.store.Sweep(ctx)
 	if len(roots) > 0 {
 		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
 	}
-	err = errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
-	s.faulty.Store(err != nil)
-	err = errors.Join(err, s.notice(ctx))
-	switch {
-	case ctx.Err() != nil: // the server stops
+	return errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
+}
+
+// nightWork is the work of the nights, which stops while nobody has an account.
+type nightWork struct {
+	cancel context.CancelFunc
+	made   chan struct{} // closed when no backup is being made any more
+	over   chan struct{} // closed when nothing of it runs any more
+}
+
+// begin has it run, unless it does, or that of before has not ended yet.
+func (n *nightWork) begin(ctx context.Context, s *Server) {
+	if n.cancel != nil {
 		return
-	case err != nil:
-		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
 	}
-	s.numbers.round(s.now(), err == nil)
-	s.clock.Set(saves)
+	if n.over != nil {
+		select {
+		case <-n.over:
+		default:
+			return
+		}
+	}
+	ctx, n.cancel = context.WithCancel(ctx)
+	made, over := make(chan struct{}), make(chan struct{})
+	n.made, n.over = made, over
+	go func() {
+		defer close(made)
+		if s.calls != nil {
+			s.nightly(ctx, s.calls.Night)
+		}
+	}()
+	go func() {
+		defer close(over)
+		s.nights(ctx)
+		<-made
+	}()
+}
+
+func (n *nightWork) stop() {
+	if n.cancel != nil {
+		n.cancel()
+		n.cancel = nil
+	}
+}
+
+// end waits for a backup under way alone: the rest can wait for one on a share that is silent.
+func (n *nightWork) end() {
+	n.stop()
+	if n.made != nil {
+		<-n.made
+	}
 }
 
 // untilNight is how long it is from now to the night after a time. It is over at once when the clock was set back since.

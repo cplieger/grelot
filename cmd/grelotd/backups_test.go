@@ -243,6 +243,27 @@ func TestStore_lost(t *testing.T) {
 	}
 }
 
+// "The whole text stands only when nobody has confirmed the settings of the store that lies there now."
+func TestRestore_saysWhatCounts(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	r.register("ann")
+	r.stop()
+	name := saved(t, r.dir)
+	for _, c := range []struct {
+		does []string
+		asks bool
+	}{
+		{[]string{"restore", strings.Replace(name, "grelot-", "grelot-accounts-", 1)}, false},
+		{[]string{"restore", name}, true},
+		{[]string{"back"}, false}, // to the store of before, which somebody has confirmed
+	} {
+		if said := done(t, r.dir, append([]string{"store"}, c.does...)...); strings.Contains(said, "Nothing ends and no backup is removed until you have confirmed") != c.asks || strings.Contains(said, "saved") {
+			t.Errorf("%v says\n%s", c.does, said)
+		}
+	}
+}
+
 // A store that is lost before there was a backup of it is no first start: the server's own key says so.
 func TestStore_lostWithoutABackup(t *testing.T) {
 	t.Parallel()

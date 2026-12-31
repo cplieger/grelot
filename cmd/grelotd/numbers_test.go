@@ -16,8 +16,8 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// numbers are those of the server's own, but for the calls and what grows with the time.
-func (r *running) numbers() map[string]float64 {
+// page is what /metrics says.
+func (r *running) page() string {
 	r.t.Helper()
 	resp, err := http.Get(r.ops + "/metrics")
 	if err != nil {
@@ -28,8 +28,15 @@ func (r *running) numbers() map[string]float64 {
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	return string(page)
+}
+
+// numbers are those of the server's own, but for the calls and what grows with the time.
+func (r *running) numbers() map[string]float64 {
+	r.t.Helper()
 	all := map[string]float64{}
-	for line := range strings.Lines(string(page)) {
+	var err error
+	for line := range strings.Lines(r.page()) {
 		name, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		is, ours := strings.CutPrefix(name, "grelot_")
 		if !ours || strings.HasPrefix(is, "http_") || strings.Contains(is, "_seconds_") || strings.HasSuffix(is, "_seconds") {

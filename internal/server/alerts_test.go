@@ -4,6 +4,7 @@ package server
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
 )
 
@@ -21,7 +23,9 @@ func TestAlerts(t *testing.T) {
 	defer l.end()
 	alertrules.CheckPromQL(t, "../../alerts", alertrules.PromQL{
 		Build: func(_ testing.TB, look alertrules.ConditionRead) *measure.Registry {
-			return newNumbers(l.Server, "test", look).all
+			n := newNumbers(l.Server, "test", look)
+			n.called(httpserver.RequestMetric{Method: "POST", Path: "/api/items", Status: http.StatusInternalServerError}) // a fault makes its series
+			return n.all
 		},
 		Read: l.look, Codes: codes,
 		Released: map[string]string{

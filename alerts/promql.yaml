@@ -58,9 +58,10 @@ groups:
         annotations:
           summary: "grelot saves nothing"
           description: >
-            The disk or SQLite refuses each save, or nobody knows how
-            the last one ended. Posts are refused. Look at the disk,
-            then start grelot again.
+            Posts are refused, and agents can still read. The
+            condition.began line in the log says what helps. Do not start
+            grelot again while the folder of its store is gone, or
+            nobody can read either.
 
       # What the server counts itself, so the rule and the server never differ.
       - alert: GrelotStoreNearlyFull
@@ -134,14 +135,14 @@ groups:
 
       - alert: GrelotClockFailing
         expr: grelot_condition{code="clock_failing"} == 1
-        for: 15m
+        for: 1m
         labels:
           severity: warning
         annotations:
           summary: "some names or messages of grelot do not end"
           description: >
-            A round of the clock could not do all that was due. The
-            clock.pass.failed line names what failed.
+            For three minutes no round of the clock has done all that
+            was due. The clock.pass.failed line names what failed.
 
       # The second arm sees a route's first server error. A series created
       # by its first error has no earlier sample, so increase() reads 0 for
