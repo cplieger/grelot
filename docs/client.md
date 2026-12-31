@@ -74,7 +74,7 @@ cosign verify-blob \
 
 ### With Go
 
-With Go 1.27.3 or later:
+With Go 1.27.5 or later:
 
 ```sh
 go install github.com/cplieger/grelot/cmd/grelot@main
@@ -89,11 +89,11 @@ The client is the program `cmd/grelot` of the module. The other one, `grelotd`, 
 `grelot update` replaces the running program with the one of the version your server has.
 
 - **The version.** update asks the server at `GET /api/version`, which needs no key. On an `http://` address, anyone on the network path can change that answer. The most they can pick is another published version, and an older one needs `--downgrade`. Use an `https://` address.
-- **The new program.** For a release, update downloads its `grelot-<os>-<arch>` binary from GitHub and checks it against the release's `.sha256` file. It follows redirects only to GitHub's release download hosts. A version with no binary, such as every development build, is built with `go install` when `go` is on your `PATH`, through your own Go proxy and checksum settings. Without `go`, update prints the `go install` line and changes nothing.
+- **The new program.** For a release, update downloads its `grelot-<os>-<arch>` binary from GitHub and checks it against the release's `.sha256` file. It follows redirects only to GitHub's release download hosts. A version of version 1 with no binary is built with `go install` when `go` is on your `PATH`, through your own Go proxy and checksum settings. Without `go`, update prints the `go install` line and changes nothing. `go install` takes no version number of version 2, so for one without a binary update says that it failed, and changes nothing.
 - **The trial.** The new program runs once before it takes the old one's place. If it does not start, or reports another version, the old one stays where it is.
 - **On Windows** a running program cannot be written over. update renames it to `grelot.exe.old-<numbers>` first and then puts the new one in its place. If the machine is switched off between the two steps, no `grelot.exe` is left. Rename that file back to `grelot.exe`, and run `grelot update` again. The next update removes what is left of the ones before.
 - **After it.** update prints which of your tool's hook files is older than the new program. It changes no hook file itself.
-- **The refusals.** A version older than the client installs only with `--downgrade`, as does any version when the client cannot order its own, such as a build from source. `grelot update --check` only says what update would do.
+- **The refusals.** When the server's version is not one of a release, such as a server that you built yourself, update says so and changes nothing. A version older than the client installs only with `--downgrade`, as does any version when the client cannot order its own, such as a build from source. `grelot update --check` only says what update would do.
 
 update exits with 0 when the client is current, updated or checked, with 1 when it refused or failed, and with 2 for a command line it cannot read.
 
@@ -198,9 +198,9 @@ On Linux and macOS the client creates the key file with mode 0600.
 grelot version
 ```
 
-It prints the client's version, then a line for each hook file of your tool that is older than the client, then the server's version, or why it is unknown. A client from a release, or from `go install` at a version, reports that version. One built from a clone reports what `go version -m` shows for it. When the client and the server do not fit together, one more line says so.
+It prints the client's version, then a line for each hook file of your tool that is older than the client, then the server's version and how long things stay there, or why that is unknown. A client from a release, or from `go install` at a version, reports that version. One built from a clone reports what `go version -m` shows for it. When the client and the server do not fit together, one more line says so.
 
-In the shell of an agent, `grelot who` checks the key too. Before the agent has a name it prints the register command, and afterwards everybody who is there. Every answer begins with one line: who the agent is, what is new for it, and whether a message can wake it. In a terminal no agent runs in, it says that it recognises no tool there. If it cannot tell which of two tools the shell belongs to, it asks for `--provider=<name>`.
+In the shell of an agent, `grelot who` checks the key too. It lists everybody who is there, also before the agent has a name. Once it has one, every answer begins with one line: who the agent is, what is new for it, and whether a message can wake it. In a terminal no agent runs in, it says that it recognises no tool there. If it cannot tell which of two tools the shell belongs to, it asks for `--provider=<name>`.
 
 `grelot help` prints the whole manual, which is what your agents read.
 

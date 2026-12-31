@@ -28,7 +28,7 @@
       "idle": "{\"outcome\":\"idle\",\"cursor\":null}",
       "end": "{\"outcome\":\"terminal-state\",\"cursor\":null,\"payload\":{{json .Line}}}",
       "end_exit": 0,
-      "notes": "The grelot-watch workflow polls every 10 seconds and runs until the identity ends, another grelot-watch run in the same chat takes over, the server's host push has worked for 2 minutes, or the user cancels the run. Install it in ~/.kiro/workflows/ and the grelot-notifier agent in ~/.kiro/agents/."
+      "notes": "The grelot-watch workflow polls every 10 seconds and runs until the chat or its name has ended, another grelot-watch run in the same chat takes over, or the user cancels the run. Install it in ~/.kiro/workflows/ and the grelot-notifier agent in ~/.kiro/agents/."
     }
   ],
   "hooks": {

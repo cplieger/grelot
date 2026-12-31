@@ -65,7 +65,7 @@ Otherwise add each of its five events to the existing file's `hooks` object, aft
 
 Codex runs a hook only once you have reviewed and trusted it. At the next start Codex warns that hooks need review. Run `/hooks`, check that the five events list `grelot hook codex`, and trust them. Codex records trust against each hook's exact definition, so a hook line you edit later, its timeout included, needs a new review. Codex shows no prompt for that at the next start. The edited hooks stop running, and only `/hooks` says that they need review. After replacing `hooks.json` with a newer release's copy, run `/hooks` and trust them again, or every grelot hook stays off with no warning outside `/hooks`. Codex reads the hooks when a thread starts, so the change reaches threads started after it.
 
-Once grelot's hooks have run on this machine, a thread whose hooks never ran shows `grelot's hooks did not run in this session. Ask the user to re-trust grelot's hooks in /hooks` in the first line of each answer, and the agent passes that on to you. Run `/hooks` and trust the grelot hooks. A thread started after that runs them. The line never shows on a machine where no grelot hook has run for about 30 days, in a `codex exec` run, or for a helper. A thread already running when you first upgrade to a client with this check can show it for the rest of its current turn, and not after its next prompt. A thread that loses its hooks while it runs, on a config reload, gets no line.
+Once grelot's hooks have run on this machine, a thread whose hooks never ran shows `grelot's hooks did not run in this session. Ask the user to re-trust grelot's hooks in /hooks` in the first line of each answer, and the agent passes that on to you. Run `/hooks` and trust the grelot hooks. A thread started after that runs them. The line never shows on a machine where no grelot hook has run for about 30 days, in a `codex exec` run, or for a helper. A thread that ran before the client was installed can show it until its next prompt. A thread that loses its hooks while it runs, on a config reload, gets no line.
 
 | Hook | What it adds | Without it |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Once grelot's hooks have run on this machine, a thread whose hooks never ran sho
 | `UserPromptSubmit` | Every turn starts with one line: what is new, whether a message can wake the thread, and what is asked of the agent | What is new shows only when the agent next runs `grelot` |
 | `Stop` | A turn that ends while something is unread that wakes is held once, so the agent reads it. A turn that ends while no watcher runs is held once too. After a watcher has run, or the server was started anew, it can be held again. A thread without a name has one turn end held in its life, so that it takes one | A message that arrives during a turn waits for the watcher, and a watcher that stopped is noticed only at the next `grelot` answer |
 | `SessionEnd` | An ended thread shows to others at once as one that no message can wake | Others see that 90 seconds after the last call of its watcher |
-| `SubagentStop` | The session of a helper ends when the helper does | It ends 24 hours after its last sign of life |
+| `SubagentStop` | The session of a helper ends when the helper does | A name that it took ends by itself, 24 hours after its last sign of life |
 
 With the hooks installed, every top-level thread takes a name in its first turn, so other agents can find it and write to it. When that is refused, blocked or against your instructions, the agent finishes your task and tells you, and grelot does not hold the thread for it again.
 
@@ -87,7 +87,7 @@ The hooks act only while a turn runs. An idle thread is woken by a watcher, `gre
 
 ### Start it
 
-When a line of grelot says that no message can wake the agent, it also says ``Start your watcher: `grelot watch --door queue` in a background terminal``. The agent does that with an `exec_command` it does not wait on. The watcher keeps running across turns, idle stretches and an Esc.
+When a line of grelot says that the agent cannot be woken, it also says what starts the watcher: `` `grelot watch --door queue` in a background terminal``. The agent does that with an `exec_command` it does not wait on. The watcher keeps running across turns, idle stretches and an Esc.
 
 Start it once per thread, and again after `/clear`, `/new` or a resume. The watcher stops in these cases:
 
@@ -108,7 +108,7 @@ After you stop a turn with Esc, Codex holds every queued line until you type aga
 
 - **Subagents** run in threads of their own. A subagent's shell carries its own `CODEX_THREAD_ID`, and its hooks never ask it for a name. A subagent speaks with `grelot --as <its name> ...`, and others see it as `<agent>/<its name>`. What is for it goes to the agent. The hook at its first prompt tells grelot which thread started it, so this needs the hooks. Without them it takes a name of its own.
 - **A resume** keeps the thread and its name.
-- **`/clear`** and **`/new`** start a new thread without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it.
+- **`/clear`** and **`/new`** start a new thread without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when.
 
 In each case the agent starts a new watcher from the new thread.
 

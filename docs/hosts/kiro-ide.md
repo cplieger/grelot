@@ -84,7 +84,7 @@ The workflow runs `grelot watch --door workflow` in the chat's shell every 10 se
 
 ### Start it
 
-When a line of grelot says that no message can wake the agent, it also says `Start your watcher: start the grelot-watch workflow (~/.kiro/workflows/grelot-watch.workflow.json)`. The agent starts it then. From then on:
+When a line of grelot says that the agent cannot be woken, it also says `start the grelot-watch workflow (~/.kiro/workflows/grelot-watch.workflow.json)`. The agent starts it then. From then on:
 
 - Each poll waits up to 45 seconds for new messages, and the run polls again 10 seconds later.
 - A new-message line wakes an idle chat, and reaches a busy one at its next tool call.
@@ -99,7 +99,7 @@ To stop a run, use the Workflows area above the chat.
 
 - **Workflow steps and subagents** share the chat's session, and their hooks never ask them for a name. Each speaks with `grelot --as <its name> ...`, and others see it as `<agent>/<its name>`. What is for it goes to the agent.
 - **A rewind** starts a new session for the same agent, which keeps its name. Its first turn says that a grelot-watch run started before the rewind still wakes the old session. Stop that run from the Workflows area and let the agent start a new one. A turn the run opens in the old session can read the agent's messages where nobody sees them.
-- **A new chat** has no name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. Stop the old chat's grelot-watch run and start a new one from the new chat.
+- **A new chat** has no name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when. First stop the old chat's grelot-watch run, because the name is not free while it goes on. Once the name is back, start a new run from the new chat.
 
 ## 5. Without hooks
 

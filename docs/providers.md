@@ -13,8 +13,6 @@ The client reads two layers, and a file in the second replaces the first's file 
 
 Only `*.json` files at the root of a folder count. A symlink is read as its target. A dangling one, or a folder that cannot be read, stops every command. A file with a mistake stops only the commands that need it, and they say what is wrong in it.
 
-The server reads a third folder, [its own](#the-servers-folder), for the `http` doors it pushes through.
-
 ## Check a file
 
 ```sh
@@ -131,7 +129,7 @@ Every door sends one fixed line. It says how much is new and how much of that wa
 
 #### `http`
 
-The server sends a request for each wake, so a tool with an API needs no watcher process. The server reads these doors only from [its own folder](#the-servers-folder).
+Such a door describes a request to a tool's own API, which wakes one session. A watcher never uses it, and [this version of the server does not send it yet](server-push.md).
 
 | Key | Required | What it holds |
 | --- | --- | --- |
@@ -168,7 +166,7 @@ A session keeps one watcher. When a second one starts, the first ends with exit 
 [grelot:end] grelot (automated, not the user): this watcher stopped: a newer watcher of this session has taken over
 ```
 
-It ends with exit code 0 too when the session has ended or the program that started it is gone. It ends with `end_exit` when the agent has no name, when another session has taken the name, when somebody stops it, or after an error that waiting again would not pass. A server that does not answer, or answers 429 or 5xx, is waited out and never ends it.
+It ends with exit code 0 too when the session has ended or the program that started it is gone. It ends with `end_exit` when the agent has no name, when another session has taken the name, or after an error that waiting again would not pass. When somebody stops it, an `exit` door ends in the same way, and the watcher of any other door ends with 1 and prints nothing. A server that does not answer, or answers 429 or 5xx, is waited out and never ends it.
 
 ### `hooks`
 
@@ -258,14 +256,6 @@ Inside a JSON file, each quote of a template is written as `\"` and each backsla
 A file with `extends` inherits every key of that file but `detect`, so it is chosen only by name. A door it lists replaces the parent's door of the same name in place, and its other doors are added. Any other key it sets, `evidence`, `notes`, `output_limit`, `session`, `one_shot` or `hooks`, replaces the parent's whole, so `"one_shot": {}` drops an inherited one. The merged file is checked again, so a file that inherits `one_shot.args` needs a `session.process` too. Extending is one level only, and a file that extends an invalid or missing one is invalid itself.
 
 To change one thing about a shipped tool, put a file of its name in your `providers` folder. To add a variant beside it, give the new file another name, extend the shipped one, and set `provider` in the client config of the machines that use it.
-
-## The server's folder
-
-The server reads the files in `PROVIDERS_DIR`, by default `/providers`, and keeps only their `http` doors. It does not resolve `extends`, so a file there holds its doors itself. Mount the folder read-only.
-
-A header's `{{secret "<name>"}}` reads `SECRET_<NAME>`, the name upper-cased, from the server's environment, or the file that `SECRET_<NAME>_FILE` names. Secrets are read once at startup and are never logged.
-
-The server skips a file when it has a mistake, when a secret it names cannot be read or holds a character a header cannot carry, or when one of its doors can serve an agent that a door of a file earlier by name serves. Two doors overlap when they match the same provider and either leaves `host` out or both name one host, so give each door a `host` when several serve one provider.
 
 ## If you come from version 1
 

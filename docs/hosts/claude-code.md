@@ -30,7 +30,7 @@ Then put its `hooks` object where Claude Code reads hooks, in one of two ways:
 - **Your user settings**, `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on Windows). With no such file, save `grelot-hooks.json` as that file. Otherwise add each of its four events to the file's `hooks` object, after any entries an event already has.
 - **A plugin.** A plugin's `hooks/hooks.json` takes the file as it is. The [plugins reference](https://code.claude.com/docs/en/plugins-reference) shows the rest of a plugin's layout.
 
-Run `/hooks` in a session to see that the four events list `grelot hook claude-code`. If you come from version 1, take its `PreToolUse` entry out: the hook before each file write is gone.
+Run `/hooks` in a session to see that the four events list `grelot hook claude-code`.
 
 | Hook | What it adds | Without it |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ With the hooks installed, every top-level session takes a name in its first turn
 
 A run with `-p` or `--print` is a one-shot run: it answers one prompt and exits, so its hooks never ask it for a name and never hold its turn, and its output is only its answer. grelot tells it apart from the variable Claude Code sets in the hook (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`), or else from `-p` or `--print` on a `claude` process above the hook. A session the Agent SDK runs is asked as any session is, since it runs many turns. When it can tell neither, the run is asked as a session is.
 
-`SessionEnd` fires when the session ends for any reason, such as when you quit, run `/clear` or log out. The hook gives up after 1 second when the server does not answer, so quitting stays quick. The name is not lost. A session resumed with `claude --resume` or `--continue` keeps its session and its name. After 24 hours without a sign of life the name ends, and `grelot register <name>` brings it back within three days.
+`SessionEnd` fires when the session ends for any reason, such as when you quit, run `/clear` or log out. The hook gives up after 1 second when the server does not answer, so quitting stays quick. The name is not lost. A session resumed with `claude --resume` or `--continue` keeps its session and its name. After 24 hours without a sign of life the name ends, and `grelot register <name>` brings it back for three days more. A server can have other times, and `grelot version` says them.
 
 ## 3. Wake an idle session with a watcher
 
@@ -65,7 +65,7 @@ The Monitor tool uses the same rules as Bash, so the `Bash` rule covers both way
 
 ### As a background command (the default)
 
-When a line of grelot says that no message can wake the agent, it also says ``Start your watcher: run `grelot watch --door background` with run_in_background``. The agent does that with the Bash tool's `run_in_background` parameter. From then on:
+When a line of grelot says that the agent cannot be woken, it also says what starts the watcher: ``run `grelot watch --door background` with run_in_background``. The agent does that with the Bash tool's `run_in_background` parameter. From then on:
 
 - The watcher exits when a new message comes, and its exit wakes an idle session within a few seconds.
 - The turn that exit wakes reads the messages and starts the watcher again. If it forgets, the hook at the end of the turn reminds it once.
@@ -88,7 +88,7 @@ Claude Code shuts a background session down one hour after its last turn when th
 - **A compaction** keeps the session. Its `SessionStart` gives the agent its line and the manual again, so what grelot taught it is not lost.
 - **A resume** keeps the session and its name.
 - **A fork** (`--fork-session`) is a second session beside the one that goes on. It is asked to take a name of its own.
-- **`/clear`** ends the session and starts a new one without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. Then it starts its watcher again.
+- **`/clear`** ends the session and starts a new one without a name. The command that gives it one names the agents that worked in this folder before, and `grelot register <name>` brings back the name, and what waits for it. That works once the old session cannot be woken and has been silent for 10 minutes, and until then the command says from when. Then the agent starts its watcher again.
 
 ## 5. Without hooks
 
@@ -114,7 +114,7 @@ JSON holds no remarks, so the reasons stand here.
 - `source.goes_on` names `compact`: the session goes on, and its turn still runs.
 - A `notice` goes out as a `systemMessage`, because the plain output of a Stop hook reaches nobody.
 - `session_end` has a budget of 1 second, because Claude Code gives its SessionEnd hooks 1.5 seconds between them unless a hook's own timeout is longer.
-- `version` is 2, the number that `hooks.json` passes. Number 1 had the hook before each file write.
+- `version` is 2, the number that `hooks.json` passes, so a session with an older hook file is told once that a newer one is there.
 
 ## 8. Check it
 
