@@ -16,7 +16,7 @@ require (
 )
 
 require (
-	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.29 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
