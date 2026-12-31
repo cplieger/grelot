@@ -632,7 +632,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "count by (thread) (sum by (thread, sender) (count_over_time(${stream} |= \"message posted\" | json msg=\"msg\", thread_kind=\"thread_kind\", path=\"path\", sender=\"sender\" | msg=\"message posted\" | label_format thread=`{{ if .path }}{{ .path }}{{ else if eq .thread_kind \"announce\" }}announce{{ else }}direct messages{{ end }}` [$__range])))",
+                        "expr": "count by (thread) (sum by (sender, thread) (count_over_time(${stream} |= \"message posted\" | json msg=\"msg\", thread_kind=\"thread_kind\", path=\"path\", sender=\"sender\" | msg=\"message posted\" | label_format thread=`{{ if .path }}{{ .path }}{{ else if eq .thread_kind \"announce\" }}announce{{ else }}direct messages{{ end }}` [$__range])))",
                         "queryType": "instant",
                         "format": "table"
                       }
