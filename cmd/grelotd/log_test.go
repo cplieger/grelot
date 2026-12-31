@@ -74,12 +74,14 @@ func TestLog_events(t *testing.T) {
 	ann.register("ann", "/workspace/x")
 	ask[wire.Me](ann, "GET", "/api/me", nil)
 	ann.list("at", "/workspace/x", "q", written)
-	for _, path := range []string{"/" + written, "/api/" + written, "/api/items/" + written, "/api/items/77"} {
+	for _, path := range []string{"/api/items/" + written, "/api/items/77", "/wp-login.php", "/api/.env"} {
 		if got, err := ann.send(t.Context(), "GET", path, nil); err != nil || got.status < 400 {
 			t.Errorf("%s: %d, %v", path, got.status, err)
 		}
 	}
-	until(t, "the line of a call says which item", func() bool { return strings.Contains(r.log.String(), `"path":"/api/items/77"`) })
+	for what, path := range map[string]string{"which item a call is about": "/api/items/77", "what a robot tries, for whoever reads the log for that": "/wp-login.php", "that below the calls too": "/api/.env"} {
+		until(t, what, func() bool { return strings.Contains(r.log.String(), `"path":"`+path+`"`) })
+	}
 	quiet("the same session again, and calls that read")
 
 	watching := eve.watch(t.Context(), wire.Wait{StartedAt: time.Now(), WaitMS: 20_000})

@@ -177,11 +177,12 @@ func (s *Server) closed() *httpserver.Site {
 	}
 }
 
-// loggedPath is a call as the log has it: its route with the number of the item, and no text that a caller has put into the address.
+// loggedPath is a call as the log has it: its route with the number of the item, and no other text of a caller. An address of no route
+// is there as it was sent, so that whoever reads the log for robots finds what they try. The library cuts and escapes it.
 func loggedPath(r *http.Request) string {
 	at := strings.Index(r.Pattern, "/")
 	if at < 0 {
-		return "(unmatched)"
+		return r.URL.Path
 	}
 	route, sent := strings.Split(r.Pattern[at:], "/"), strings.Split(r.URL.Path, "/")
 	for i, part := range route {
