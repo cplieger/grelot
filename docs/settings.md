@@ -73,7 +73,7 @@ Only you can change the section `backups`, with a sign-in that is less than 10 m
 
 | Field | What it means |
 | --- | --- |
-| `trusted_proxies` | the address of each reverse proxy in front of the server, such as `172.20.0.5`. The server then takes the address of a visitor from the proxy. `172.20.0.0/16` trusts a whole network, and every device in it can claim to be somebody else |
+| `trusted_proxies` | the address of each reverse proxy in front of the server, such as `192.0.2.5`. The server then takes the address of a visitor from the proxy. `192.0.2.0/24` trusts a whole network, and every device in it can claim to be somebody else |
 | `certificate_path`, `key_path` | the two files of a certificate that another program renews, as the container sees them. The server takes new files by itself. While both are empty it uses its own certificate |
 | `monitoring_names` | the names by which Prometheus may ask on port 29251. An address in numbers needs no entry |
 

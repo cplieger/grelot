@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +32,8 @@ func (r *running) page() string {
 	return string(page)
 }
 
-// numbers are those of the server's own, but for the calls and what grows with the time.
+// numbers are those of the server's own, but for the calls and what grows with the time. The store and the backups have those of
+// their libraries.
 func (r *running) numbers() map[string]float64 {
 	r.t.Helper()
 	all := map[string]float64{}
@@ -39,7 +41,7 @@ func (r *running) numbers() map[string]float64 {
 	for line := range strings.Lines(r.page()) {
 		name, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		is, ours := strings.CutPrefix(name, "grelot_")
-		if !ours || strings.HasPrefix(is, "http_") || strings.Contains(is, "_seconds_") || strings.HasSuffix(is, "_seconds") {
+		if !ours || strings.HasPrefix(is, "http_") || strings.HasPrefix(is, "store_") || strings.HasPrefix(is, "backup_") || strings.Contains(is, "_seconds_") || strings.HasSuffix(is, "_seconds") {
 			continue
 		}
 		if all[is], err = strconv.ParseFloat(value, 64); err != nil {
@@ -53,6 +55,11 @@ func (r *running) numbers() map[string]float64 {
 func TestNumbers(t *testing.T) {
 	t.Parallel()
 	r := start(t, "")
+	for _, line := range []string{`store_saves_total{file="grelot",result="saved"} [1-9]`, `store_file_bytes{file="accounts"} [1-9]`, `store_max_bytes{file="grelot"} [1-9]`, `store_disk_free_bytes [1-9]`, `backup_enabled 1`, `backup_deadline_timestamp_seconds [1-9]`} {
+		if !regexp.MustCompile(`(?m)^grelot_` + line).MatchString(r.page()) {
+			t.Errorf("a new server has no %s", line)
+		}
+	}
 	before := r.numbers()
 	for _, name := range []string{`items{kind="message",state="open"}`, `items{kind="work",state="taken"}`, `posts_total{kind="answer"}`, `posts_refused_total{reason="scope"}`, `nudges_total{attempt="repeat",via="hook"}`, "writes_replayed_total", "nudges_unanswered_total", "clock_failures_total", "questions_to_user", "unread_backlog", "identities_online"} {
 		if v, there := before[name]; !there || v != 0 {

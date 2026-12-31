@@ -34,7 +34,7 @@ func TestSentences_everyCode(t *testing.T) {
 		t.Fatalf("the reference has %d codes", len(codes))
 	}
 	known := map[string]bool{}
-	aboutASignIn := regexp.MustCompile("^(auth|address|factors)_") // of the person, that no key ever hears
+	aboutASignIn := regexp.MustCompile("^(auth|address|factors|reach|certificate)_") // or its settings, that no key ever hears
 	ofAKey := []string{"auth_required", "auth_key_invalid", "auth_https_required", "auth_right_required", "auth_mixed_credentials"}
 	for _, m := range codes {
 		known[m[1]] = true
