@@ -262,7 +262,7 @@ func TestStore_folderGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := wire.NewItem{Path: "/workspace/x", Title: "from meanwhile"}
-	ann.refused("outcome_unknown", "POST", "/api/items", next)
+	ann.refused("store_unavailable", "POST", "/api/items", next)
 	if got := ask[wire.Shown](ann, "GET", itemPath(before, ""), nil).Item; got.Title != "from before" {
 		t.Errorf("what was there reads %+v", got)
 	}
