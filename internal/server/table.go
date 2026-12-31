@@ -171,7 +171,7 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description,
 			Mount:   []string{httpwire.DocumentRow, httpwire.ReferenceRow, httpwire.VersionRow, httpwire.APICatalogRow},
-		}, {Adapter: set, Mount: namesOf(set)}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: needs, Mount: namesOf(needs)}, {Adapter: signIn, Mount: signInRows, Skip: slices.Concat(noLoginService, oneRight, noPage), Admits: true}},
+		}, {Adapter: set, Mount: namesOf(set, noSettings...), Skip: noSettings}, {Adapter: backups, Mount: namesOf(backups)}, {Adapter: needs, Mount: namesOf(needs)}, {Adapter: signIn, Mount: signInRows, Skip: slices.Concat(noLoginService, oneRight, noPage), Admits: true}},
 	}
 	for _, r := range rows() {
 		t.Endpoints = append(t.Endpoints, r.Endpoint)
@@ -180,9 +180,11 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 	return t, guard, nil
 }
 
-func namesOf(a *httpwire.Adapter) (all []string) {
+func namesOf(a *httpwire.Adapter, but ...string) (all []string) {
 	for i := range a.Endpoints {
-		all = append(all, a.Endpoints[i].Name)
+		if name := a.Endpoints[i].Name; !slices.Contains(but, name) {
+			all = append(all, name)
+		}
 	}
 	return all
 }
@@ -235,6 +237,8 @@ var (
 		"auth.oidc.start.signin", "auth.oidc.start.link", "auth.oidc.start.stepup", "auth.oidc.start.confirm", "auth.oidc.callback",
 		"auth.oidc.pending", "auth.oidc.link", "auth.oidc.link.delete", "auth.sso.readiness", "auth.sso.apply",
 	}
+	// noSettings is the check of a file for the settings of the sign-in, which no file changes.
+	noSettings = []string{"signin.import.check"}
 	// oneRight are those for more rights than the one that every key has.
 	oneRight = []string{"auth.apikeys.rights"}
 	// noPage are those by which a password manager finds the page of an account, and there is no page.

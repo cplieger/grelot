@@ -29,7 +29,12 @@ func (h *home) config() store.Config {
 
 func (h *home) backups() *backup.Backups {
 	h.t.Helper()
-	b, err := backup.New(h.config().Backup(func() *sqlitestore.Set { return h.Files() }))
+	b, err := backup.New(h.config().Backup(func() *sqlitestore.Set {
+		if h.Store == nil { // it was never open
+			return nil
+		}
+		return h.Files()
+	}))
 	ok(h.t, err)
 	return b
 }

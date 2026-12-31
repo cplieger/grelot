@@ -89,7 +89,7 @@ The server refuses a save that would close the way you came by, and says which o
 
 ## After a restore
 
-A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds for a new store beside older backups. `GET /api/status` has the condition `settings_unconfirmed` until then.
+A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds after `store back`, and for a new store beside older backups. `GET /api/status` has the condition `settings_unconfirmed` until then.
 
 1. [Sign in](#sign-in-from-a-terminal), and read what the server goes by. The list also says in `deletes` how many things would be gone, and how old the oldest is.
 
@@ -116,6 +116,6 @@ After that, everything that is there stays for one more day. So you can still pu
 
 ## Move the settings to another server
 
-`GET /api/settings/export` gives one file with all settings, and `POST /api/settings/import` takes it. The sections `backups` and `log` belong to each server, so a file does not change them.
+`GET /api/settings/export` gives one file with all settings, and `POST /api/settings/import` takes it. `POST /api/settings/import/check` with the same file says what it would change, and changes nothing. The sections `backups` and `log` belong to each server, so a file does not change them.
 
 `GET /api/settings/changes` says who changed which field and when. A machine stands there by the label of its key.

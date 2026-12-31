@@ -189,6 +189,7 @@ var sentences = map[string]any{
 	"right_missing":             "this needs a right that the key of this machine does not have",
 	"upload_over_cap":           "this is larger than the server takes at once",
 	"secret_in_the_open":        "this would keep a secret where everybody can read it",
+	"secret_without_key":        "the server has no key that it can use, so it keeps no password{nothing}. Tell the user",
 	"store_damaged":             "the server cannot read its own data{nothing}. Tell the user",
 
 	"wire_mismatch":               noFit,

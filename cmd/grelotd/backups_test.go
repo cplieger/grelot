@@ -256,7 +256,7 @@ func TestRestore_saysWhatCounts(t *testing.T) {
 	}{
 		{[]string{"restore", strings.Replace(name, "grelot-", "grelot-accounts-", 1)}, false},
 		{[]string{"restore", name}, true},
-		{[]string{"back"}, false}, // to the store of before, which somebody has confirmed
+		{[]string{"back"}, true}, // what was new in the store of then can be old by now
 	} {
 		if said := done(t, r.dir, append([]string{"store"}, c.does...)...); strings.Contains(said, "Nothing ends and no backup is removed until you have confirmed") != c.asks || strings.Contains(said, "saved") {
 			t.Errorf("%v says\n%s", c.does, said)

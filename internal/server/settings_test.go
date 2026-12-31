@@ -114,7 +114,8 @@ func (l *lab) settingsCases() (all []httpwiretest.Case) {
 	return append(all, httpwiretest.Case{Row: "settings.sections", Request: l.request("ann", "GET", "/api/settings/sections", nil)},
 		httpwiretest.Case{Row: "settings.changes", Request: l.request("ann", "GET", "/api/settings/changes", nil)},
 		httpwiretest.Case{Row: "settings.export", Request: l.request("ann", "GET", "/api/settings/export", nil)},
-		httpwiretest.Case{Row: "settings.import", Request: l.request("ann", "POST", "/api/settings/import", json.RawMessage(`{"app":"another"}`))})
+		httpwiretest.Case{Row: "settings.import", Request: l.request("ann", "POST", "/api/settings/import", json.RawMessage(`{"app":"another"}`))},
+		httpwiretest.Case{Row: "settings.import.check", Request: l.request("ann", "POST", "/api/settings/import/check", json.RawMessage(`{"app":"another"}`))})
 }
 
 // "A key as well as a person, but not what deletes": refused at that field alone, in a save and in a file.

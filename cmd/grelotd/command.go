@@ -66,8 +66,8 @@ func then(ctx context.Context, c store.Config, args []string, stdout, stderr io.
 	return storecmd.Done
 }
 
-// goesBy says what counts after a restore: the settings came with it, and somebody has to have seen them before anything ends. Where
-// somebody has, as in a store from before a restore, or when the accounts alone came back, there is nothing to say.
+// goesBy says what counts after a restore or a way back: the settings came with it, and somebody has to have seen them before anything
+// ends. Where somebody has, as when the accounts alone came back, there is nothing to say.
 func goesBy(ctx context.Context, c store.Config, out io.Writer) {
 	const ask = "Nothing ends and no backup is removed until you have confirmed that the settings are right. Start the server, sign in, and see docs/settings.md, \"After a restore\".\n"
 	k, b, confirmed, err := c.Chosen(ctx)
