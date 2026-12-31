@@ -31,21 +31,20 @@ RUN apk add --no-cache spdx-licenses-text \
     && printf '/etc/ssl/certs/ca-certificates.crt is under the Mozilla Public License 2.0.\nSource: https://gitlab.alpinelinux.org/alpine/ca-certificates/-/tree/%s\n' \
       "$version" >"$dir/SOURCE"
 
-# The store's directory for the scratch stage, owned by the runtime user.
-RUN mkdir -p /outfs/data
+# A named volume and a tmpfs take the mode of the folder they cover, so it is open to
+# whatever user the container runs as. The store's own folder in it is closed.
+RUN mkdir -p /out/data
 
 FROM scratch
 
 # CA bundle for a provider door that pushes over https.
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder --chown=65532:65532 --chmod=700 /outfs/data /data
 COPY --from=builder --chmod=755 /grelotd /grelotd
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
+COPY --from=builder --chmod=1777 /out/data /data
 
 USER 65532:65532
-VOLUME /data
 EXPOSE 29251 29252
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
     CMD ["/grelotd", "health"]
 ENTRYPOINT ["/grelotd"]
-CMD ["serve"]

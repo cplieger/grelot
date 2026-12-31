@@ -181,7 +181,10 @@ func (a agent) settings(v any) {
 		err = os.MkdirAll(filepath.Dir(file), 0o700)
 	}
 	if err == nil {
-		err = os.WriteFile(file, b, 0o600)
+		err = os.WriteFile(file+".new", b, 0o600)
+	}
+	if err == nil {
+		err = os.Rename(file+".new", file) // another agent of the same home can read it at this moment
 	}
 	if err != nil {
 		a.t.Fatal(err)

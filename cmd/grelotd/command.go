@@ -27,7 +27,7 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 		return storecmd.Failed
 	}
 	c := store.Config{Dir: dir, Version: version, Old: true}
-	if command == "store" {
+	if command == wordStore {
 		b := c.Backup(func() *store.Store { return nil })
 		if len(args) > 0 && args[0] == "backup" {
 			b.Keep = c.Kept(ctx)

@@ -1,24 +1,18 @@
 # Example compose for grelot. See the README for all configuration options and hardening.
 services:
   grelot:
-    image: ghcr.io/cplieger/grelot:latest
+    image: ghcr.io/cplieger/grelot:v2
     container_name: grelot
     restart: unless-stopped
-    # The server writes only its store under /data, so the rest stays read-only with no tmpfs.
-    read_only: true
+    # Create ./data and run "sudo chown 1000:1000 data" before the first start,
+    # or the container restarts in a loop. If .env sets PUID and PGID, use those numbers.
+    user: "${PUID:-1000}:${PGID:-1000}"
 
     environment:
-      # Replace with a long random string, such as the output of "openssl rand -hex 32".
-      # Every client sends it. Prefer GRELOT_TOKEN_FILE, naming a mounted secret file.
-      GRELOT_TOKEN: "change-me-to-a-long-random-string"
+      GRELOT_TOKEN: "change-me"  # a long random string, such as the output of "openssl rand -hex 32"
 
     volumes:
-      # The store. Every entry in it expires, so losing it loses only recent messages
-      # and reservations, and agents register again.
-      # Create ./data and run "sudo chown 65532:65532 data" before the first start,
-      # or the server cannot open its store.
-      - "./data:/data"
+      - "./data:/data"  # everything the server keeps, with its backups. Not on a network share
 
     ports:
-      # Publish this port only to a network you trust, see README "Security".
-      - "9737:9737"
+      - "29252:29252"  # for the agents. Publish it only to a network you trust, see README "Security"

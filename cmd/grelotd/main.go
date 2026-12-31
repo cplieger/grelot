@@ -25,43 +25,76 @@ import (
 // version is set by the build with -ldflags "-X main.version=<tag>".
 var version = "dev"
 
-const usage = `usage: grelotd [serve | health | version | store ... | reset messages]
+const usage = `usage: grelotd [health | version | help [<command>] | store ... | reset messages]
 
-  serve           answers the agents, also without a word
+  Without a command it is the server and answers the agents.
+
   health          asks the running server whether it is well
   version         prints the version
+  help <command>  explains a command
   store help      lists what you can do with the store and its backups while the server is stopped
   reset messages  ends all talk and all names while the server is stopped, after a backup, and keeps
                   work, documents and the questions to you
 `
 
+const (
+	wordHealth  = "health"
+	wordVersion = "version"
+	wordHelp    = "help"
+	wordStore   = "store"
+	wordReset   = "reset"
+)
+
+// helpOf explains each command. That of the store explains itself.
+var helpOf = map[string]string{
+	wordHealth: `usage: grelotd health
+
+  Asks the server in this container, at OPS_LISTEN_ADDR, whether it is well. It ends with 0 when it is,
+  and with 1 and the reason when it is not or gives no answer within 4 seconds. The image runs it as its health check.
+`,
+	wordVersion: "usage: grelotd version\n\n  Prints the version of this program.\n",
+	wordHelp:    usage,
+	wordReset: `usage: grelotd reset messages
+
+  Stop the server first. It makes a backup, and then ends all messages and all names. Work, documents and the questions
+  to you stay, with what you said in them. After that nobody has the unfinished work, and every agent registers again.
+  "grelotd store restore" takes the backup back.
+`,
+}
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
-// run runs a command. It ends with 0, with 1 when that failed and with 2 when there is no
-// such command.
+const (
+	exitUnknown = 2  // there is no such command
+	exitUsage   = 64 // EX_USAGE of sysexits.h
+)
+
+// run runs a command, and the server without one. It ends with 0, with 1 when that failed, and with 2 when there is no such command.
 func run(args []string, stdout, stderr io.Writer) int {
-	word := "serve"
-	if len(args) > 0 {
-		word = args[0]
-	}
-	if word == "store" || word == "reset" {
-		return storeCommand(word, args[1:], buildver.Build(version, debug.ReadBuildInfo), stdout, stderr)
-	}
-	if len(args) > 1 {
-		word = ""
-	}
-	switch word {
-	case "serve":
+	if len(args) == 0 {
 		return serveUntilStopped(stderr)
-	case "health":
+	}
+	word, rest := args[0], args[1:]
+	switch {
+	case word == "serve":
+		fmt.Fprint(stderr, "grelotd: grelotd starts without a word: take `serve` out of `command:`\n")
+		return exitUsage
+	case word == wordStore || word == wordReset:
+		return storeCommand(word, rest, buildver.Build(version, debug.ReadBuildInfo), stdout, stderr)
+	case word == wordHelp && len(rest) == 1 && rest[0] == wordStore:
+		return storeCommand(wordStore, []string{wordHelp}, version, stdout, stderr)
+	case word == wordHelp && len(rest) <= 1 && helpOf[append(rest, word)[0]] != "":
+		fmt.Fprint(stdout, helpOf[append(rest, word)[0]])
+		return 0
+	case word == wordHealth && len(rest) == 0:
 		log.SetOutput(io.Discard) // net/http would write what the port sent
 		return probe.CheckSetting(stderr, probe.Budget, keyOps.String(), opsAddr(), "/healthz")
-	case "version":
+	case word == wordVersion && len(rest) == 0:
 		fmt.Fprintln(stdout, buildver.Build(version, debug.ReadBuildInfo))
 		return 0
 	}
 	fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(args, " "), usage)
-	return 2
+	return exitUnknown
 }
 
 func serveUntilStopped(stderr io.Writer) int {

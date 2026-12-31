@@ -110,7 +110,7 @@ func start(t testing.TB, dir string) *running {
 // launch starts the program with this much in its environment.
 func launch(t testing.TB, env ...string) *running {
 	t.Helper()
-	r := &running{t: t, log: &output{}, done: make(chan error, 1), cmd: exec.Command(program, "serve")}
+	r := &running{t: t, log: &output{}, done: make(chan error, 1), cmd: exec.Command(program)}
 	r.cmd.Env = append([]string{"GRELOT_TOKEN=" + theKey, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
 	r.cmd.Stderr, r.cmd.Stdout = r.log, r.log
 	if err := r.cmd.Start(); err != nil {

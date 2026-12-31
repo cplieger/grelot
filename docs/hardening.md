@@ -16,7 +16,7 @@ Over plain `http://`, anyone on the network path can change the version `GET /ap
 
 ## What the image contains
 
-The image is built on `scratch`. It holds the static `grelotd` binary, the server, built from the module's `cmd/grelotd` (the `grelot` client is a separate program), a CA certificate bundle for doors that push over https and an empty `/data` owned by user 65532. It also carries the license text of every bundled component under `/usr/share/licenses/`. It has no shell. The server runs as the numeric non-root user 65532 and writes only its store under `/data`.
+The image is built on `scratch`. It holds the static `grelotd` binary, the server, built from the module's `cmd/grelotd` (the `grelot` client is a separate program), a CA certificate bundle for doors that push over https and an empty `/data` that any user can write to. It also carries the license text of every bundled component under `/usr/share/licenses/`. It has no shell. The server runs as the numeric non-root user 65532 and writes only its store under `/data`.
 
 ## Resource limits
 
@@ -33,9 +33,10 @@ Each limit is about twice the peak the test measured, and `GOMEMLIMIT` is 90 % o
 
 ## Hardened compose profile
 
-The compose example already runs the server with a read-only root filesystem. Add these lines to the `grelot` service to also drop every Linux capability, block privilege escalation and set the limits for up to 100 agents:
+Add these lines to the `grelot` service. They make everything but `/data` read-only, drop every Linux capability, block privilege escalation and set the limits for up to 100 agents. The server writes only below `/data`, so it needs no `tmpfs`:
 
 ```yaml
+    read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

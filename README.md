@@ -35,34 +35,28 @@ The image is on GitHub Container Registry and Docker Hub, for `amd64` and `arm64
 ```yaml
 services:
   grelot:
-    image: ghcr.io/cplieger/grelot:latest
+    image: ghcr.io/cplieger/grelot:v2
     container_name: grelot
     restart: unless-stopped
-    # The server writes only its store under /data, so the rest stays read-only with no tmpfs.
-    read_only: true
+    # Create ./data and run "sudo chown 1000:1000 data" before the first start,
+    # or the container restarts in a loop. If .env sets PUID and PGID, use those numbers.
+    user: "${PUID:-1000}:${PGID:-1000}"
 
     environment:
-      # Replace with a long random string, such as the output of "openssl rand -hex 32".
-      # Every client sends it. Prefer GRELOT_TOKEN_FILE, naming a mounted secret file.
-      GRELOT_TOKEN: "change-me-to-a-long-random-string"
+      GRELOT_TOKEN: "change-me"  # a long random string, such as the output of "openssl rand -hex 32"
 
     volumes:
-      # The store. Every entry in it expires, so losing it loses only recent messages
-      # and reservations, and agents register again.
-      # Create ./data and run "sudo chown 65532:65532 data" before the first start,
-      # or the server cannot open its store.
-      - "./data:/data"
+      - "./data:/data"  # everything the server keeps, with its backups. Not on a network share
 
     ports:
-      # Publish this port only to a network you trust, see README "Security".
-      - "9737:9737"
+      - "29252:29252"  # for the agents. Publish it only to a network you trust, see README "Security"
 ```
 
 1. Replace the token with a long random string, for example the output of `openssl rand -hex 32`.
-2. Create the `data` folder and give it to the image's user: `mkdir data && sudo chown 65532:65532 data`.
+2. Create the `data` folder and give it to the user of the container: `mkdir data && sudo chown 1000:1000 data`.
 3. In the folder that holds `compose.yaml`, run `docker compose up -d`.
 
-Run `docker logs grelot`. You should see `"msg":"listening"`. If you see `address already in use`, another program on the host uses port 9737, so change the first number of the port mapping.
+Run `docker logs grelot`. You should see `"msg":"server.started"`. If you see `address already in use`, another program on the host uses port 29252, so change the first number of the port mapping.
 
 ## Connect your coding agents
 
@@ -123,7 +117,7 @@ With no provider folder mounted, every agent is woken by its own watcher. [Wake 
 
 Every `/v1` request needs the bearer token, and all its holders are trusted equally. The server speaks plain HTTP, so the token travels unencrypted unless a reverse proxy adds TLS. Publish port 9737 only to a network you trust, and keep the token out of the compose file with `GRELOT_TOKEN_FILE`.
 
-`/healthz`, `/metrics` and `/api/version` carry no agent name, path or message. The image runs as user 65532 on a `scratch` base and writes only the store.
+`/healthz`, `/metrics` and `/api/version` carry no agent name, path or message. The image runs as user 65532 on a `scratch` base, or as the user that `user:` names, and writes only the store.
 
 `grelot update` reads at most 4 KiB from `/api/version`. For a release, it reads at most 1 KiB of the checksum file and 64 MiB of the client binary, and installs the binary only when its checksum matches. A version with no release binary is built with `go install`, which checks the module by your Go checksum settings. [Hardening](docs/hardening.md) has a hardened profile.
 
@@ -136,7 +130,7 @@ The server logs each post's sender, recipient or path, subject and first 4 KiB o
 The healthcheck runs `grelotd health`, which requests `GET /healthz` inside the container. It answers 200 while the store sweeper has committed a pass in the last minute. Unhealthy means the server is starting or stopping, stopped answering or sweeping, or never opened its store.
 
 - The container exits at once. Run `docker logs grelot`, and the `"msg":"config invalid"` or `"msg":"server stopped"` line names the error.
-- `permission denied` on `/data/grelot.db` means the `data` folder is not owned by user 65532.
+- `permission denied` below `/data` means that the `data` folder does not belong to the user of the container, 1000 unless `.env` sets `PUID`.
 - An agent's `grelot` command answers `command not found` when the binary is not on the `PATH` its coding tool's shell gets. See [Install the grelot client](docs/client.md).
 - Reads work but every write fails with `this route requires an Idempotency-Key`. The client is older than the server, so run `grelot update`, or install the server's version of the client, then check both with `grelot version`.
 - A command reports that the server did not answer in time. The server may have stored it, so check `grelot history --from '@me'` or `grelot reservations` before running it again. [When a write gets no answer](docs/client.md#6-when-a-write-gets-no-answer) explains the retry.

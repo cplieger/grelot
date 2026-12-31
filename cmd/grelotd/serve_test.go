@@ -111,6 +111,17 @@ func TestServe_ops(t *testing.T) {
 	if code, out := command(at, "version"); code != 0 || out != "v9.8.7-test\n" {
 		t.Errorf("version: %d %q", code, out)
 	}
+	if code, out := command(at, "serve"); code != 64 || out != "grelotd: grelotd starts without a word: take `serve` out of `command:`\n" {
+		t.Errorf("the old word: %d %q", code, out)
+	}
+	for _, args := range [][]string{{"help"}, {"help", "help"}, {"help", "health"}, {"help", "version"}, {"help", "reset"}, {"help", "store"}} {
+		if code, out := command(at, args...); code != 0 || !strings.Contains(out, "grelotd ") || strings.Contains(out, "no command") {
+			t.Errorf("%v: %d %q", args, code, out)
+		}
+	}
+	if code, out := command(at, "help", "sing"); code != 2 || !strings.HasPrefix(out, `grelotd: there is no command "help sing"`) {
+		t.Errorf("help for what is not there: %d %q", code, out)
+	}
 	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, `grelotd: there is no command "sing"`+"\nusage: ") {
 		t.Errorf("an unknown command: %d %q", code, out)
 	}
