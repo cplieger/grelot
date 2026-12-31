@@ -6,18 +6,23 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/httpserver/v3"
 )
 
 // What holds when nobody sets anything but the key.
 func TestReadConfig_defaults(t *testing.T) {
-	for name, set := range map[string][3]string{"nothing is set": {}, "only blanks": {"", "  ", " "}} {
+	for name, set := range map[string][5]string{"nothing is set": {}, "only blanks": {"", "  ", " ", "  "}} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("GRELOT_TOKEN", "sentinel")
 			t.Setenv("DATA_DIR", set[0])
 			t.Setenv("PLAIN_LISTEN_ADDR", set[1])
 			t.Setenv("OPS_LISTEN_ADDR", set[2])
-			if c, err := readConfig(); err != nil || c.dir != "/data" || c.plain != ":29252" || c.ops != ":29251" {
-				t.Errorf("readConfig() = %s %s %s, %v", c.dir, c.plain, c.ops, err)
+			t.Setenv("LISTEN_ADDR", set[3])
+			t.Setenv("KEY_PATH", set[4])
+			c, err := readConfig()
+			if want := (httpserver.PortAddrs{HTTPS: ":29250", Plain: ":29252", Ops: ":29251"}); err != nil || c.dir != "/data" || c.addrs != want || c.keyFile != "/data/keys/grelot.key" {
+				t.Errorf("readConfig() = %s %+v %s, %v", c.dir, c.addrs, c.keyFile, err)
 			}
 		})
 	}

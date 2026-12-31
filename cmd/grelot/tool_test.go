@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,10 +205,6 @@ func TestSettings_readByOthers(t *testing.T) {
 func TestPaths_stayAtHome(t *testing.T) {
 	t.Parallel()
 	s := start(t, "", "")
-	to, err := url.Parse("http://" + s.addr)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var mu sync.Mutex
 	var all strings.Builder
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -219,7 +213,7 @@ func TestPaths_stayAtHome(t *testing.T) {
 		fmt.Fprintf(&all, "%s %v %s\n", r.URL, r.Header, b)
 		mu.Unlock()
 		r.Body = io.NopCloser(strings.NewReader(string(b)))
-		httputil.NewSingleHostReverseProxy(to).ServeHTTP(w, r)
+		s.proxy().ServeHTTP(w, r)
 	}))
 	t.Cleanup(ts.Close)
 	home := t.TempDir()

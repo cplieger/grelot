@@ -585,14 +585,14 @@ func TestInbox_manyReceivers(t *testing.T) {
 	for i := range 98 {
 		name := fmt.Sprintf("%s-%02d", strings.Repeat("a", 40), i)
 		to = append(to, "@"+name)
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+s.addr+"/api/register", strings.NewReader(`{"name":"`+name+`","description":"one of many"}`))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.url().String()+"/api/register", strings.NewReader(`{"name":"`+name+`","description":"one of many"}`))
 		if err != nil {
 			t.Fatal(err)
 		}
 		for k, v := range map[string]string{"Authorization": "Bearer " + theKey, "Content-Type": "application/json", "Grelot-Machine": "crowd", "Grelot-Session": "claude-code:" + name} {
 			req.Header.Set(k, v)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := s.web.RoundTrip(req)
 		if err != nil {
 			t.Fatal(err)
 		}

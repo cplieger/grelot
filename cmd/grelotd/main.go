@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -62,6 +63,11 @@ var helpOf = map[string]string{
 `,
 }
 
+// built is the version of this program: what its image says, or else what was built in.
+func built() string {
+	return cmp.Or(envx.String(keyBuild), buildver.Build(version, debug.ReadBuildInfo))
+}
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 const (
@@ -80,7 +86,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, "grelotd: grelotd starts without a word: take `serve` out of `command:`\n")
 		return exitUsage
 	case word == wordStore || word == wordReset:
-		return storeCommand(word, rest, buildver.Build(version, debug.ReadBuildInfo), stdout, stderr)
+		return storeCommand(word, rest, built(), stdout, stderr)
 	case word == wordHelp && len(rest) == 1 && rest[0] == wordStore:
 		return storeCommand(wordStore, []string{wordHelp}, version, stdout, stderr)
 	case word == wordHelp && len(rest) <= 1 && helpOf[append(rest, word)[0]] != "":
@@ -90,7 +96,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		log.SetOutput(io.Discard) // net/http would write what the port sent
 		return probe.CheckSetting(stderr, probe.Budget, keyOps.String(), opsAddr(), "/healthz")
 	case word == wordVersion && len(rest) == 0:
-		fmt.Fprintln(stdout, buildver.Build(version, debug.ReadBuildInfo))
+		fmt.Fprintln(stdout, built())
 		return 0
 	}
 	fmt.Fprintf(stderr, "grelotd: there is no command %q\n%s", strings.Join(args, " "), usage)
@@ -105,12 +111,13 @@ func serveUntilStopped(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	stage := stageStart
 	c, err := readConfig()
 	if err == nil {
-		err = serve(ctx, c, level, buildver.Build(version, debug.ReadBuildInfo))
+		stage, err = serve(ctx, c, level, built())
 	}
 	if err != nil {
-		slog.Error("server.failed", "error", err.Error())
+		slog.Error("server.failed", "stage", stage, "error", err.Error())
 		return 1
 	}
 	slog.Info("server.stopped")

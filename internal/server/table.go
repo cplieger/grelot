@@ -85,6 +85,9 @@ func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P,
 	a, err := h(s, ctx, me, c)
 	if err != nil {
 		var nothing A
+		if ended := stops(ctx); r.Held && ended != nil { // whatever that has cut off
+			err = ended
+		}
 		s.refused(ctx, r.Name, me, err)
 		return nothing, refusal(err, r)
 	}

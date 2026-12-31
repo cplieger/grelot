@@ -7,8 +7,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -21,12 +19,8 @@ import (
 // never comes: instead answers. then runs in between. A server that is gone is a 502.
 func broken(t *testing.T, s *server, then func(), instead http.HandlerFunc) (addr string, sent *atomic.Int32) {
 	t.Helper()
-	to, err := url.Parse("http://" + s.addr)
-	if err != nil {
-		t.Fatal(err)
-	}
 	quiet := log.New(io.Discard, "", 0)
-	proxy, sent := httputil.NewSingleHostReverseProxy(to), &atomic.Int32{}
+	to, proxy, sent := s.url(), s.proxy(), &atomic.Int32{}
 	proxy.ErrorLog = quiet
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -39,7 +33,7 @@ func broken(t *testing.T, s *server, then func(), instead http.HandlerFunc) (add
 		}
 		out := r.Clone(r.Context())
 		out.URL.Scheme, out.URL.Host, out.RequestURI = to.Scheme, to.Host, ""
-		resp, err := http.DefaultTransport.RoundTrip(out)
+		resp, err := s.web.RoundTrip(out)
 		if err != nil {
 			t.Error(err)
 			return
@@ -193,7 +187,7 @@ func TestPost_slowLine(t *testing.T) {
 			}()
 		}
 	}()
-	ann.settings(map[string]any{"server": "http://" + ln.Addr().String(), "token": theKey, "machine": ann.machine()})
+	ann.settings(map[string]any{"server": "https://" + ln.Addr().String(), "token": theKey, "machine": ann.machine()})
 	id := ann.post("/workspace/x", "long", strings.Repeat("1234567\n", 64<<10/8))
 	ann.ok("", "show", "mine").says("1 yours", id+" @ann")
 }
@@ -213,13 +207,13 @@ func TestServer_everyAnswerHasTheVersion(t *testing.T) {
 		{"POST", "/api/register", "{"},
 		{"POST", "/api/items", strings.Repeat("a", 3<<20)},
 	} {
-		req, err := http.NewRequestWithContext(t.Context(), c[0], "http://"+s.addr+c[1], strings.NewReader(c[2]))
+		req, err := http.NewRequestWithContext(t.Context(), c[0], s.url().String()+c[1], strings.NewReader(c[2]))
 		if err != nil {
 			t.Fatal(err)
 		}
 		req.Header.Set("Authorization", "Bearer "+theKey)
 		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := s.web.RoundTrip(req)
 		if err != nil {
 			t.Errorf("%s %s: %v", c[0], c[1], err)
 			continue

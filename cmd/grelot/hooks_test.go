@@ -8,8 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -355,10 +353,6 @@ func TestHooks_oneDeadline(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "kiro-cli.json"), []byte(short), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	to, err := url.Parse("http://" + s.addr)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var first atomic.Int64 // when the first call came
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		first.CompareAndSwap(0, time.Now().UnixNano())
@@ -368,7 +362,7 @@ func TestHooks_oneDeadline(t *testing.T) {
 			return
 		}
 		time.Sleep(2 * time.Second)
-		httputil.NewSingleHostReverseProxy(to).ServeHTTP(w, r)
+		s.proxy().ServeHTTP(w, r)
 	}))
 	t.Cleanup(slow.Close)
 	kim.settings(map[string]any{"server": slow.URL, "token": theKey, "machine": kim.machine()})

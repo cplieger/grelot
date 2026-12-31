@@ -201,7 +201,7 @@ func TestDocuments_files(t *testing.T) {
 func (s *server) set(section, value string) {
 	s.t.Helper()
 	call := func(method, tag, body string) []byte {
-		r, err := http.NewRequestWithContext(s.t.Context(), method, "http://"+s.addr+"/api/settings/"+section, strings.NewReader(body))
+		r, err := http.NewRequestWithContext(s.t.Context(), method, s.url().String()+"/api/settings/"+section, strings.NewReader(body))
 		if err != nil {
 			s.t.Fatal(err)
 		}
@@ -210,7 +210,7 @@ func (s *server) set(section, value string) {
 				r.Header.Set(name, v)
 			}
 		}
-		resp, err := http.DefaultClient.Do(r)
+		resp, err := s.web.RoundTrip(r)
 		if err != nil {
 			s.t.Fatal(err)
 		}

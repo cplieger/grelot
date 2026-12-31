@@ -5,6 +5,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -86,14 +87,14 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 			l.at = deadline
 		}
 		if err != nil || out.Wake != "" || !s.sleep(ctx, l.changed, l.at, deadline) {
-			return out, cmp.Or(err, s.stops())
+			return out, cmp.Or(err, stops(ctx))
 		}
 	}
 }
 
 // wake gives a wait the wake that is due, as one word, and an empty one without any.
 func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error) {
-	if err := s.stops(); err != nil {
+	if err := stops(ctx); err != nil {
 		return "", err
 	}
 	wake, err := s.store.Wake(ctx, w.on, w.again(string(b.Got)))
@@ -117,18 +118,15 @@ func (s *Server) over(ctx context.Context, on store.Session) error {
 }
 
 // stops is the refusal of a call that was held open when the server began to stop.
-func (s *Server) stops() error {
-	select {
-	case <-s.stopping:
+func stops(ctx context.Context) error {
+	if errors.Is(context.Cause(ctx), http.ErrServerClosed) {
 		return &httpwire.Error{Code: codeStops}
-	default:
-		return nil
 	}
+	return nil
 }
 
 // sleep waits for a change or for the nearer of two times. It is false when there is
-// nothing left to wait for: the deadline has passed, nobody waits any more or the
-// server stops.
+// nothing left to wait for: the deadline has passed, or the call is over.
 func (s *Server) sleep(ctx context.Context, changed <-chan struct{}, at, deadline time.Time) bool {
 	if deadline.Before(at) {
 		at = deadline
@@ -141,9 +139,8 @@ func (s *Server) sleep(ctx context.Context, changed <-chan struct{}, at, deadlin
 	case <-t.C:
 		return s.now().Before(deadline)
 	case <-ctx.Done():
-	case <-s.stopping:
+		return false
 	}
-	return false
 }
 
 // untilWaking returns when something is new for an agent that wakes it, or when there
@@ -159,7 +156,7 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 			return slept, err
 		}
 		if !s.sleep(ctx, l.changed, deadline, deadline) {
-			return slept, s.stops()
+			return slept, stops(ctx)
 		}
 	}
 }

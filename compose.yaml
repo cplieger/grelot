@@ -15,4 +15,5 @@ services:
       - "./data:/data"  # everything the server keeps, with its backups. Not on a network share
 
     ports:
-      - "29252:29252"  # for the agents. Publish it only to a network you trust, see README "Security"
+      - "29250:29250"  # encrypted, for the agents and for you
+      - "29252:29252"  # without encryption: it leads to the encrypted one, and serves a proxy on this host

@@ -61,7 +61,7 @@ type Server struct {
 	posts    posts
 	numbers  *numbers
 	api      *httpwire.API
-	stopping chan struct{}
+	stopped  atomic.Bool
 	endNews  func()
 	guard    *guard
 	key      httpserver.StaticTokenVerifier
@@ -80,7 +80,7 @@ type Server struct {
 
 // New builds the server of an open store.
 func New(c Config) (*Server, error) {
-	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
+	s := &Server{store: c.Store, backups: c.Backups, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, key: httpserver.NewStaticTokenVerifier(c.Key)}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -128,20 +128,27 @@ func New(c Config) (*Server, error) {
 	return s, nil
 }
 
-// Handler serves the API with one line in the log for each call but those of a watcher.
-func (s *Server) Handler() http.Handler {
+// Site is what the two product ports answer with, with one line in the log for each call but those of a watcher.
+func (s *Server) Site() *httpserver.Site {
 	wait := prefix + pathWait
-	return httpserver.Chain(s.built(s.patient(ownKeys(s.api))),
-		httpserver.Logging(
-			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called), httpserver.WithPathFunc(loggedPath),
+	return &httpserver.Site{
+		Handler: s.patient(ownKeys(s.api)), CredentialNames: s.api.Table().CredentialNames, Errors: s.api.Responder(),
+		Outer: []httpserver.Middleware{s.built},
+		Drain: func(ctx context.Context) {
+			if err := s.api.Shutdown(ctx); err != nil {
+				s.log.WarnContext(ctx, "calls.end.failed", "error_type", errorType(err))
+			}
+		},
+		Log: []httpserver.LogOption{
+			httpserver.WithRecordRouteMetric(s.numbers.called), httpserver.WithPathFunc(loggedPath),
 			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
 				if r.URL.Path == wait && status < http.StatusBadRequest {
 					return slog.LevelDebug
 				}
 				return slog.LevelInfo
 			}),
-		),
-		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()))
+		},
+	}
 }
 
 // loggedPath is a call as the log has it: its route with the number of the item, and no text that a caller has put into the address.
@@ -191,9 +198,9 @@ func ownKeys(next http.Handler) http.Handler {
 // keyShape is a key as httpwire takes one. It says itself what is wrong with any other.
 var keyShape = regexp.MustCompile(`^"[A-Za-z0-9_-]{22,255}"$`)
 
-// Stop answers every call that is held open. No new one is held any more.
+// Stop says that the server takes no new calls soon. The ones that are held open end with [httpserver.Site.Drain].
 func (s *Server) Stop() {
-	close(s.stopping)
+	s.stopped.Store(true)
 	s.endNews()
 }
 

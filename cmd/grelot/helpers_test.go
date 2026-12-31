@@ -6,10 +6,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,9 +86,22 @@ type server struct {
 	cmd  *exec.Cmd
 	log  *output
 	done chan error
+	web  *http.Transport // trusts it
 	dir  string
 	addr string
 }
+
+func (s *server) url() *url.URL { return &url.URL{Scheme: "https", Host: s.addr} }
+
+// proxy hands calls on to it.
+func (s *server) proxy() *httputil.ReverseProxy {
+	p := httputil.NewSingleHostReverseProxy(s.url())
+	p.Transport = s.web
+	return p
+}
+
+// bundle holds the certificate that others trust it by.
+func (s *server) bundle() string { return filepath.Join(s.dir, "tls-public", "bundle.pem") }
 
 // start runs a server on a folder, a new one when it is empty, and at an address, any when
 // that is empty.
@@ -96,7 +114,7 @@ func start(t testing.TB, dir, addr string) *server {
 		addr = "127.0.0.1:0"
 	}
 	s := &server{t: t, dir: dir, log: &output{}, done: make(chan error, 1), cmd: exec.Command(serverProgram)}
-	s.cmd.Env = []string{"GRELOT_TOKEN=" + theKey, "PLAIN_LISTEN_ADDR=" + addr, "OPS_LISTEN_ADDR=127.0.0.1:0", "DATA_DIR=" + dir}
+	s.cmd.Env = []string{"GRELOT_TOKEN=" + theKey, "LISTEN_ADDR=" + addr, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "DATA_DIR=" + dir}
 	s.cmd.Stderr, s.cmd.Stdout = s.log, s.log
 	if err := s.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -111,6 +129,13 @@ func start(t testing.TB, dir, addr string) *server {
 		}
 		return m != nil
 	})
+	pem, err := os.ReadFile(s.bundle())
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(pem) {
+		t.Fatalf("no certificate: %v", err)
+	}
+	s.web = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true}
+	t.Cleanup(s.web.CloseIdleConnections)
 	return s
 }
 
@@ -157,6 +182,8 @@ type agent struct {
 	dir    string
 	as     string
 	server string
+	trust  string // the certificates that its machine trusts
+	web    http.Client
 }
 
 // on is a session of Claude Code on a machine. All sessions of one machine share its home.
@@ -165,7 +192,7 @@ func (s *server) on(home, session string) agent {
 	if home == "" {
 		home = s.t.TempDir()
 	}
-	a := agent{t: s.t, home: home, dir: s.t.TempDir(), server: "http://" + s.addr, env: map[string]string{"CLAUDE_CODE_SESSION_ID": session}}
+	a := agent{t: s.t, home: home, dir: s.t.TempDir(), server: s.url().String(), web: http.Client{Transport: s.web}, env: map[string]string{"CLAUDE_CODE_SESSION_ID": session}, trust: s.bundle()}
 	a.settings(map[string]any{"server": a.server, "token": theKey, "machine": a.machine()})
 	return a
 }
@@ -218,7 +245,7 @@ func (a agent) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	c.Dir = a.dir
 	c.Env = []string{
 		"HOME=" + a.home, "PATH=" + filepath.Dir(program) + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-		"GORACE=atexit_sleep_ms=0",
+		"GORACE=atexit_sleep_ms=0", "SSL_CERT_FILE=" + a.trust,
 	} // a program built with -race waits a second before it ends
 	for k, v := range a.env {
 		c.Env = append(c.Env, k+"="+v)

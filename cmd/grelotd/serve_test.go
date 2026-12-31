@@ -41,8 +41,10 @@ func TestServe_refused(t *testing.T) {
 		"no key":                        {[]string{"GRELOT_TOKEN="}, []string{"GRELOT_TOKEN"}},
 		"a key that cannot be sent":     {[]string{"GRELOT_TOKEN=not to be shown"}, []string{"GRELOT_TOKEN holds a key that no program can send"}},
 		"no whole path":                 {[]string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
-		"one port for both":             {[]string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
-		"a port that is taken":          {[]string{"DATA_DIR=" + t.TempDir(), "PLAIN_LISTEN_ADDR=" + strings.TrimPrefix(r.url, "http://")}, []string{"PLAIN_LISTEN_ADDR", "port already in use"}},
+		"no whole path for its key":     {[]string{"KEY_PATH=not-to-be-shown"}, []string{"KEY_PATH has to be a whole path"}},
+		"one port for two":              {[]string{"LISTEN_ADDR=:1", "PLAIN_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "LISTEN_ADDR"}},
+		"one port for the other two":    {[]string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"a port that is taken":          {[]string{"DATA_DIR=" + t.TempDir(), "LISTEN_ADDR=" + strings.TrimPrefix(r.url, "https://")}, []string{"LISTEN_ADDR", "port already in use"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -58,6 +60,66 @@ func TestServe_refused(t *testing.T) {
 		})
 	}
 	r.register("ann") // the first one is not bothered
+}
+
+// "The server listens encrypted from its first start, and a key travels nowhere else."
+func TestServe_doors(t *testing.T) {
+	r := start(t, "")
+	named := r.web.Clone()
+	named.TLSClientConfig.ServerName = "grelot.internal"
+	says := func(what string, web *http.Transport, url, method, host, key string, status int, code string) http.Header {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = host
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		c := http.Client{Transport: web, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != status || code != "" && !strings.Contains(string(b), `"code":"`+code+`"`) || strings.Contains(string(b), theKey) {
+			t.Errorf("%s: %d %s %v, want %d %s", what, resp.StatusCode, b, err, status, code)
+		}
+		if got := resp.Header.Get("Grelot-Build"); got != "v9.8.7-test" {
+			t.Errorf("%s: the build is %q", what, got)
+		}
+		if encrypted := resp.TLS != nil; encrypted != strings.HasPrefix(resp.Header.Get("Strict-Transport-Security"), "max-age=31536000") {
+			t.Errorf("%s: encrypted is %v, and it says %q", what, encrypted, resp.Header.Get("Strict-Transport-Security"))
+		}
+		return resp.Header
+	}
+	says("the version", r.web, r.url+"/api/version", "GET", "", "", 200, "")
+	says("under its own name", named, r.url+"/api/version", "GET", "", "", 200, "")
+	says("a name that is not its own", r.web, r.url+"/api/version", "GET", "grelot.example", "", 403, "host_not_allowed")
+	if to := says("the plain door", r.web, r.plain+"/api/version?x=1", "GET", "", "", 308, "").Get("Location"); to != r.url+"/api/version?x=1" {
+		t.Errorf("the plain door leads to %q", to)
+	}
+	says("a key at the plain door", r.web, r.plain+"/api/me", "GET", "", theKey, 403, "auth_https_required")
+	says("something sent to the plain door", r.web, r.plain+"/api/register", "POST", "", "", 403, "auth_https_required")
+	r.register("ann")
+}
+
+// "The server's version is the one that its image carries, else the one built in."
+func TestServe_environment(t *testing.T) {
+	dir, key := t.TempDir(), filepath.Join(t.TempDir(), "own", "a.key")
+	r := start(t, dir, "BUILD_VERSION=v3.2.1", "KEY_PATH="+key)
+	got, err := r.on("one", "ann").send(t.Context(), "GET", "/api/version", nil)
+	if err != nil || got.header.Get("Grelot-Build") != "v3.2.1" {
+		t.Errorf("its build is %q, %v", got.header.Get("Grelot-Build"), err)
+	}
+	if _, err := os.Stat(key); err != nil {
+		t.Errorf("its key is not where it should be: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "keys")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("there is a second key: %v", err)
+	}
 }
 
 func TestServe_ops(t *testing.T) {

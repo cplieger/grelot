@@ -794,9 +794,9 @@ func TestWait_whileItStops(t *testing.T) {
 			l.t.Fatal(err)
 		}
 		l.send()
-		stops.Stop()
+		stops.stop()
 		w := httptest.NewRecorder()
-		stops.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", l.asks(time.Second)))
+		port(stops).ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", l.asks(time.Second)))
 		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"stopping"`) || strings.Contains(w.Body.String(), `"wake"`) {
 			l.t.Errorf("the wait ended with %d\n%s", w.Code, w.Body)
 		}

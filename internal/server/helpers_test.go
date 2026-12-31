@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -93,7 +94,7 @@ func newLabIn(t *testing.T, dir string, backups bool) *lab {
 			t.Error(err)
 		}
 		close(l.over)
-		l.Stop()
+		l.stop()
 		l.watchers.Wait()
 		if err := st.Close(context.WithoutCancel(ctx)); err != nil {
 			t.Error(err)
@@ -125,6 +126,20 @@ func (l *lab) request(who, method, path string, body any) *http.Request {
 	}
 	return r
 }
+
+// port answers as those of the server do, without its gate.
+func port(s *Server) http.Handler {
+	site := s.Site()
+	return httpserver.Chain(site.Handler, append(site.Outer, httpserver.Logging(append(site.Log, httpserver.WithLogger(s.log))...), httpserver.Recoverer())...)
+}
+
+// stop lets the calls go that are held open, as the end of the program does.
+func (s *Server) stop() {
+	s.Stop()
+	s.Site().Drain(context.Background())
+}
+
+func (l *lab) Handler() http.Handler { return port(l.Server) }
 
 // say makes a call for the agent whose session has its name.
 func say[T any](l *lab, who, method, path string, body any) T {

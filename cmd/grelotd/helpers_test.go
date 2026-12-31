@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -65,26 +67,29 @@ func (o *output) String() string {
 
 // running is a server that runs as a program of its own.
 type running struct {
-	t    testing.TB
-	cmd  *exec.Cmd
-	log  *output
-	dir  string
-	url  string
-	ops  string
-	done chan error
+	t     testing.TB
+	cmd   *exec.Cmd
+	log   *output
+	web   *http.Transport // trusts it
+	dir   string
+	url   string
+	plain string // of the door without encryption
+	ops   string
+	done  chan error
 }
 
 // start runs the server on a folder, empty for a new one, with ports that are free.
-func start(t testing.TB, dir string) *running {
+func start(t testing.TB, dir string, env ...string) *running {
 	t.Helper()
 	if dir == "" {
 		dir = t.TempDir()
 	}
-	r := launch(t, "DATA_DIR="+dir)
+	r := launch(t, append(env, "DATA_DIR="+dir)...)
 	r.dir = dir
 	started := struct {
-		Addr string `json:"addr"`
-		Ops  string `json:"ops_addr"`
+		Addr  string `json:"addr"`
+		Plain string `json:"plain_addr"`
+		Ops   string `json:"ops_addr"`
 	}{}
 	for deadline := time.Now().Add(30 * time.Second); started.Addr == ""; {
 		for line := range strings.Lines(r.log.String()) {
@@ -103,7 +108,14 @@ func start(t testing.TB, dir string) *running {
 			t.Fatalf("the server does not start:\n%s", r.log)
 		}
 	}
-	r.url, r.ops = "http://"+started.Addr, "http://"+started.Ops
+	r.url, r.plain, r.ops = "https://"+started.Addr, "http://"+started.Plain, "http://"+started.Ops
+	pem, err := os.ReadFile(filepath.Join(dir, "tls-public", "bundle.pem"))
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(pem) {
+		t.Fatalf("no certificate: %v", err)
+	}
+	r.web = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true}
+	t.Cleanup(r.web.CloseIdleConnections)
 	return r
 }
 
@@ -111,7 +123,7 @@ func start(t testing.TB, dir string) *running {
 func launch(t testing.TB, env ...string) *running {
 	t.Helper()
 	r := &running{t: t, log: &output{}, done: make(chan error, 1), cmd: exec.Command(program)}
-	r.cmd.Env = append([]string{"GRELOT_TOKEN=" + theKey, "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
+	r.cmd.Env = append([]string{"GRELOT_TOKEN=" + theKey, "LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0"}, env...)
 	r.cmd.Stderr, r.cmd.Stdout = r.log, r.log
 	if err := r.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -211,7 +223,7 @@ func (a agent) send(ctx context.Context, method, path string, body any, more ...
 			req.Header.Set(h[0], h[1])
 		}
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := (&http.Client{Transport: a.r.web}).Do(req)
 	if err != nil {
 		return answer{}, err
 	}

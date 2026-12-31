@@ -8,10 +8,12 @@ set -eu
 image=${1:-ci-smoke:latest}
 name=smoke-grelot-$$
 host=
+trusted=$(mktemp)
 cleanup() {
   docker rm -f -v "$name" >/dev/null 2>&1 || true
   docker volume rm "$name" >/dev/null 2>&1 || true
   if [ -n "$host" ]; then rm -rf "$host"; fi
+  rm -f "$trusted"
 }
 trap cleanup EXIT
 
@@ -59,23 +61,24 @@ healthy() {
   done
 }
 
-# asks PATH CURL_ARG...: one call of an agent.
+# asks PATH CURL_ARG...: one call of an agent, which trusts the certificate that the server has made.
 asks() {
   path=$1
   shift
-  curl -fsS --max-time 10 -H 'Authorization: Bearer smoke-token-not-a-secret' -H 'Grelot-Machine: smoke' \
-    -H 'Grelot-Session: smoke:one' "$@" "http://$(docker port "$name" 29252/tcp)$path"
+  docker cp "$name:/data/tls-public/bundle.pem" - | tar -xO >"$trusted"
+  curl -fsS --max-time 10 --cacert "$trusted" -H 'Authorization: Bearer smoke-token-not-a-secret' -H 'Grelot-Machine: smoke' \
+    -H 'Grelot-Session: smoke:one' "$@" "https://$(docker port "$name" 29250/tcp)$path"
 }
 
 # stays WHAT DOCKER_ARG...: what an agent has said is there after the container was made anew.
 stays() {
   what=$1
   shift
-  run -p 127.0.0.1::29252 "$@" "$image"
+  run -p 127.0.0.1::29250 "$@" "$image"
   healthy "$what"
   asks /api/register -H 'Content-Type: application/json' -d '{"name":"smoke-agent","description":"it stays"}' >/dev/null
   docker rm -f -v "$name" >/dev/null
-  run -p 127.0.0.1::29252 "$@" "$image"
+  run -p 127.0.0.1::29250 "$@" "$image"
   healthy "$what, a second time"
   case "$(asks /api/me)" in
     *smoke-agent*) ;;

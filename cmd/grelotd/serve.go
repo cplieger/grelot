@@ -7,12 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
@@ -24,60 +25,54 @@ import (
 // keyWait is how long a start waits for the server before it to let go of the key.
 const keyWait = 10 * time.Second
 
-// serve opens the store and answers calls until ctx ends or the store has to be opened
-// again.
-func serve(ctx context.Context, c config, level *slog.LevelVar, version string) (err error) {
+const stageStart = "start"
+
+// serve opens the store and the ports, and answers calls until ctx ends or the store has to be opened again.
+// stage says where an error comes from.
+func serve(ctx context.Context, c config, level *slog.LevelVar, version string) (stage string, err error) {
+	app := lifecycle.Config{}
+	if err = open(ctx, &app, c, level, version); err == nil {
+		err = lifecycle.Run(ctx, app)
+		return lifecycle.Stage(err), err
+	}
+	for _, end := range slices.Backward(app.Close) {
+		err = errors.Join(err, end(context.WithoutCancel(ctx)))
+	}
+	return stageStart, err
+}
+
+// open opens what the server needs, and puts into app what runs, and what ends with it.
+func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.LevelVar, version string) error {
 	st, backups, err := openStore(ctx, store.Config{Dir: c.dir, Version: version})
 	if err != nil {
 		return openError(err)
 	}
 	if st != nil {
-		defer func() { err = errors.Join(err, st.Close(context.WithoutCancel(ctx))) }()
+		app.Close = append(app.Close, st.Close)
 	}
-	key, err := openKey(ctx, store.Config{Dir: c.dir}.KeyFile())
+	key, err := openKey(ctx, c.keyFile)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, key.Close()) }()
+	app.Close = append(app.Close, func(context.Context) error { return key.Close() })
 	srv, err := server.New(server.Config{Store: st, Backups: backups, Level: level, Key: c.key, Sealer: key.Sealer(), Version: version})
 	if err != nil {
 		return err
 	}
-	var ready atomic.Bool
-	ops, err := httpserver.ListenOps(ctx, httpserver.OpsConfig{
-		Setting: keyOps.String(), Addr: c.ops, Metrics: srv.Metrics(), Healthz: srv.Healthz(),
-		Readyz: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			if !ready.Load() {
-				w.WriteHeader(http.StatusServiceUnavailable)
-			}
-		}),
+	ports, err := httpserver.OpenPorts(ctx, &httpserver.PortsConfig{
+		Name: "grelot", DataDir: c.dir, Addrs: c.addrs, Metrics: srv.Metrics(), Healthz: srv.Healthz(), Readyz: srv.Readyz(),
 	})
 	if err != nil {
 		return err
 	}
-	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: keyPlain.String(), Addr: c.plain})
-	if err != nil {
-		return err
+	at := ports.Addrs()
+	slog.Info("server.started", "version", version, "addr", at.HTTPS, "plain_addr", at.Plain, "ops_addr", at.Ops)
+	app.Drain = srv.Stop
+	app.Parts = []lifecycle.Part{
+		{Name: "ports", Run: func(ctx context.Context) error { return ports.Run(ctx, srv.Site()) }},
+		{Name: "clock", Run: srv.Run},
 	}
-	calls := httpserver.New(srv.Handler(), httpserver.WithSlogErrorLog(slog.LevelWarn))
-	calls.ReadTimeout, calls.WriteTimeout = server.Longest, server.Longest // a document gets more
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	clockwork := make(chan error, 1)
-	go func() {
-		defer stop() // nobody is served without it
-		clockwork <- srv.Run(ctx)
-	}()
-	ready.Store(st != nil)
-	slog.Info("server.started", "version", version, "addr", ln.Addr().String(), "ops_addr", ops.Addr().String())
-	err = httpserver.RunWithOps(ctx, ops, httpserver.Served{Server: calls, Listener: ln, Options: []httpserver.RunOption{
-		httpserver.WithPreDrain(func(context.Context) {
-			ready.Store(false)
-			srv.Stop()
-		}),
-	}})
-	stop()
-	return errors.Join(err, <-clockwork)
+	return nil
 }
 
 // openStore takes a backup back when a person has asked for that, and opens the store. It gives none when that is lost, and says

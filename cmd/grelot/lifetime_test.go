@@ -51,7 +51,7 @@ func (a agent) tree(n *wire.NewItem) (id string) {
 		for k, v := range more {
 			r.Header.Set(k, v)
 		}
-		resp, err := http.DefaultClient.Do(r)
+		resp, err := a.web.Do(r)
 		if err != nil {
 			a.t.Fatal(err)
 		}

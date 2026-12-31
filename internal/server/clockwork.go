@@ -27,6 +27,15 @@ func (s *Server) Healthz() http.Handler {
 	)
 }
 
+// Readyz answers whether the server takes calls and does what they ask.
+func (s *Server) Readyz() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if s.store == nil || s.stopped.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+}
+
 // errStopped is what Run ends with when nobody knows how a save ended. The store has
 // to be opened again.
 var errStopped = errors.New("nobody knows whether the last save is on the disk: the store has to be opened again")

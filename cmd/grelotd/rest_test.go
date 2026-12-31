@@ -4,8 +4,8 @@ package main_test
 
 import (
 	"bufio"
+	"crypto/tls"
 	"fmt"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -90,12 +90,12 @@ func TestServe_stopping(t *testing.T) {
 	end := c.eve.watch(t.Context(), long)
 	until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
 	// a call whose body is still on its way keeps the server up while it stops
-	slow, err := net.Dial("tcp", strings.TrimPrefix(c.url, "http://"))
+	slow, err := tls.Dial("tcp", strings.TrimPrefix(c.url, "https://"), &tls.Config{RootCAs: c.web.TLSClientConfig.RootCAs})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer slow.Close()
-	fmt.Fprintf(slow, "POST /api/me/change HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n%s: one\r\n%s: claude:ann\r\nContent-Type: application/json\r\nContent-Length: 20\r\nExpect: 100-continue\r\n\r\n", theKey, wire.HeaderMachine, wire.HeaderSession)
+	fmt.Fprintf(slow, "POST /api/me/change HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer %s\r\n%s: one\r\n%s: claude:ann\r\nContent-Type: application/json\r\nContent-Length: 20\r\nExpect: 100-continue\r\n\r\n", theKey, wire.HeaderMachine, wire.HeaderSession)
 	if line, err := bufio.NewReader(slow).ReadString('\n'); err != nil || !strings.Contains(line, "100 Continue") { // it reads the body now
 		t.Fatalf("%q %v", line, err)
 	}

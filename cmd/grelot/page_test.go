@@ -6,8 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -83,14 +81,10 @@ type front struct {
 
 func inFront(t *testing.T, s *server, instead func(f *front, w http.ResponseWriter, r *http.Request, pass http.Handler)) *front {
 	t.Helper()
-	to, err := url.Parse("http://" + s.addr)
-	if err != nil {
-		t.Fatal(err)
-	}
 	f := &front{}
 	f.version.Store("1.0")
 	f.build.Store("v1")
-	proxy := httputil.NewSingleHostReverseProxy(to)
+	proxy := s.proxy()
 	proxy.ModifyResponse = func(r *http.Response) error {
 		r.Header.Set("Wire-Version", f.version.Load().(string))
 		r.Header.Set("Grelot-Build", f.build.Load().(string))

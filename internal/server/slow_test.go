@@ -18,7 +18,7 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// trickle is a body on a slow line: an eighth of it at a time, and all of it in more than [Longest].
+// trickle is a body on a slow line: an eighth of it at a time, and all of it in more than [longest].
 type trickle struct {
 	rest  []byte
 	piece int
@@ -29,7 +29,7 @@ func (b *trickle) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	n := copy(p, b.rest[:min(len(b.rest), b.piece)])
-	time.Sleep(Longest / 5 * time.Duration(n) / time.Duration(b.piece)) // the line
+	time.Sleep(longest / 5 * time.Duration(n) / time.Duration(b.piece)) // the line
 	b.rest = b.rest[n:]
 	return n, nil
 }
@@ -56,7 +56,7 @@ func (l *line) Accept() (net.Conn, error) {
 func (*line) Close() error   { return nil }
 func (*line) Addr() net.Addr { return &net.TCPAddr{} }
 
-// onLine runs a test against such a server, with the times that grelotd gives it.
+// onLine runs a test against such a server, with the times that the ports give it.
 func onLine(t *testing.T, name string, test func(*line)) {
 	t.Helper()
 	minutes(t, name, func(lab *lab) {
@@ -66,7 +66,7 @@ func onLine(t *testing.T, name string, test func(*line)) {
 			l.calls <- its
 			return mine, nil
 		}}
-		s := &http.Server{Handler: lab.Handler(), ReadTimeout: Longest, WriteTimeout: Longest}
+		s := &http.Server{Handler: lab.Handler(), ReadTimeout: 30 * time.Second, WriteTimeout: time.Minute}
 		served := make(chan error, 1)
 		go func() { served <- s.Serve(l) }()
 		test(l)
@@ -76,7 +76,7 @@ func onLine(t *testing.T, name string, test func(*line)) {
 			l.t.Error(err)
 		}
 		<-served
-		time.Sleep(Longest) // the client reads on in the body of a call that was given up, for as long as one piece of it takes
+		time.Sleep(longest) // the client reads on in the body of a call that was given up, for as long as one piece of it takes
 	})
 }
 
@@ -114,19 +114,18 @@ func (l *line) answered(r *http.Request) (code int, h http.Header) {
 	return resp.StatusCode, resp.Header
 }
 
-// "For the calls that carry a document the time to read grows with its size; all other calls keep
-// their two minutes, and at most a few such uploads run at once."
+// "For the calls that carry a document the time to read grows with its size", and at most a few large ones are read at once.
 func TestPatient(t *testing.T) {
 	text := wire.Text(strings.Repeat("a plan. ", 300<<10/8))
 	document := wire.NewItem{Path: "/workspace/x", Title: "a plan", Text: text, Document: true}
 	short := wire.NewItem{Path: "/workspace/x", Title: "a message", Text: text[:1<<10]}
 	onLine(t, "written slowly", func(l *line) {
 		began := time.Now()
-		if code, _ := l.answered(l.call(l.t.Context(), "POST", "/api/items", document, slowly)); code != http.StatusCreated || time.Since(began) < Longest {
+		if code, _ := l.answered(l.call(l.t.Context(), "POST", "/api/items", document, slowly)); code != http.StatusCreated || time.Since(began) < longest {
 			l.t.Errorf("a document on a slow line is answered %d after %v", code, time.Since(began))
 		}
 		if code, _ := l.answered(l.call(l.t.Context(), "POST", "/api/items", short, slowly)); code == http.StatusCreated {
-			l.t.Error("a message has more than its two minutes too")
+			l.t.Error("a message has more than the time of the port too")
 		}
 	})
 	onLine(t, "read slowly", func(l *line) {
@@ -138,7 +137,7 @@ func TestPatient(t *testing.T) {
 			l.t.Fatal(err)
 		}
 		defer resp.Body.Close()
-		time.Sleep(Longest + time.Minute) // the line
+		time.Sleep(longest + time.Minute) // the line
 		var got wire.Shown
 		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || got.Item.Text != string(large.Text) {
 			l.t.Errorf("%d bytes of the document arrive: %v", len(got.Item.Text), err)

@@ -6,8 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -34,11 +32,7 @@ func (c counted) Read(p []byte) (int, error) {
 // watched is an agent whose line is counted.
 func (a agent) watched(s *server) (agent, *line) {
 	a.t.Helper()
-	to, err := url.Parse("http://" + s.addr)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	l, proxy := &line{}, httputil.NewSingleHostReverseProxy(to)
+	l, proxy := &line{}, s.proxy()
 	proxy.ModifyResponse = func(r *http.Response) error {
 		if r.Request.Method == http.MethodPut {
 			l.saves.Add(1)
