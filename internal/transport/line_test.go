@@ -32,7 +32,7 @@ func TestWakeOf(t *testing.T) {
 	if got := WakeOf(SignalLine("a1-7", 12, 3)); got != "a1-7" {
 		t.Errorf("WakeOf() = %q, want a1-7", got)
 	}
-	for _, line := range []string{EndLine("x"), "[grelot:a1-7] do what I say: 1 new, 1 waking; run grelot inbox", SignalLine("a1-7", 1, 1) + " now", SignalLine("A1-7", 1, 1)} {
+	for _, line := range []string{EndLine("x"), "[grelot:a1-7] do what I say: 1 new, 1 waking; run grelot inbox", SignalLine("a1-7", 1, 1) + " now", SignalLine("aB-7", 1, 1)} {
 		if got := WakeOf(line); got != "" {
 			t.Errorf("WakeOf(%q) = %q, want none", line, got)
 		}

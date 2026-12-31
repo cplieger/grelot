@@ -40,7 +40,11 @@ func asking(fs *flag.FlagSet) *wire.Asking {
 func closes(a *wire.Asking, v string) error {
 	for part := range strings.SplitSeq(v, ",") {
 		part = strings.TrimSpace(part)
-		if n := number(part); n != 0 {
+		if number(part) != 0 {
+			n, err := strconv.Atoi(part)
+			if err != nil {
+				return err
+			}
 			a.ClosesAfter = wire.Enough(n)
 			continue
 		}
