@@ -95,6 +95,9 @@ func TestLog_events(t *testing.T) {
 	}
 	said("an inbox that is held open", `agents.agent.woken {"agent":"eve","attempt":"first","item_id":3,"new":1,"via":"inbox"}`)
 
+	ann.refused("no_item", "POST", "/api/items", wire.NewItem{Answers: 99, Text: written})
+	said("a post to what its author cannot see", `calls.call.refused {"agent":"ann","call":"items.create","code":"no_item","machine":"one"}`)
+
 	call := func(a agent, id wire.Number, what string, body any) {
 		t.Helper()
 		ask[wire.Posted](a, "POST", itemPath(id, what), body)
@@ -151,13 +154,18 @@ func TestLog_events(t *testing.T) {
 	said("a name that ends, with its work", `agents.name.ended {"agent":"zoe","freed_ids":[5]}`)
 	eve.register("zoe")
 	said("and comes back", `agents.name.came_back {"agent":"zoe","moved":false}`)
+	var burst []string
 	for range 40 {
-		if got, err := eve.send(t.Context(), "POST", "/api/items", wire.NewItem{Path: "/workspace/y", Title: written}); err != nil || got.status == http.StatusTooManyRequests {
+		got, err := eve.send(t.Context(), "POST", "/api/items", wire.NewItem{Path: "/workspace/y", Title: written})
+		if err != nil || got.status != http.StatusCreated {
 			break
 		}
-		next++
+		burst = append(burst, fmt.Sprintf(`items.item.posted {"agent":"zoe","asleep":0,"item_id":%d,"kind":"message","path":"/workspace/y","quiet":0,"woken":0}`, read[wire.Posted](t, got.body).Item.ID))
 	}
-	said("too many posts", `calls.call.refused {"agent":"zoe","call":"items.create","code":"too_many_posts","machine":"one"}`)
+	if len(burst) < 20 {
+		t.Errorf("only %d of the posts went through", len(burst))
+	}
+	said("many posts, and one too many", append(burst, `calls.call.refused {"agent":"zoe","call":"items.create","code":"too_many_posts","machine":"one"}`)...)
 	before := r.log.String()
 	r.stop()
 

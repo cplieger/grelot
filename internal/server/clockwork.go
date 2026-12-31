@@ -152,13 +152,15 @@ func (s *Server) tell(ctx context.Context) error {
 		}
 	}
 	for on, wake := range silent {
-		switch err := s.store.NoReaction(ctx, on, wake); {
-		case known(err):
-			s.sessions.settled(on, wake)
+		noted, err := s.store.NoReaction(ctx, on, wake)
+		if noted {
 			s.numbers.silent.Inc()
-		default:
-			errs = append(errs, err)
 		}
+		if known(err) {
+			s.sessions.settled(on, wake)
+			err = nil
+		}
+		errs = append(errs, err)
 	}
 	for on, since := range unarmed {
 		err := s.store.Rearm(ctx, on, since)

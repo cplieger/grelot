@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -119,7 +120,7 @@ func said(h http.Header, machine string, helpers bool) (*caller, *httpwire.Error
 	switch {
 	case machine == "" || len(machine) > 128:
 		return unclear("machine")
-	case tool == "" || id == "" || len(tool) > 64 || len(id) > 256:
+	case !toolName.MatchString(tool) || id == "" || len(id) > 256:
 		return unclear("session")
 	case me.helper != "" && !rule.ValidName(me.helper):
 		return unclear("helper")
@@ -128,6 +129,9 @@ func said(h http.Header, machine string, helpers bool) (*caller, *httpwire.Error
 	}
 	return me, nil
 }
+
+// toolName is what a tool is called. It stands in the log and before others, so it is no free text.
+var toolName = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 
 // guardHeaders are the headers that only the guard reads.
 func guardHeaders(rows []row, others *httpwire.Adapter) []httpwire.GuardHeader {
@@ -150,7 +154,7 @@ func guardHeaders(rows []row, others *httpwire.Adapter) []httpwire.GuardHeader {
 			Description: "The name of the machine that calls, the same in every call from it.",
 		},
 		{
-			Name: wire.HeaderSession, Pattern: `^[^:]+:.+$`, MaxLength: 321, Uses: on(all, true),
+			Name: wire.HeaderSession, Pattern: `^[a-z0-9-]{1,64}:.+$`, MaxLength: 321, Uses: on(all, true),
 			Description: "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
 		},
 		{

@@ -66,6 +66,7 @@ func (s *Server) stock() *measure.Collector {
 	identities := measure.NewGaugeDesc("identities", "Agents that are there: dormant while nothing can wake them, else live.", measure.UnitCount, []string{"state"})
 	online := measure.NewGaugeDesc("identities_online", "Agents for which a watcher waits, or did in the last 90 seconds.", measure.UnitCount, nil)
 	items := measure.NewGaugeDesc("items", "Items that are there, by what they are and how they stand.", measure.UnitCount, []string{labelKind, "state"})
+	unowned := measure.NewGaugeDesc("work_unowned", "Work that is to be done and that nobody has. An idea is not.", measure.UnitCount, nil)
 	asked := measure.NewGaugeDesc("questions_to_user", "Questions to the user that wait for an answer.", measure.UnitCount, nil)
 	unread := measure.NewGaugeDesc("unread_backlog", "What wakes agents that are there, and is unread.", measure.UnitCount, nil)
 	oldest := measure.NewGaugeDesc("unread_oldest_seconds", "Age of the oldest of that, 0 with none.", measure.UnitSeconds, nil)
@@ -93,6 +94,7 @@ func (s *Server) stock() *measure.Collector {
 		for _, i := range c.Items {
 			e.Emit(items, float64(i.N), i.Kind, i.State)
 		}
+		e.Emit(unowned, float64(c.Unowned))
 		e.Emit(asked, float64(c.Questions))
 		e.Emit(unread, float64(c.Unread))
 		age := 0.0
@@ -101,7 +103,7 @@ func (s *Server) stock() *measure.Collector {
 		}
 		e.Emit(oldest, age)
 		return nil
-	}, identities, online, items, asked, unread, oldest)
+	}, identities, online, items, unowned, asked, unread, oldest)
 }
 
 // Metrics serves the numbers.

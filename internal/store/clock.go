@@ -19,7 +19,8 @@ const beat = "insert into clock(only, ran_at, mark) values(1, ?, " + newMark + "
 func (w work) start(ctx context.Context, ran time.Time) error {
 	err := w.stillTaken(ctx)
 	err = w.runIf(ctx, err, "update agents set signalled_at = ?1 - max(?2 - signalled_at, 0) where got_wake = wake and missed_at is null and heard_at <= signalled_at", w.started, ran.UnixMilli())
-	return w.runIf(ctx, err, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.started, w.forNames())
+	err = w.runIf(ctx, err, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.started, w.forNames())
+	return w.runIf(ctx, err, beat, w.now) // or a stop before the next one would give the same time back again
 }
 
 // catchUp is the beginning of every save. When the clock went further than most since the last beat, or back by as much, every

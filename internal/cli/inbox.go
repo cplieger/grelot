@@ -197,7 +197,7 @@ func (r *run) inboxJSON(given *wire.Inbox) {
 func (r *run) beginning(i *wire.Item, most int, show func(*run)) (more string) {
 	for room := most; room > 0 && r.length(show) > most; room /= 2 {
 		lines, title := linesOf(i)
-		n := max(fitting(lines, room), title+1)
+		n := min(max(fitting(lines, room), title+1), len(lines)) // a heading can be all there is
 		i.Text, more = strings.Join(lines[title:n], "\n"), strings.Trim(r.more(i.ID, moreLine, n), "`")
 	}
 	return more

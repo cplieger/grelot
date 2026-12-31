@@ -89,22 +89,22 @@ func (s *Store) Unanswered(ctx context.Context, on Session) (wake Wake, since ti
 
 // NoReaction notes that an agent did nothing after a wake. No message can wake it
 // then, and its watcher does not keep its name. The caller decides how long to wait.
-// It changes nothing when the agent did react, or there was another wake since.
-func (s *Store) NoReaction(ctx context.Context, on Session, wake Wake) error {
-	return s.save(ctx, func(ctx context.Context, w work) error {
+// It changes nothing when the agent did react, or there was another wake since, and noted is false then.
+func (s *Store) NoReaction(ctx context.Context, on Session, wake Wake) (noted bool, err error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (bool, error) {
 		if err := w.marked(ctx, wake.Mark); err != nil {
-			return err
+			return false, err
 		}
 		me, err := w.caller(ctx, on)
 		if err != nil {
-			return err
+			return false, err
 		}
 		name, silent, err := one[string](ctx, w, `update agents set missed_at = signalled_at, ends_at = ?2 + ?4
 			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at returning name`, me.ID, w.now, wake.Number, w.forNames())
 		if err == nil && silent {
 			w.happened("agents.agent.unanswered", "agent", name)
 		}
-		return err
+		return silent, err
 	})
 }
 

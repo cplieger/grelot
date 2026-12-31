@@ -40,7 +40,7 @@ func (r *run) show(ctx context.Context, args []string) error {
 		if *folder != "" {
 			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
 		}
-		l := listing{find: *find, more: *more, by: strings.TrimPrefix(*by, "@"), limit: *limit, room: map[bool]int{true: r.room()}[*full]}
+		l := listing{find: *find, more: *more, by: strings.TrimPrefix(*by, "@"), limit: *limit, full: *full}
 		if l.since, err = r.moment("since", *since); err == nil {
 			l.until, err = r.moment("until", *until)
 		}
@@ -100,6 +100,7 @@ type listing struct {
 	find, since, more string
 	until, by         string
 	limit             int
+	full              bool
 	room              int // for the whole texts, 0 for a line of each item
 }
 
@@ -127,11 +128,11 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 		if going && which != l.which {
 			continue
 		}
-		l.room /= len(all)
 		var got page[wire.Item]
 		c := get("/api/items", l.which, l.what, "q", l.find, "said_from", l.since, "created_to", before(l.until), "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit))
 		body, err := r.ask(ctx, c, &got)
-		if err == nil && l.room > 0 {
+		if err == nil && l.full {
+			l.room = r.room() / len(all) // only now it is known which tool this is
 			body, err = r.inFull(ctx, c, &got, l.room)
 		}
 		if err != nil {

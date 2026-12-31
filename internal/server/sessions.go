@@ -233,15 +233,16 @@ func (s *sessions) back(on store.Session, agent int64) {
 }
 
 // gave notes that a page of the inbox is given out, or that none waits for its
-// confirmation any more.
-func (s *sessions) gave(on store.Session, page bool) {
+// confirmation any more. first says that none did before.
+func (s *sessions) gave(on store.Session, page bool) (first bool) {
 	s.of(on, func(o *session) bool {
-		o.given = time.Time{}
+		first, o.given = o.given.IsZero(), time.Time{}
 		if page {
 			o.given = s.now()
 		}
 		return true
 	})
+	return first
 }
 
 // holds counts a call that holds the inbox open: it wakes its agent as a watcher does, and

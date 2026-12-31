@@ -751,6 +751,7 @@ func TestWhoCalls(t *testing.T) {
 		"no machine":                 {header{wire.HeaderMachine, ""}, "caller_unclear", "machine", http.StatusBadRequest},
 		"no session":                 {header{wire.HeaderSession, ""}, "caller_unclear", "session", http.StatusBadRequest},
 		"a session without its tool": {header{wire.HeaderSession, "ann"}, "caller_unclear", "session", http.StatusBadRequest},
+		"a tool of many words":       {header{wire.HeaderSession, "Claude says hello:ann"}, "caller_unclear", "session", http.StatusBadRequest},
 		"a helper called user":       {header{wire.HeaderAs, "user"}, "caller_unclear", "helper", http.StatusBadRequest},
 		"a helper without a name":    {header{wire.HeaderAs, "A b"}, "caller_unclear", "helper", http.StatusBadRequest},
 		"the session of the user":    {header{wire.HeaderSession, "user:user"}, "not_registered", "", http.StatusForbidden},

@@ -642,9 +642,16 @@ func TestInbox_manyReceivers(t *testing.T) {
 	}
 	last := ann.post(strings.Join(to, ","), "the last", "text")
 	joe.run("", "inbox", "--json").ends(1).says("longer than your tool takes", "`grelot show "+last+"`")
-	if r := joe.ok("", "inbox").says("# the last"); len([]rune(r.out)) > 2_000 {
+	r := joe.ok("", "inbox").says("# the last")
+	if len([]rune(r.out)) > 2_000 {
 		t.Errorf("it has %d characters", len([]rune(r.out)))
 	}
+	head := ann.post("/workspace/"+strings.Repeat("a-long-path/", 45), strings.Repeat("a heading ", 19), "", "--desc=no change")
+	r = joe.ok("", "show", "/workspace/"+strings.Repeat("a-long-path/", 45), "--full", "--json")
+	if !strings.Contains(r.out, `"more":"grelot show `+head+` --more=line-1"`) || !strings.Contains(r.out, "a heading a heading") {
+		t.Errorf("a heading that is longer than the tool takes: %s", r.out)
+	}
+	joe.run("", "show", head, "--more=line-1").ends(0).says("a heading a heading")
 }
 
 // "The text has at most 64 KiB": what arrives is all of it, whatever its line ends, and a

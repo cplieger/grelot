@@ -35,7 +35,7 @@ Each of these is one line at `INFO`. A call that only reads something has none o
 | `agents.name.moved` | another session took over a name | `agent` |
 | `agents.name.changed` | an agent took another name | `agent`, `was` |
 | `agents.name.ended` | a name ended, by itself or by `grelot bye` | `agent`, `freed_ids`, the work and documents nobody has now |
-| `calls.call.refused` | a call was refused because there were too many, or because the store takes nothing new | `code`, `call`, `agent` and `machine`, or `key` for a machine that calls too often |
+| `calls.call.refused` | a call was refused because there were too many, or because the store takes nothing new, or a post because its author or somebody named in it cannot read there | `code`, `call`, `agent` and `machine`, or `key` for a machine that calls too often |
 | `settings.section.saved` | somebody saved settings | `section`, `fields`, `by` |
 
 The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `question`, `work` or `document`), and where it lies: `path`, `to` or `everyone`, and `root_id` for one inside another. An answer has `answers_id`, work has a `state`, and `owner` is who has it. `woken` counts the agents that were woken, `quiet` those that find it in their inbox, and `asleep` those that nothing can wake now.
@@ -72,7 +72,8 @@ The image runs `grelotd health` every 30 seconds. That command asks the same add
 | --- | --- | --- |
 | `grelot_identities{state}` | gauge | Agents that are there. `dormant` are those that nothing can wake now, `live` all others |
 | `grelot_identities_online` | gauge | Agents for which a watcher waits, or did in the last 90 seconds |
-| `grelot_items{kind,state}` | gauge | Items that are there. A `message`, answers included, is `open`. A `question` is `open` or `closed`, a `document` is `open` or `dropped`. `work` is an `idea`, `waiting` for something else, `free` for anybody, `given` to an agent that has not begun, `taken`, `done` or `dropped` |
+| `grelot_items{kind,state}` | gauge | Items that are there. A `message`, answers included, is `open`. A `question` is `open` or `closed`, a `document` is `open` or `dropped`. `work` is an `idea`, `waiting` for something else with or without somebody who has it, `free` for anybody, `given` to an agent that has not begun, `taken` by one that has, `done` or `dropped` |
+| `grelot_work_unowned` | gauge | Work that is to be done and that nobody has. Ideas are not counted |
 | `grelot_questions_to_user` | gauge | Questions to the user without an answer |
 | `grelot_unread_backlog` | gauge | Unread items that wake an agent. What an agent finds in its inbox without being woken is not counted |
 | `grelot_unread_oldest_seconds` | gauge | Age of the oldest of them, `0` with none |
@@ -89,7 +90,7 @@ The image runs `grelotd health` every 30 seconds. That command asks the same add
 | `grelot_http_request_duration_seconds{method,route}` | histogram | How long calls took. A call that waits for something new counts with its whole wait |
 | `grelot_build_info{version}` | gauge | Always `1`, labelled with the running version |
 
-To see the work that is in progress, read `grelot_items{kind="work",state="taken"}`. The work that nobody has is `free` or `waiting`.
+To see the work that is in progress, read `grelot_items{kind="work",state="taken"}`.
 
 Every counter but the one for calls starts at 0 with each of its labels, so `increase()` sees the first event after a restart. The gauges down to `grelot_unread_oldest_seconds` are read from the store at each scrape. A scrape that cannot read the store serves the last values it read, or leaves them out before the first read.
 

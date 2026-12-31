@@ -3,6 +3,7 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -103,12 +104,12 @@ func TestWake_late(t *testing.T) {
 		t.Fatalf("the wakes are %v and %v", first, second)
 	}
 	for _, late := range []store.Wake{first, {Mark: first.Mark}} {
-		ok(t, c.NoReaction(t.Context(), c.session("eve"), late))
+		ok(t, c.noReaction(t.Context(), c.session("eve"), late))
 		if a := c.who("eve"); !a.Idle.IsZero() {
 			t.Errorf("wake %v brought no reaction, and eve is idle since %v because of wake %v", late, a.Idle, second)
 		}
 	}
-	ok(t, c.NoReaction(t.Context(), c.session("eve"), second))
+	ok(t, c.noReaction(t.Context(), c.session("eve"), second))
 	if a := c.who("eve"); a.Idle.IsZero() {
 		t.Error("the last wake brought no reaction, and eve can be woken")
 	}
@@ -168,7 +169,7 @@ func TestWake_anotherSession(t *testing.T) {
 	ok(t, c.watched(old))
 	c.post("ann", toEve, "")
 	wake := c.woken("eve")
-	ok(t, c.NoReaction(t.Context(), old, wake))
+	ok(t, c.noReaction(t.Context(), old, wake))
 	c.forward(time.Hour)
 	ok(t, c.watched(old)) // it runs, and nobody listens
 	taken := c.now()
@@ -181,7 +182,7 @@ func TestWake_anotherSession(t *testing.T) {
 		"Reachable":   func() error { return c.watched(old) },
 		"Unreachable": func() error { return c.Unreachable(t.Context(), old, false) },
 		"Wake":        func() error { _, err := c.Wake(t.Context(), old, true); return err },
-		"NoReaction":  func() error { return c.NoReaction(t.Context(), old, wake) },
+		"NoReaction":  func() error { return c.noReaction(t.Context(), old, wake) },
 		"Caller":      func() error { _, err := c.Caller(t.Context(), old); return err },
 	} {
 		err := call()
@@ -245,7 +246,7 @@ func TestNoReaction(t *testing.T) {
 	}
 	silent := func(c *cast) store.Agent {
 		c.t.Helper()
-		ok(c.t, c.NoReaction(c.t.Context(), c.session("eve"), last))
+		ok(c.t, c.noReaction(c.t.Context(), c.session("eve"), last))
 		return c.who("eve")
 	}
 	t.Run("idle since the wake, and a watcher keeps the name no longer", func(t *testing.T) {
@@ -253,6 +254,9 @@ func TestNoReaction(t *testing.T) {
 		c.forward(10 * time.Minute)
 		if a := silent(c); !a.Idle.Equal(wake) || !a.Ends.Equal(c.now().Add(day)) {
 			t.Errorf("idle since %v, want %v; the name ends %v, want a day from now", a.Idle, wake, a.Ends)
+		}
+		if noted, err := c.NoReaction(t.Context(), c.session("eve"), last); err != nil || noted {
+			t.Errorf("a second time it says %t, %v, and nothing has changed", noted, err)
 		}
 		for range 23 {
 			c.forward(time.Hour)
@@ -381,7 +385,7 @@ func TestRestored(t *testing.T) {
 	page, wake := c.give("eve", plenty).Given, c.woken("eve")
 	c.stop()
 	c.open()
-	ok(t, c.NoReaction(t.Context(), c.session("eve"), wake)) // a start alone changes nothing about them
+	ok(t, c.noReaction(t.Context(), c.session("eve"), wake)) // a start alone changes nothing about them
 	ok(t, c.Took(t.Context(), c.session("eve"), wake))
 	backup := filepath.Join(t.TempDir(), "backup.db")
 	ok(t, c.DB().Backup(t.Context(), backup))
@@ -395,7 +399,7 @@ func TestRestored(t *testing.T) {
 	before := c.dump()
 	for name, err := range map[string]error{
 		"Printed":    c.Printed(t.Context(), c.session("eve"), page),
-		"NoReaction": c.NoReaction(t.Context(), c.session("eve"), wake),
+		"NoReaction": c.noReaction(t.Context(), c.session("eve"), wake),
 	} {
 		says(t, err, store.Restored, store.Facts{})
 		if c.dump() != before {
@@ -508,6 +512,27 @@ func TestUnanswered_overTwoStops(t *testing.T) {
 	}
 }
 
+// Two stops within a minute, with no beat between them: each gives back its own time, and none twice.
+func TestUnanswered_twoShortStops(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.post("ann", toEve, "")
+	w := c.woken("eve")
+	ok(t, c.Took(t.Context(), c.session("eve"), w))
+	ok(t, c.Beat(t.Context()))
+	for range 2 {
+		c.clock.forward(20 * time.Second)
+		c.stop()
+		c.clock.forward(5 * time.Second)
+		c.open()
+	}
+	_, since, err := c.Unanswered(t.Context(), c.session("eve"))
+	ok(t, err)
+	if waited := c.now().Sub(since); waited < 0 || waited > 50*time.Second {
+		t.Errorf("without an answer for %v of 50 s", waited)
+	}
+}
+
 // A wake from between the last beat and the stop has its time to react before it, however long the server is off.
 func TestUnanswered_afterTheLastBeat(t *testing.T) {
 	t.Parallel()
@@ -525,4 +550,9 @@ func TestUnanswered_afterTheLastBeat(t *testing.T) {
 	if got != w || c.now().Sub(since) > time.Minute {
 		t.Errorf("it is %+v, without an answer for %v", got, c.now().Sub(since))
 	}
+}
+
+func (h *home) noReaction(ctx context.Context, on store.Session, wake store.Wake) error {
+	_, err := h.NoReaction(ctx, on, wake)
+	return err
 }

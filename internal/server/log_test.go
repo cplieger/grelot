@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -81,5 +82,30 @@ func TestNumbers_clock(t *testing.T) {
 		l.counts("clock_failures_total 2")
 		l.counts(fmt.Sprintf("clock_last_success_timestamp_seconds %d", last.Unix()))
 		stored(l, "drop trigger busy")
+	})
+}
+
+// Two calls that hold the inbox of one agent open are answered by the same item: it was woken once.
+func TestLog_twoInboxes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(time.Millisecond)
+		l.register("ann", "eve")
+		var both sync.WaitGroup
+		for range 2 {
+			both.Go(func() {
+				if in := say[wire.Inbox](l, "eve", "GET", "/api/inbox?wait_ms=50000", nil); len(in.News) != 1 {
+					t.Errorf("one of them has %d", len(in.News))
+				}
+			})
+		}
+		synctest.Wait()
+		l.send()
+		both.Wait()
+		l.counts(`nudges_total{attempt="first",via="inbox"} 1`)
+		if n := strings.Count(l.log.String(), `"via":"inbox"`); n != 1 {
+			t.Errorf("the log says it %d times", n)
+		}
 	})
 }

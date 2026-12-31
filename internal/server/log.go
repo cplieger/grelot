@@ -121,23 +121,25 @@ func (c *caller) name() string {
 	return c.as.Name
 }
 
-// refused counts a post that was refused, and writes a line for a call that was not done since there were too many, or since the store takes nothing new.
+// refused counts a post that was refused, and writes a line for it and for a call that was not done since there were too many or since
+// the store takes nothing new.
 func (s *Server) refused(ctx context.Context, call string, me *caller, err error) {
-	if e, is := errors.AsType[*store.Error](err); is && call == rowPost && (e.Code == store.CannotRead || e.Code == store.NoItem) {
-		s.numbers.refused.Inc(refusedScope)
-		return
-	}
 	var code errcode.Code
 	if e, is := errors.AsType[*httpwire.Error](err); is {
 		code = e.Code
-	}
-	if errors.Is(err, sqlitestore.ErrFull) {
+	} else if e, is := errors.AsType[*store.Error](err); is {
+		code = e.Code
+	} else if errors.Is(err, sqlitestore.ErrFull) {
 		code = codeFull
 	}
-	if reason := map[errcode.Code]string{codeTooMany: refusedRate, codeFull: refusedFull}[code]; reason != "" && call == rowPost {
+	reason := ""
+	if call == rowPost {
+		reason = map[errcode.Code]string{codeTooMany: refusedRate, codeFull: refusedFull, store.CannotRead: refusedScope, store.NoItem: refusedScope}[code]
+	}
+	if reason != "" {
 		s.numbers.refused.Inc(reason)
 	}
-	if code == codeTooMany || code == codeFull || code == httpwire.CodeHeldLimit {
+	if reason != "" || code == codeTooMany || code == codeFull || code == httpwire.CodeHeldLimit {
 		s.log.InfoContext(ctx, "calls.call.refused", "call", call, "code", code, "agent", me.as.Name, "machine", me.machine)
 	}
 }

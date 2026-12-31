@@ -161,8 +161,11 @@ func (s *Store) Night(ctx context.Context) (bool, error) {
 			return err
 		}
 		zone, err := w.zone(ctx)
-		if now = w.time().In(zone); err != nil || !due(thinned) {
+		if err != nil {
 			return err
+		}
+		if now = w.time().In(zone); !due(thinned) {
+			return nil
 		}
 		return w.thins(ctx, zone)
 	})

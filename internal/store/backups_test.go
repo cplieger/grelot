@@ -291,7 +291,7 @@ func TestEmpty(t *testing.T) {
 		t.Error("eve is who it was before")
 	}
 	says(t, c.Printed(t.Context(), c.session("eve"), page), store.Restored, store.Facts{})
-	says(t, c.NoReaction(t.Context(), c.session("eve"), wake), store.Restored, store.Facts{})
+	says(t, c.noReaction(t.Context(), c.session("eve"), wake), store.Restored, store.Facts{})
 	_, err = c.Take(t.Context(), store.Hand{By: rule.Who{Agent: eve.ID}, Item: work})
 	ok(t, err)
 	if problems, err := c.DB().Check(t.Context()); err != nil || len(problems) > 0 {
@@ -347,6 +347,16 @@ func TestEmpty_random(t *testing.T) {
 				t.Errorf("the file has %v, %v", problems, err)
 			}
 		})
+	}
+}
+
+// A night that cannot read the time zone fails, and takes nothing else with it.
+func TestNight_noZone(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.put("insert into settings_sections(name, body, at, who, tag, was, mark) values('general', 'no json', 1, 'user', 'x', '', '')")
+	if did, err := c.Night(t.Context()); did || err == nil {
+		t.Errorf("Night() = %t, %v, want an error", did, err)
 	}
 }
 

@@ -71,7 +71,7 @@ func TestRefusedSaves(t *testing.T) {
 		"Reachable":   func(ctx context.Context) error { _, err := c.Reachable(ctx, c.session("ann")); return err },
 		"Unreachable": func(ctx context.Context) error { return c.Unreachable(ctx, c.session("ann"), false) },
 		"NoReaction": func(ctx context.Context) error {
-			return c.NoReaction(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})
+			return c.noReaction(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})
 		},
 		"Begin":  func(ctx context.Context) error { return c.Begin(ctx, c.session("eve")) },
 		"Rearm":  func(ctx context.Context) error { return c.Rearm(ctx, c.session("eve"), c.now()) },
@@ -136,7 +136,7 @@ func TestRefusedSaves_read(t *testing.T) {
 			c := newCast(t)
 			id := c.post("ann", toEve, "").Item.ID
 			wake := c.woken("eve")
-			ok(t, c.NoReaction(t.Context(), c.session("eve"), wake))
+			ok(t, c.noReaction(t.Context(), c.session("eve"), wake))
 			c.forward(day - time.Minute)
 			before := c.dump()
 			undo := storetest.RefuseSaves(t, c.DB(), full)

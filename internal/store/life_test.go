@@ -357,7 +357,7 @@ func TestTurn(t *testing.T) {
 				ok(h.t, err)
 				wake, err := h.Wake(h.t.Context(), on, false)
 				ok(h.t, err)
-				ok(h.t, h.NoReaction(h.t.Context(), on, wake))
+				ok(h.t, h.noReaction(h.t.Context(), on, wake))
 				h.forward(12 * time.Minute)
 			}, -1, time.Hour,
 		},

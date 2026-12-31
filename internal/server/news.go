@@ -74,7 +74,7 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 			return wire.Inbox{}, err
 		}
 	}
-	s.sessions.gave(me.on, true) // before the store lets the next wake go out
+	first := s.sessions.gave(me.on, true) // before the store lets the next wake go out
 	in, err := s.store.Inbox(ctx, me.as.ID, store.Most{Bytes: cmp.Or(int(q.Bytes), inboxBytes), Items: int(q.Limit)})
 	s.unarmed(me, &in)
 	out := inboxOf(&in)
@@ -82,7 +82,7 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 		s.sessions.gave(me.on, false)
 		return out, err
 	}
-	if q.WaitMS > 0 && in.Entries[0].Wakes {
+	if q.WaitMS > 0 && first && in.Entries[0].Wakes {
 		s.nudged(ctx, me.on, viaInbox, false)
 	}
 	out.Page = pageOf(in.Given)

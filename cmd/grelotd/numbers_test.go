@@ -94,15 +94,17 @@ func TestNumbers(t *testing.T) {
 	changed("an answer to nothing", map[string]float64{`posts_refused_total{reason="scope"}`: 1})
 
 	w := ann.post(wire.NewItem{Path: "/workspace/x", Title: "t", Task: true}).Item.ID
-	changed("work", map[string]float64{`items{kind="work",state="free"}`: 1, `posts_total{kind="work"}`: 1})
+	changed("work", map[string]float64{`items{kind="work",state="free"}`: 1, `posts_total{kind="work"}`: 1, "work_unowned": 1})
 	ann.post(wire.NewItem{Path: "/workspace/x", Title: "t", Task: true, Needs: wire.Needs{{Item: w}}})
-	changed("work that waits", map[string]float64{`items{kind="work",state="waiting"}`: 1, `posts_total{kind="work"}`: 1})
+	changed("work that waits", map[string]float64{`items{kind="work",state="waiting"}`: 1, `posts_total{kind="work"}`: 1, "work_unowned": 1})
+	ask[wire.Posted](ann, "POST", itemPath(w+1, "/take"), nil)
+	changed("it is hers, and waits", map[string]float64{"work_unowned": -1})
 	ann.post(wire.NewItem{Path: "/workspace/x", Title: "t", Idea: true})
 	changed("an idea", map[string]float64{`items{kind="work",state="idea"}`: 1, `posts_total{kind="work"}`: 1})
 	ask[wire.Posted](ann, "POST", itemPath(w, "/take"), nil)
-	changed("it is taken", map[string]float64{`items{kind="work",state="free"}`: -1, `items{kind="work",state="taken"}`: 1})
+	changed("it is taken", map[string]float64{`items{kind="work",state="free"}`: -1, `items{kind="work",state="taken"}`: 1, "work_unowned": -1})
 	ask[wire.Posted](ann, "POST", itemPath(w, "/done"), wire.DoneItem{Result: "t"})
-	changed("it is done", map[string]float64{`items{kind="work",state="taken"}`: -1, `items{kind="work",state="done"}`: 1, `items{kind="work",state="waiting"}`: -1, `items{kind="work",state="free"}`: 1})
+	changed("it is done", map[string]float64{`items{kind="work",state="taken"}`: -1, `items{kind="work",state="done"}`: 1, `items{kind="work",state="waiting"}`: -1, `items{kind="work",state="given"}`: 1})
 	d := ann.post(wire.NewItem{Path: "/workspace/x", Title: "t", Text: "t", Document: true}).Item.ID
 	changed("a document", map[string]float64{`items{kind="document",state="open"}`: 1, `posts_total{kind="document"}`: 1})
 	ask[wire.Posted](ann, "POST", itemPath(d, "/drop"), wire.DropItem{Why: "t"})

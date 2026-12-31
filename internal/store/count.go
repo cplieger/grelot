@@ -15,6 +15,7 @@ import (
 type Stock struct {
 	Oldest    time.Time // when the oldest unread that wakes came, zero without any
 	Items     []OfKind
+	Unowned   int // work that is to be done and that nobody has
 	Questions int // to the user, without an answer
 	Unread    int // what wakes agents that are there
 }
@@ -32,6 +33,9 @@ func (s *Store) Count(ctx context.Context) (Stock, error) {
 			err = r.Scan(&o.Kind, &o.State, &o.N)
 			return o, err
 		}, stock)
+		if err == nil {
+			c.Unowned, _, err = one[int](ctx, w, "select count(*) from items indexed by items_unbegun where state = 'open' and begun_at is null and owner is null")
+		}
 		if err == nil {
 			c.Questions, _, err = one[int](ctx, w, waitForOne, rule.User)
 		}

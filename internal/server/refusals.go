@@ -34,7 +34,7 @@ var facts = reflect.TypeFor[wire.Facts]()
 // comes.
 var specs = map[errcode.Code]httpwire.Spec{
 	codeKey:             {Status: http.StatusUnauthorized, PreLookup: true, Remediation: "Send the key of this server as Authorization: Bearer."},
-	codeCaller:          {Status: http.StatusBadRequest, PreLookup: true, Remediation: "Say who calls in the header that the reason names: Grelot-Machine, Grelot-Session as <tool>:<session>, or Grelot-As with a name of 2 to 48 small letters, digits and dashes."},
+	codeCaller:          {Status: http.StatusBadRequest, PreLookup: true, Remediation: "Say who calls in the header that the reason names: Grelot-Machine, Grelot-Session as <tool>:<session> with a tool of small letters, digits and dashes, or Grelot-As with a name of 2 to 48 small letters, digits and dashes."},
 	codeNotOpen:         {Status: http.StatusServiceUnavailable, PreLookup: true, RetryAfter: time.Minute, Remediation: "The store of the server is gone or cannot be read, and nothing was put in its place. Whoever runs the server finds in its log and in its health what helps."},
 	codeNoHelper:        {Status: http.StatusForbidden, PreLookup: true, Remediation: "Leave Grelot-As out: a helper posts and reads, and what is for it goes to its agent."},
 	store.NotRegistered: {Status: http.StatusForbidden, PreLookup: true, Detail: facts, Remediation: "Register first. The detail says which name this session had, when it ended and until when it comes back, or which names on this machine a new session can take back."},
