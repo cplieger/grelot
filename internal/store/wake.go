@@ -51,7 +51,7 @@ func (s *Store) Took(ctx context.Context, on Session, wake Wake) error {
 }
 
 // Unanswered is the last wake of the agent of a session when its watcher has it and the agent was not heard since, with when that
-// was. The time that the server was off does not count, so it is later by that. Without one it is none.
+// was. The time that the server was off does not count, see [work.start]. Without one it is none.
 func (s *Store) Unanswered(ctx context.Context, on Session) (wake Wake, since time.Time, err error) {
 	wake, err = seen(ctx, s, func(ctx context.Context, w work) (wake Wake, err error) {
 		me, err := w.caller(ctx, on)
@@ -62,13 +62,6 @@ func (s *Store) Unanswered(ctx context.Context, on Session) (wake Wake, since ti
 		since = at.Time
 		return wake, err
 	})
-	if started := at(s.started); err == nil && since.Before(started) { // it was off since the later of the two
-		off := s.ran
-		if since.After(off) {
-			off = since
-		}
-		since = since.Add(started.Sub(off))
-	}
 	return wake, since, err
 }
 
@@ -81,7 +74,7 @@ func (s *Store) NoReaction(ctx context.Context, on Session, wake Wake) error {
 			return err
 		}
 		_, err := w.life(ctx, on, `update agents set missed_at = signalled_at, ends_at = ?2 + ?4
-			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at`, wake.Number, millis(w.keep.ForNames()))
+			where id = ?1 and wake = ?3 and missed_at is null and heard_at <= signalled_at`, wake.Number, w.forNames())
 		return err
 	})
 }

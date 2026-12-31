@@ -146,7 +146,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		s.ran = ran.Time
 	}
 	if err == nil {
-		err = s.save(ctx, func(ctx context.Context, w work) error { return w.start(ctx) })
+		err = s.save(ctx, func(ctx context.Context, w work) error { return w.start(ctx, s.ran) })
 	}
 	if err != nil {
 		return nil, errors.Join(err, s.Close(context.WithoutCancel(ctx)))

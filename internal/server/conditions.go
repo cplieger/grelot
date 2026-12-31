@@ -17,6 +17,7 @@ const (
 	condWords   = "store_words_stay"
 	condClock   = "clock_failing"
 	condFull    = "store_takes_nothing_new"
+	condInvalid = "settings_not_taken"
 )
 
 // condition is something that is wrong and lasts.
@@ -32,6 +33,8 @@ var helps = map[string]string{
 	sqlitestore.CondDamaged: "a part of the store is damaged: stop the server, look with grelotd store check, and take the newest good backup back with grelotd store restore <name>",
 	condWords:               "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
 	condClock:               "some names or messages do not end in time: look for clock.pass.failed in the log",
+
+	condInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it: GET /api/settings/sections says which section it is in, and saving that one puts it right",
 
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
 	sqlitestore.CondFailing:  "nothing is saved: look whether the disk is full, or can only be read",
@@ -62,7 +65,7 @@ func (s *Server) wrong(ctx context.Context) (codes []string, err error) {
 	if full, unknown := s.store.Full(ctx); unknown == nil && full {
 		codes = append(codes, condFull)
 	}
-	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty} {
+	for code, is := range map[string]bool{condWords: s.words.Load(), condClock: s.faulty, condInvalid: s.set.Load().Invalid} {
 		if is {
 			codes = append(codes, code)
 		}

@@ -31,9 +31,11 @@ import (
 func newSettingsLab(t *testing.T) *lab {
 	t.Helper()
 	l := newLab(t)
-	l.person = func(r *http.Request) bool { return r.Header.Get(wire.HeaderSession) == "claude:user" }
+	l.person = theUser
 	return l
 }
+
+func theUser(r *http.Request) bool { return r.Header.Get(wire.HeaderSession) == "claude:user" }
 
 type sent[T any] struct {
 	Value T `json:"value"`
@@ -121,10 +123,10 @@ func TestSettings_whoMaySave(t *testing.T) {
 	b := section[backupapi.Settings](l, "backups").Value
 	stored := func(s backupapi.Settings) {
 		t.Helper()
-		if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if err := errors.Join(l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 			_, err := l.store.Settings().Backups.Change(ctx, tx, "user", func(v *backupapi.Settings) error { *v = s; return nil })
 			return err
-		}); err != nil {
+		}), l.takeOver(t.Context())); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -389,8 +391,11 @@ func TestStore_nearlyFull(t *testing.T) {
 		return say[wire.Posted](l, "ann", "POST", "/api/items", n)
 	}
 	message, work, doc := post(wire.NewItem{}).Item.ID, post(wire.NewItem{Task: true}).Item.ID, post(wire.NewItem{Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 60000))})
-	l.set.Store(&store.Set{MaxMB: 1, Zone: time.UTC, Root: "/workspace"})
-	l.store.Limit(1) // less than there is already
+	stored(l, "create table ballast(b)")
+	stored(l, "insert into ballast values(zeroblob(101 << 20))") // more than the least that one can set
+	if w := saves(l, "ann", "store", store.Size{MaxMB: 100}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
 	refused := func(who, method, at string, body any, tag string) string {
 		r := l.request(who, method, at, body)
 		if tag != "" {
@@ -448,6 +453,15 @@ func TestStore_nearlyFull(t *testing.T) {
 	if err := errors.Join(l.store.Beat(t.Context()), l.store.Due(t.Context())); err != nil {
 		t.Errorf("the minutes do not go on: %v", err)
 	}
+	if w := saves(l, "ann", "store", store.Size{MaxMB: 1000}); w.Code != http.StatusOK {
+		t.Errorf("nobody can raise it: %d %s", w.Code, w.Body)
+	}
+	if got := refused("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "t"}, ""); got != "" {
+		t.Errorf("with a higher limit it still refuses: %s", got)
+	}
+	if w := saves(l, "ann", "store", store.Size{MaxMB: 100}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
 	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.began"), "condition.began "+condFull) || !slices.Contains(l.told("condition.began"), "condition.began store_limit_reached") {
 		t.Errorf("nobody hears that it takes nothing new: %v, %v", l.told("condition.began"), err)
 	}
@@ -455,23 +469,75 @@ func TestStore_nearlyFull(t *testing.T) {
 
 // What this version no longer takes counts as for ever, so whoever gives it a number again makes it shorter.
 func TestSettings_keyAndANumberNoLongerTaken(t *testing.T) {
-	l := newSettingsLab(t)
-	defer l.end()
-	l.register("ann")
+	dir := t.TempDir()
+	l := newLabIn(t, dir, false)
+	l.person = theUser
 	k := section[store.Keeping](l, "keeping").Value
-	k.MessageDays = 9
+	k.MessageDays, k.EveryoneDays = 9, 10
 	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, `update settings_sections set body = replace(replace(body, '"record_days":365', '"record_days":3'), '"message_days":9', '"message_days":0') where name = 'keeping'`)
-		return err
-	}); err != nil {
+	stored(l, `update settings_sections set body = replace(replace(replace(body, '"record_days":365', '"record_days":3'), '"message_days":9', '"message_days":0'), '"everyone_days":10', '"everyone_days":"ten"') where name = 'keeping'`)
+	l.end()
+	l = newLabIn(t, dir, false) // a new version is a new start
+	l.person = theUser
+	defer l.end()
+	l.register("ann")
+	k = section[store.Keeping](l, "keeping").Value // one of another type has its first value there
+	k.MessageDays, k.RecordDays = 365, 365
+	want := []string{"value.everyone_days person_shortens", "value.message_days person_shortens", "value.record_days person_shortens"}
+	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, want) {
+		t.Errorf("a key begins the deleting again: %v", got)
+	}
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, l.request("ann", "POST", "/api/settings/keeping/check", sent[store.Keeping]{k}))
+	if n := strings.Count(w.Body.String(), "person_shortens"); n != 3 {
+		t.Errorf("the check names %d of three: %s", n, w.Body)
+	}
+	id := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Everyone: true, Title: "t"}).Item.ID
+	if w := saves(l, "user", "keeping", k); w.Code != http.StatusOK {
+		t.Errorf("a person puts it right: %d %s", w.Code, w.Body)
+	}
+	if ends := say[wire.Shown](l, "ann", "GET", fmt.Sprintf("/api/items/%d", id), nil).Item.EndsAt; ends == nil {
+		t.Error("a message to everybody has no end after that")
+	}
+}
+
+// Of a stored number that this version no longer takes nothing is deleted or refused, a condition says so, and no key gives the
+// kept backups their number back.
+func TestSettings_notTaken(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	l.register("ann")
+	stored(l, `insert into settings_sections(name, body, at, who, tag, was, mark) values('backups', '{"hour":25,"nightly":"many","by_hand":-3,"by_key":4}', 1, 'user', 'x', '', ''), ('store', '{"max_mb":7}', 1, 'user', 'y', '', ''), ('general', '{"time_zone":"Mars/Base"}', 1, 'user', 'z', '', '')`)
+	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	k.MessageDays, k.VersionDays = 365, 31
-	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.message_days person_shortens", "value.record_days person_shortens"}) {
-		t.Errorf("a key begins the deleting again: %v", got)
+	set := l.set.Load()
+	if keep := set.Keep[store.FileName]; keep.Nightly < 1e6 || keep.ByHand < 1e6 || keep.ByKey != 4 || set.MaxMB != 0 || set.Backups.Hour != 2 || set.Zone != time.UTC {
+		t.Errorf("it goes by %+v", set)
+	}
+	if got := l.told("condition.began"); !slices.Equal(got, []string{"condition.began settings_not_taken"}) {
+		t.Errorf("it says %v", got)
+	}
+	b := section[backupapi.Settings](l, "backups").Value
+	b.Hour, b.Nightly, b.ByHand = 2, 7, 7
+	if w := saves(l, "ann", "backups", b); w.Code != http.StatusForbidden {
+		t.Errorf("a key has the older backups removed: %d %s", w.Code, w.Body)
+	}
+	stored(l, `delete from settings_sections`)
+	if err := errors.Join(l.takeOver(t.Context()), l.notice(t.Context())); err != nil || !slices.Equal(l.told("condition.ended"), []string{"condition.ended settings_not_taken"}) {
+		t.Errorf("once all is right again: %v, %v", l.told("condition.ended"), err)
+	}
+}
+
+func stored(l *lab, query string) {
+	l.t.Helper()
+	if err := l.store.DB().Save(l.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, query)
+		return err
+	}); err != nil {
+		l.t.Fatal(err)
 	}
 }
 

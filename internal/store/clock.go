@@ -14,12 +14,12 @@ func (s *Store) Beat(ctx context.Context) error {
 
 const beat = "insert into clock(only, ran_at, mark) values(1, ?, " + newMark + ") on conflict do update set ran_at = excluded.ran_at, restored = 0"
 
-// start is the first save after the store was opened.
-func (w work) start(ctx context.Context) error {
-	if err := w.stillTaken(ctx); err != nil {
-		return err
-	}
-	return w.run(ctx, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.started, millis(w.keep.ForNames()))
+// start is the first save after the store was opened, and ran the last beat before it. Who has a wake and did not react to it gets the
+// time back that the server was off.
+func (w work) start(ctx context.Context, ran time.Time) error {
+	err := w.stillTaken(ctx)
+	err = w.runIf(ctx, err, "update agents set signalled_at = ?1 - max(?2 - signalled_at, 0) where got_wake = wake and missed_at is null and heard_at <= signalled_at", w.started, ran.UnixMilli())
+	return w.runIf(ctx, err, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.started, w.forNames())
 }
 
 // catchUp is the beginning of every save. When the clock went further than most since the last beat, or back by as much, every

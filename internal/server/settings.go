@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -78,15 +79,12 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 			&settingsapi.Section[store.Keeping, settingsapi.NoSecrets]{
 				Section: sections.Keeping, Title: "How long things stay", Rule: rules.keeping,
 				Codes: []errcode.Code{codePersonOnly}, Warns: []errcode.Code{codeEndsMessages, codeEndsEveryone, codeEndsWork, codeEndsRecord, codeEndsVersions, codeEndsNames, codeEndsWaiting},
-				Saved: func(ctx context.Context, tx *sqlitestore.Tx, st settings.Stored[store.Keeping]) error {
-					if len(st.Changed) == 0 {
-						return nil
-					}
+				Saved: func(ctx context.Context, tx *sqlitestore.Tx, _ settings.Stored[store.Keeping]) error {
 					return s.store.Resettle(ctx, tx)
 				},
 			},
 			&settingsapi.Section[store.Size, settingsapi.NoSecrets]{Section: sections.Size, Title: "The size of the store"},
-			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Removes: keepsFewer, RemoveAction: "keep_fewer_backups", SaveAccess: access},
+			&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: sections.Backups, Title: "Backups", Removes: func(_, now backupapi.Settings) bool { return keepsFewer(s.set.Load().Keep, store.Keep(now, nil)) }, RemoveAction: "keep_fewer_backups", SaveAccess: access},
 			&settingsapi.Section[store.Paths, settingsapi.NoSecrets]{Section: sections.Paths, Title: "Shared paths", Rule: rules.paths, Codes: []errcode.Code{codePathsStored}, Warns: []errcode.Code{codePathsStored}},
 			&settingsapi.Section[store.Log, settingsapi.NoSecrets]{Section: sections.Log, Title: "Log"},
 		},
@@ -96,17 +94,19 @@ func settingsRows(s *Server) (*httpwire.Adapter, error) {
 // settingRules look at what a section cannot see by itself.
 type settingRules struct{ s *Server }
 
-// less refuses a smaller number to all but a person.
+// less refuses a smaller number to all but a person, also where the section reads as before: a number that was not taken has its first
+// value there.
 func less(ctx context.Context, f *settingsapi.Findings, field string, is bool) {
 	if is && !isPerson(ctx) {
-		f.Refuse(field, codePersonOnly, field)
+		f.Refuse(field, codePersonOnly)
 	}
 }
 
-func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, before *store.Keeping, now store.Keeping) error {
-	was, is := rule.Default, r.s.store.Settings().Rule(now)
-	if before != nil {
-		was = r.s.store.Settings().Rule(*before)
+func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *store.Keeping, now store.Keeping) error {
+	is := r.s.store.Settings().Rule(now)
+	was, err := store.Applied(ctx, q)
+	if err != nil {
+		return err
 	}
 	less(ctx, f, "message_days", rule.Less(is.Message, was.Message))
 	less(ctx, f, "everyone_days", rule.Less(is.Everyone, was.Everyone))
@@ -115,7 +115,7 @@ func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *se
 	less(ctx, f, "version_days", rule.Less(is.Version, was.Version))
 	less(ctx, f, "name_hours", rule.Less(is.Name, was.Name))
 	less(ctx, f, "name_waits_days", rule.Less(is.Waits, was.Waits))
-	n, err := r.s.store.Ending(ctx, q, r.s.store.Settings().Rule(now))
+	n, err := r.s.store.Ending(ctx, q, is)
 	if err != nil {
 		return err
 	}
@@ -131,8 +131,9 @@ func (r *settingRules) keeping(ctx context.Context, q sqlitestore.Queryer, f *se
 
 // keepsFewer says that the next run removes backups after this change, also of a kind that was off. It is the rule of
 // [backupapi.Calls.Row], which comes with the calls for the backups.
-func keepsFewer(was, now backupapi.Settings) bool {
-	fewer := func(was, now backupapi.Kept) bool { return now < was || was == 0 && now > 0 }
+func keepsFewer(before, after map[string]backup.Keep) bool {
+	fewer := func(was, now int) bool { return now < was || was == backup.None && now > 0 }
+	was, now := before[store.FileName], after[store.FileName]
 	return fewer(was.Nightly, now.Nightly) || fewer(was.ByHand, now.ByHand) || fewer(was.ByKey, now.ByKey)
 }
 
@@ -206,7 +207,7 @@ func (s *Server) takeOver(ctx context.Context) error {
 	}
 	s.set.Store(&set)
 	if s.backups != nil {
-		err = s.backups.SetKeep(store.Keep(set.Backups))
+		err = s.backups.SetKeep(set.Keep)
 	}
 	s.store.Limit(set.MaxMB)
 	s.level(ctx, set.Level)

@@ -187,13 +187,20 @@ func (r *run) inboxJSON(given *wire.Inbox) {
 		*wire.Inbox
 	}{Inbox: &in}
 	show := func(r *run) { _ = r.outJSON(page) } // what is lost is asked for behind it
-	for room := r.room(); room > 0 && len(in.News) == 1 && r.length(show) > r.room(); room /= 2 {
-		i := &in.News[0].Item
-		lines, title := linesOf(i)
-		n := max(fitting(lines, room), title+1)
-		i.Text, page.More = strings.Join(lines[title:n], "\n"), strings.Trim(r.more(i.ID, moreLine, n), "`")
+	if len(in.News) == 1 {
+		page.More = r.beginning(&in.News[0].Item, r.room(), show)
 	}
 	show(r)
+}
+
+// beginning cuts the text of an item until show has room for it, and gives the command for the rest.
+func (r *run) beginning(i *wire.Item, most int, show func(*run)) (more string) {
+	for room := most; room > 0 && r.length(show) > most; room /= 2 {
+		lines, title := linesOf(i)
+		n := max(fitting(lines, room), title+1)
+		i.Text, more = strings.Join(lines[title:n], "\n"), strings.Trim(r.more(i.ID, moreLine, n), "`")
+	}
+	return more
 }
 
 func (r *run) showInbox(in *wire.Inbox, again bool) {

@@ -53,13 +53,8 @@ func resetMessages(ctx context.Context, c store.Config, out io.Writer) (err erro
 		return nothing(err)
 	}
 	defer func() { err = errors.Join(err, s.Close(context.WithoutCancel(ctx))) }()
-	set, err := s.Now(ctx)
-	if err != nil {
-		return nothing(err)
-	}
-	set.Backups.ByHand = max(1, set.Backups.ByHand) // this one has to be there
 	b := c.Backup(func() *store.Store { return s })
-	b.Keep = store.Keep(set.Backups)
+	b.Keep = store.KeepAll() // whatever the settings say, this one is made and pushes no other out
 	backups, err := backup.New(b)
 	if err != nil {
 		return nothing(err)

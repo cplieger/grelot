@@ -488,6 +488,26 @@ func TestSettled(t *testing.T) {
 	refused(t, err, store.NotRegistered)
 }
 
+// Two stops of the server take nothing from the time to react, neither the first nor the second.
+func TestUnanswered_overTwoStops(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.post("ann", toEve, "")
+	w := c.woken("eve")
+	ok(t, c.Took(t.Context(), c.session("eve"), w))
+	for range 2 {
+		c.forward(time.Minute)
+		c.stop()
+		c.clock.forward(3 * time.Hour)
+		c.open()
+	}
+	got, since, err := c.Unanswered(t.Context(), c.session("eve"))
+	ok(t, err)
+	if waited := c.now().Sub(since); got != w || waited < 2*time.Minute || waited > 4*time.Minute {
+		t.Errorf("it is %+v, without an answer for %v", got, waited)
+	}
+}
+
 // A wake from between the last beat and the stop has its time to react before it, however long the server is off.
 func TestUnanswered_afterTheLastBeat(t *testing.T) {
 	t.Parallel()

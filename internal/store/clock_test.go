@@ -195,6 +195,7 @@ func TestBeat(t *testing.T) {
 		if after := h.times(); after["items.ends_at"] != before["items.ends_at"] || after["names.until_at"] != before["names.until_at"] {
 			t.Errorf("before: %v\nafter: %v", before, after)
 		}
+		h.put("update clock set shortened_at = 0") // no day is promised
 		h.clock.forward(time.Hour)
 		if a, err := h.Caller(t.Context(), h.on("one", "eve")); err != nil || !a.Ends.Equal(h.now().Add(day)) || !a.Heard.Equal(h.now()) {
 			t.Errorf("eve was heard at %v, and its name ends %v, %v, want a day from %v", a.Heard, a.Ends, err, h.now())

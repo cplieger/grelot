@@ -3,6 +3,7 @@
 package main_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -539,6 +542,44 @@ func TestStore_fullDisk(t *testing.T) {
 			t.Errorf("after %s %s", args, differs(got, want))
 		}
 		s.stop()
+	}
+}
+
+// The backup before a reset pushes no other out, though none by hand is to be kept, nor does one when nobody can read how many.
+func TestReset_removesNoBackup(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	r.register("ann")
+	r.stop()
+	byHand := func() int { return strings.Count(done(t, r.dir, "store", "backups"), "by_hand") }
+	for range 9 {
+		sets(t, r.dir, `{"hour":2,"nightly":7,"by_hand":"many","by_key":3}`)
+		done(t, r.dir, "store", "backup")
+		time.Sleep(time.Second) // each has a second of its own in its name
+	}
+	if n := byHand(); n != 9 {
+		t.Fatalf("with a number that nobody can read %d of nine are left", n)
+	}
+	sets(t, r.dir, `{"hour":2,"nightly":7,"by_hand":0,"by_key":3}`)
+	done(t, r.dir, "reset", "messages")
+	if n := byHand(); n != 10 {
+		t.Errorf("%d backups by hand are left of ten", n)
+	}
+}
+
+// sets writes the section of the backups into a store that is closed.
+func sets(t *testing.T, dir, body string) {
+	t.Helper()
+	s, err := store.Open(t.Context(), store.Config{Dir: dir, Version: "v9.8.7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "insert into settings_sections(name, body, at, who, tag, was, mark) values('backups', ?1, 1, 'user', 'x', '', '') on conflict do update set body = ?1", body)
+		return err
+	})
+	if err = errors.Join(err, s.Close(t.Context())); err != nil {
+		t.Fatal(err)
 	}
 }
 

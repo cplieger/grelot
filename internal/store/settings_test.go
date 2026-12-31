@@ -348,7 +348,10 @@ func TestKeeping_randomNames(t *testing.T) {
 		speaks := func(name string) {
 			_, err := c.Caller(t.Context(), c.session(name))
 			ok(t, err)
-			sign[name], never[name], latest[name] = c.now(), time.Time{}, c.now().Add(lasts)
+			sign[name], latest[name] = c.now(), c.now().Add(lasts)
+			if never[name].After(latest[name]) { // the day holds for whoever was there at the save, also when they speak
+				latest[name] = never[name]
+			}
 		}
 		c.forward(time.Hour)
 		for _, name := range names {

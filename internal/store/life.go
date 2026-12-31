@@ -25,7 +25,7 @@ func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
 		case err != nil:
 			return a, err
 		case leave:
-			err = w.run(ctx, "update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?4 where id = ?1 and "+unheard, me.ID, w.now, often, millis(w.keep.ForNames()))
+			err = w.run(ctx, "update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?4 where id = ?1 and "+unheard, me.ID, w.now, often, w.forNames())
 		default:
 			due, _, err = one[bool](ctx, w, "select "+unheard+" from agents where id = ?1", me.ID, w.now, often)
 		}
@@ -97,7 +97,7 @@ func (w work) toComeBack(ctx context.Context, on Session) (had []Had, err error)
 func (s *Store) Reachable(ctx context.Context, on Session) (int64, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (int64, error) {
 		return w.life(ctx, on, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
-			where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, millis(w.keep.ForNames()), often)
+			where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, w.forNames(), often)
 	})
 }
 
@@ -106,7 +106,7 @@ func (s *Store) Reachable(ctx context.Context, on Session) (int64, error) {
 // wake any more, so there is another one when it comes back.
 func (s *Store) Unreachable(ctx context.Context, on Session, over bool) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
-		me, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(w.keep.ForNames()))
+		me, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", w.forNames())
 		if err == nil && over {
 			err = w.nothingRuns(ctx, me)
 		}
@@ -129,7 +129,7 @@ func (s *Store) Begin(ctx context.Context, on Session) error {
 // nothingRuns ends the turn of an agent and puts its last wake out of force.
 func (w work) nothingRuns(ctx context.Context, agent int64) error {
 	return w.run(ctx, "update agents set "+turnOver+`, turn_ends_at = null, signalled_at = null
-		where id = ?1 and (turn_ends_at is not null or signalled_at is not null)`, agent, w.now, millis(w.keep.ForNames()))
+		where id = ?1 and (turn_ends_at is not null or signalled_at is not null)`, agent, w.now, w.forNames())
 }
 
 // Turn notes that a turn has begun for the agent of a session, or goes on, and else that
@@ -148,12 +148,17 @@ func (s *Store) Turn(ctx context.Context, on Session, runs bool) error {
 }
 
 func (w work) turn(ctx context.Context, agent int64, ends any) error {
-	return w.run(ctx, "update agents set "+turnOver+", turn_ends_at = ?4 where id = ?1 and turn_ends_at is not ?4", agent, w.now, millis(w.keep.ForNames()), ends)
+	return w.run(ctx, "update agents set "+turnOver+", turn_ends_at = ?4 where id = ?1 and turn_ends_at is not ?4", agent, w.now, w.forNames(), ends)
 }
 
 // turnOver counts the time of a name from the end of its turn at ?2, or from when that
 // counted no longer.
 const turnOver = "ends_at = max(ends_at, min(coalesce(turn_ends_at, 0), ?2) + ?3)"
+
+// forNames is how long a name lasts from now on, in milliseconds: no less than to the end of a day that a save has promised.
+func (w work) forNames() int64 {
+	return max(millis(w.keep.ForNames()), w.shortened+millis(rule.Regret)-w.now)
+}
 
 // unwatched is what changes from ?2 on for one that nothing can wake any more.
 const unwatched = "asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)"
@@ -215,7 +220,7 @@ func (s *Store) Leave(ctx context.Context, on Session, last func(context.Context
 func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	name, over, err := one[string](ctx, w, `update agents set ended_at = ?1, ends_at = ?1 + ?3
 		where id = ?2 and ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?4 <= ?1 returning name`,
-		w.now, id, millis(w.keep.ForWaits()), millis(w.keep.ForNames()))
+		w.now, id, millis(w.keep.ForWaits()), w.forNames())
 	if err != nil || !over {
 		return g, err
 	}

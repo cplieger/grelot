@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/grelot/internal/protopath"
@@ -138,7 +139,7 @@ func NewSettings() *Settings {
 func (k *Keeping) Rule(bad errcode.FieldErrors) rule.Keeping {
 	const day = 24 * time.Hour
 	of := func(path string, n int64, unit time.Duration) time.Duration {
-		if slices.ContainsFunc(bad, func(f errcode.Field) bool { return f.Path == path }) {
+		if notTaken(bad, path) {
 			return 0
 		}
 		return time.Duration(n) * unit
@@ -148,6 +149,10 @@ func (k *Keeping) Rule(bad errcode.FieldErrors) rule.Keeping {
 		Left: of("record_days", k.RecordDays, day), Version: of("version_days", k.VersionDays, day), Name: of("name_hours", k.NameHours, time.Hour),
 		Waits: of("name_waits_days", k.NameWaits, day),
 	}
+}
+
+func notTaken(bad errcode.FieldErrors, path string) bool {
+	return slices.ContainsFunc(bad, func(f errcode.Field) bool { return f.Path == path })
 }
 
 // keeping is how long things stay at the moment of this save or read.
@@ -182,7 +187,7 @@ func (r *refused) RefuseRange(path string, limits errcode.Range, _ ...string) {
 // Settings are the sections of this store.
 func (s *Store) Settings() *Settings { return s.sections }
 
-// Set are the settings of a store as they are now.
+// Set are the settings of a store as they are now. Of a number that this version no longer takes nothing is deleted or refused.
 type Set struct {
 	Zone    *time.Location
 	Root    string
@@ -190,6 +195,8 @@ type Set struct {
 	Keeping rule.Keeping
 	MaxMB   int64
 	Backups backupapi.Settings
+	Keep    map[string]backup.Keep // how many backups stay
+	Invalid bool                   // something stored is not taken any more
 }
 
 // Now reads the settings.
@@ -197,16 +204,21 @@ func (s *Store) Now(ctx context.Context) (Set, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (out Set, err error) {
 		general, err1 := s.sections.General.Get(ctx, w.Tx)
 		size, err2 := s.sections.Size.Get(ctx, w.Tx)
-		backups, err3 := s.sections.Backups.Get(ctx, w.Tx)
+		backups, keep, err3 := s.sections.backups(ctx, w.Tx)
 		paths, err4 := s.sections.Paths.Get(ctx, w.Tx)
 		log, err5 := s.sections.Log.Get(ctx, w.Tx)
 		out.Keeping, err = w.keeping(ctx)
-		out.Root, out.Level, out.MaxMB, out.Backups = paths.Value.Root, log.Value.Level, size.Value.MaxMB, backups.Value
+		out.Root, out.Level, out.MaxMB, out.Backups = paths.Value.Root, log.Value.Level, size.Value.MaxMB, backups
+		if notTaken(size.Invalid, "max_mb") {
+			out.MaxMB = 0
+		}
 		out.Zone, _ = time.LoadLocation(general.Value.TimeZone)
 		if out.Zone == nil {
 			out.Zone = time.UTC // a name that this version does not know any more
 		}
-		return out, errors.Join(err, err1, err2, err3, err4, err5)
+		bad, err6 := s.sections.All.Invalid(ctx, w.Tx)
+		out.Keep, out.Invalid = keep, len(bad) > 0 || slices.Contains([]int{keep[FileName].Nightly, keep[FileName].ByHand, keep[FileName].ByKey}, all)
+		return out, errors.Join(err, err1, err2, err3, err4, err5, err6)
 	})
 }
 
@@ -222,9 +234,10 @@ func (w work) zone(ctx context.Context) (*time.Location, error) {
 	return time.UTC, nil
 }
 
-// applied is how long things stay by what every end in the store was worked out with.
-func (w work) applied(ctx context.Context) (k rule.Keeping, err error) {
-	text, _, err := one[sql.Null[string]](ctx, w, "select keeping from clock")
+// Applied is how long things stay by what every end in the store was worked out with. A number that was not taken any more when the
+// store was opened is for ever.
+func Applied(ctx context.Context, q sqlitestore.Queryer) (k rule.Keeping, err error) {
+	text, _, err := sqlitestore.One(ctx, q, value[sql.Null[string]], "select keeping from clock")
 	if err != nil || !text.Valid {
 		return rule.Default, err
 	}
@@ -240,7 +253,7 @@ func (w work) apply(ctx context.Context, k *rule.Keeping) error {
 // stillTaken notes at a start which times this version no longer takes. They are for ever, and each number that somebody gives
 // them is shorter.
 func (w work) stillTaken(ctx context.Context) error {
-	k, err := w.applied(ctx)
+	k, err := Applied(ctx, w)
 	if err != nil {
 		return err
 	}
@@ -271,10 +284,11 @@ func (s *Store) Resettle(ctx context.Context, tx *sqlitestore.Tx) error {
 	if _, err := w.begin(ctx, s.gap); err != nil {
 		return err
 	}
-	was, err := w.applied(ctx)
-	if err == nil {
-		err = w.apply(ctx, &w.keep)
+	was, err := Applied(ctx, w)
+	if err != nil || was == w.keep {
+		return err
 	}
+	err = w.apply(ctx, &w.keep)
 	var grace int64
 	if w.keep.Shorter(&was) {
 		w.shortened, grace = w.now, w.now+millis(rule.Regret)
@@ -326,7 +340,7 @@ func (s *Store) Ending(ctx context.Context, q sqlitestore.Queryer, k rule.Keepin
 		return n, errors.New("the settings are looked at outside of the store")
 	}
 	w := s.work(tx)
-	was, err := w.applied(ctx)
+	was, err := Applied(ctx, w)
 	if err != nil {
 		return n, err
 	}

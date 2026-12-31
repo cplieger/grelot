@@ -5,10 +5,13 @@ package store
 import (
 	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -79,64 +82,90 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 	return err == nil && st.Bytes-st.FreeBytes >= most/10*9, err
 }
 
-// Kept is how many backups stay by the settings of a store that is closed, for a command that makes one. It is nil when nobody can
-// read that, and then the command cannot make one either.
+// Kept is how many backups stay by the settings of a store that is closed, for a command that makes one. When nobody can read that,
+// all stay.
 func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
-	all, err := sqlitestore.Examine(ctx, c.library())
-	if err != nil || slices.ContainsFunc(all, func(x sqlitestore.Examined) bool { return x.Err != nil || x.Behind }) {
-		return nil
+	kept := KeepAll()
+	files, err := sqlitestore.Examine(ctx, c.library())
+	if err != nil || slices.ContainsFunc(files, func(x sqlitestore.Examined) bool { return x.Err != nil || x.Behind }) {
+		return kept
 	}
 	sections := NewSettings()
 	set, err := sqlitestore.Open(ctx, c.with(sections))
 	if err != nil {
-		return nil
+		return kept
 	}
 	defer func() { _ = set.Close(context.WithoutCancel(ctx)) }()
 	db, err := set.DB(FileName)
 	if err != nil {
-		return nil
+		return kept
 	}
-	var kept map[string]backup.Keep
-	if db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		st, err := sections.Backups.Get(ctx, tx)
-		kept = Keep(st.Value)
+	_ = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, keep, err := sections.backups(ctx, tx)
+		if err == nil {
+			kept = keep
+		}
 		return err
-	}) != nil {
-		return nil
-	}
+	})
 	return kept
 }
 
-// Keep is how many backups stay, for the library.
-func Keep(b backupapi.Settings) map[string]backup.Keep {
-	of := func(n backupapi.Kept) int {
-		if n == 0 {
+// all is more backups than anybody has.
+const all = math.MaxInt32
+
+// KeepAll has every backup stay.
+func KeepAll() map[string]backup.Keep {
+	return map[string]backup.Keep{FileName: {Nightly: all, ByHand: all, ByKey: all}}
+}
+
+// Keep is how many backups stay, for the library: all of a kind whose number is among bad, that this version no longer takes.
+func Keep(b backupapi.Settings, bad errcode.FieldErrors) map[string]backup.Keep {
+	of := func(path string, n backupapi.Kept) int {
+		switch {
+		case notTaken(bad, path):
+			return all
+		case n == 0:
 			return backup.None
 		}
 		return int(n)
 	}
-	return map[string]backup.Keep{FileName: {Nightly: of(b.Nightly), ByHand: of(b.ByHand), ByKey: of(b.ByKey)}}
+	return map[string]backup.Keep{FileName: {Nightly: of("nightly", b.Nightly), ByHand: of("by_hand", b.ByHand), ByKey: of("by_key", b.ByKey)}}
+}
+
+// backups is the section of that name, with how many stay by it. The library checks its types alone, so what is out of its range is
+// looked for here.
+func (s *Settings) backups(ctx context.Context, q sqlitestore.Queryer) (backupapi.Settings, map[string]backup.Keep, error) {
+	st, err := s.Backups.Get(ctx, q)
+	if err != nil {
+		return st.Value, nil, err
+	}
+	bad, err := httpwire.FieldsRefused(st.Value)
+	bad = append(bad, st.Invalid...)
+	if notTaken(bad, "hour") {
+		st.Value.Hour = s.Backups.Default().Hour
+	}
+	return st.Value, Keep(st.Value, bad), err
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of
 // documents, and writes the file anew when a message was taken back since the last time, or versions were deleted by hand. Saves
 // wait for that, some seconds in a large store, and it waits for a backup under way, however long. It says whether it did.
 func (s *Store) Night(ctx context.Context) (bool, error) {
-	var wiped, thinned maybe
-	zone, err := seen(ctx, s, func(ctx context.Context, w work) (*time.Location, error) {
-		if _, err := scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock"); err != nil {
-			return nil, err
-		}
-		return w.zone(ctx)
-	})
-	if err != nil {
-		return false, err
-	}
-	now := s.now().In(zone)
+	var now time.Time
 	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location()))) }
-	if due(thinned) {
-		err = s.save(ctx, func(ctx context.Context, w work) error { return w.thins(ctx, now.Location()) })
-	}
+	var wiped maybe
+	err := s.save(ctx, func(ctx context.Context, w work) error {
+		var thinned maybe
+		_, err := scanned(ctx, w, []any{&wiped, &thinned}, "select wiped_at, thinned_at from clock")
+		if err != nil {
+			return err
+		}
+		zone, err := w.zone(ctx)
+		if now = w.time().In(zone); err != nil || !due(thinned) {
+			return err
+		}
+		return w.thins(ctx, zone)
+	})
 	if err != nil || wiped.IsZero() || !due(wiped) {
 		return false, err
 	}

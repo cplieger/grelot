@@ -154,8 +154,18 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 	return r.outJSON(bodies)
 }
 
+// alone prints an item of a list as it is asked for, to see how long it is.
+func (r *run) alone(i *wire.Item) {
+	if r.asJSON {
+		_ = r.outJSON(i)
+		return
+	}
+	r.whole(i, "", 0, r.room())
+}
+
 // inFull puts the whole texts into a page, as many as have room, and ends it there.
 func (r *run) inFull(ctx context.Context, list *client.Call, p *page[wire.Item], room int) ([]byte, error) {
+	left := room
 	for n := range p.Items {
 		if i := &p.Items[n]; int(i.TextBytes) > len(i.Text) {
 			c, got := get(itemPath(int64(i.ID)), "limit", "1"), wire.Shown{}
@@ -165,7 +175,7 @@ func (r *run) inFull(ctx context.Context, list *client.Call, p *page[wire.Item],
 			}
 			i.Text = got.Item.Text
 		}
-		if room -= r.length(func(r *run) { r.whole(&p.Items[n], "", 0, r.room()) }); room < 0 && n > 0 {
+		if left -= r.length(func(r *run) { r.alone(&p.Items[n]) }); left < 0 && n > 0 {
 			list.Query.Set("limit", strconv.Itoa(n)) // which says where the rest begins
 			fit := p.Items[:n]
 			p.Items = nil
@@ -175,6 +185,9 @@ func (r *run) inFull(ctx context.Context, list *client.Call, p *page[wire.Item],
 			p.Items = fit
 			break
 		}
+	}
+	if r.asJSON && len(p.Items) == 1 {
+		p.More = r.beginning(&p.Items[0], room, func(r *run) { _ = r.outJSON(p) })
 	}
 	return json.Marshal(p)
 }

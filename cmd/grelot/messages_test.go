@@ -166,6 +166,36 @@ func TestShow_full(t *testing.T) {
 	}
 }
 
+// One text that is longer than the tool takes stands cut in the list, with the command that shows the rest of it.
+func TestShow_fullTooLong(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	ann.post("/workspace/x", "an older one", "text")
+	id := ann.post("/workspace/x", "a large one", strings.Repeat("a line of a large post, yes.\n", 60<<10/29)+"the last line of it")
+	r := eve.ok("", "show", "/workspace/x", "--full").says("Older ones: `").silent("the last line of it", "an older one")
+	rest := r.id("lines more: `([^`]+)`")
+	for range 9 {
+		if r = eve.shell(rest).ends(0); strings.Contains(r.out, "the last line of it") {
+			break
+		}
+		rest = r.id("lines more: `([^`]+)`")
+	}
+	r.says("the last line of it")
+	r = eve.ok("", "show", "/workspace/x", "--full", "--json")
+	var got struct {
+		More  string `json:"more"`
+		Next  string `json:"next_cursor"`
+		Items []struct {
+			Text  string `json:"text"`
+			Bytes int    `json:"text_bytes"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(r.out), &got); err != nil || len(r.out) > 30_000 || len(got.Items) != 1 || got.Items[0].Bytes < 60_000 || got.Next == "" || !strings.HasPrefix(got.More, "grelot show "+id+" --more=line-") {
+		t.Errorf("as JSON it has %d characters, and %q for the rest, %v", len(r.out), got.More, err)
+	}
+	eve.shell(got.More).ends(0).says("a line of a large post, yes.")
+}
+
 // "inbox prints what woke first, then confirms exactly what it printed. What was not confirmed
 // comes again, --again shows the last page once more."
 func TestInbox(t *testing.T) {

@@ -235,6 +235,7 @@ type page[T any] struct {
 	Total      int64    `json:"total"`
 	Ended      []string `json:"ended,omitempty"` // of agents: names that can come back
 	Left       int      `json:"left,omitempty"`  // of items: how many lines of ended work it does not list
+	More       string   `json:"more,omitempty"`  // the command for the rest of a text that was too long alone
 }
 
 // pages reads all pages of a list.
