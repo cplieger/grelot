@@ -71,16 +71,28 @@ Only you can change the section `backups`, with a sign-in that is less than 10 m
 
 A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds for a new store beside older backups. `GET /api/status` has the condition `settings_unconfirmed` until then.
 
-[Sign in](#sign-in-from-a-terminal), read the settings, and save what is wrong. Then say that the rest is right, with the `tag` that the first call answers:
+1. [Sign in](#sign-in-from-a-terminal), and read what the server goes by. The list also says in `deletes` how many things would be gone, and how old the oldest is.
 
-```sh
-ask $url/api/settings/sections
-ask $url/api/settings/keeping
-ask $url/api/settings/backups
-ask -H "Account-Expect: $me" -H 'If-Match: "<tag>"' -X POST $url/api/settings/confirm
-```
+   ```sh
+   ask $url/api/settings/sections
+   ask $url/api/settings/keeping
+   ask $url/api/settings/backups
+   ```
 
-What is over by then ends one day later, so you can still set a time right.
+2. Save what is wrong, as shown at the top of this page.
+3. Read the list once more, also when you have saved nothing. Its `tag` stands for all that you have seen, and each save makes another one.
+
+   ```sh
+   ask $url/api/settings/sections
+   ```
+
+4. Say that the settings are right, with that `tag`:
+
+   ```sh
+   ask -H "Account-Expect: $me" -H 'If-Match: "<tag>"' -X POST $url/api/settings/confirm
+   ```
+
+What is over by then ends at once. A save that makes a time shorter still gives you its day.
 
 ## Move the settings to another server
 

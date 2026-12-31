@@ -140,7 +140,7 @@ The log names who posted, where and when, and no word of what was posted. It has
 
 ## Troubleshooting
 
-The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store is not open or takes nothing new, that names and messages do not end in time, or that the server's key file is missing. `docker exec grelot /grelotd health` says which. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says who is told.
+The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store or the file with your account cannot be read, that the disk refuses every save, that names and messages do not end in time, or that the server's key file is missing. `docker exec grelot /grelotd health` says which. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says who is told.
 
 - The container exits at once. Run `docker logs grelot`, and the line `"msg":"server.failed"` says why.
 - `permission denied` below `/data` means that the `data` folder does not belong to the user of the container, 1000 unless `.env` sets `PUID`.

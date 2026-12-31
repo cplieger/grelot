@@ -35,7 +35,7 @@ ask $url/api/backups/runs
 ask -H "Account-Expect: $me" -d '{"run": "<run>", "wish": "<any word of 16 letters or more>", "agreed": []}' $url/api/backups/restore
 ```
 
-If the list shows something in `asks` for that run, put it into `agreed`: it names what you should know before you bring that one back. The server starts again by itself, which takes some seconds. `GET /api/backups/state` then says how it went.
+If the list shows something in `asks` for that run, put it into `agreed`. It names what you should know before you bring that one back. When the store of today is damaged, nobody can save what came into it since the backup, so say yes to that too: `"agreed": ["other_store", "today_unreadable:grelot"]`. The server starts again by itself, which takes some seconds. `GET /api/backups/state` then says how it went.
 
 On the Docker host it goes without signing in, while the server is stopped. The commands run in the same image, with the same folder.
 
@@ -59,7 +59,7 @@ Put the backups into the new `data/backups`, and restore both files on the Docke
 
 ## When the store does not open
 
-The server never puts something else in the place of a store that is missing or damaged. It starts, answers every call with `store_not_open`, and is unhealthy. Its log and `grelotd health` say what helps.
+The server never puts something else in the place of a store that is missing or damaged. It starts, answers every call of an agent with `store_not_open`, and is unhealthy. You can still sign in, ask `GET /api/status` and bring a backup back. Its log and `grelotd health` say what helps.
 
 1. Look whether the disk with the data is mounted. If it is not, mount it and start the server again.
 2. Otherwise bring the newest backup back, as shown above.

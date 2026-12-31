@@ -74,7 +74,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 
 Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. No line holds a key, a password or a code.
 
-The library for the backups writes lines that begin with `backup.`, and each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
+The library for the backups writes lines that begin with `backup.`, and the one for the files of the store lines that begin with `sqlitestore.`, such as `sqlitestore.file.not_in_place` when a file is gone while the server runs. A fault in the server itself is a line at `ERROR` that begins with `httpwire`, with the `row` of the call and the `request_id` that the caller got. Each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
 
 ## What is wrong, and what waits
 
@@ -89,24 +89,24 @@ A `problem` needs you. A `warning` can wait.
 | Code | Level | What it means, and what helps |
 | --- | --- | --- |
 | `store_not_open` | problem | The store is missing or cannot be read, and nothing was put in its place. [Bring a backup back](backups.md) |
-| `accounts_not_open` | problem | The file with your account and the keys is missing or cannot be read. Nobody can call, and nothing ends meanwhile. Restore `grelot-accounts-<time>.db`, or run `store reset accounts`. Either way you make your account and the keys anew |
-| `clock_failing` | problem | Some names or messages do not end in time. Look for `clock.pass.failed` in the log |
+| `accounts_not_open` | problem | The file with your account and the keys is missing or cannot be read, also when that happens while the server runs. Nobody can call, and nothing ends meanwhile. Look at the disk first. If the file is lost, restore `grelot-accounts-<time>.db`, or run `store reset accounts`. Either way you make your account and the keys anew |
+| `clock_failing` | problem | For three minutes no round of the clock has done all that was due, so some names or messages do not end in time. Look for `clock.pass.failed` in the log |
 | `store_takes_nothing_new` | problem | The store has nine tenths of its largest size, and takes nothing new. Raise `max_mb` in the [settings](settings.md) |
 | `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
-| `store_gone` | problem | The files of the store were deleted or replaced while the server ran, or their disk is gone. Agents can still read, and nothing new is kept until the same files are back |
+| `store_gone` | problem | The files of the store were deleted or replaced while the server ran, or their disk is gone. Agents can still read, and nothing new is kept until the same files are back. Do not start the server again before that |
 | `store_end_unknown` | problem | The disk failed in the middle of a save. Look at the disk, then start the server again |
 | `store_damaged` | problem | The nightly check has found damage in the store. Bring a backup back |
-| `store_saves_failing` | problem | The disk has refused every save for two minutes. It is full, or can only be read |
+| `store_saves_failing` | problem | The disk has refused every save for two minutes. It is full, or can only be read. Agents can still read, and saving goes on by itself |
 | `store_limit_reached` | problem | The store is as large as it may become. Raise `max_mb` |
 | `backup_folder_gone` | problem | The folder for the backups is not there. Mount it again |
-| `backup_failed` | problem | The last backup has failed. The next try comes after 15 minutes |
+| `backup_failed` | problem | The last backup has failed. One of the night is tried again after 15 minutes. After one that somebody asked for, the next good backup ends this |
 | `backup_late` | problem | The backup of the last night is more than two hours late |
 | `tls_reissue_failed` | problem | The server cannot renew its own certificate. The one of before stays in use |
 | `tls_files_failing` | problem | The certificate that you gave the server cannot be used. The last good one stays until it runs out |
 | `tls_files_expiring` | problem | The certificate that you gave the server ends soon, and nobody has renewed it |
 | `trusted_proxies_refused` | problem | An entry of the trusted proxies is neither an address nor a network, so it does not count |
 | `trusted_proxies_unverifiable` | problem | The routes of the machine cannot be read, so no network of proxies is trusted. Name each proxy by its address |
-| `host_list_empty` | problem | The server has no name, so it can be reached by its number alone. `grelotd admin set-address` gives it one |
+| `host_list_empty` | problem | No name that you gave the server can be used, so it can be reached by its number alone. `grelotd admin set-address` gives it a good one |
 | `settings_not_taken` | warning | This version does not take a stored setting any more, so nothing is deleted by it until somebody saves it again |
 | `settings_unconfirmed` | warning | The settings came with a restore, or lie beside older backups. Nothing ends until you [have confirmed them](settings.md#after-a-restore) |
 | `store_words_stay` | warning | The text of messages that were taken back is still in the file of the store. Look for `store.rewrite.failed` in the log |
@@ -162,14 +162,14 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotDown` | grelot is not scraped for 5 minutes, so agents may be unable to post, read or be woken | warning |
 | `GrelotSweepStalled` | the clock of the server is more than a minute late, so names and messages do not end and free work is not offered | warning |
 | `GrelotStoreLost` | the store or the file with your account is missing or damaged | warning |
-| `GrelotStoreFailing` | the disk refuses every save, nobody knows how the last one ended, or the files of the store are gone while the server runs | critical |
+| `GrelotStoreFailing` | the disk refuses every save, nobody knows how the last one ended, or the files of the store are gone while the server runs. Agents can still read, so do not start it again before the log has told you what helps | critical |
 | `GrelotStoreNearlyFull` | the store has more than 80 % of its largest size for 10 minutes | warning |
 | `GrelotStoreFull` | the store has more than 90 % of its largest size, so agents post nothing new and change no text | critical |
 | `GrelotDiskLow` | the disk of the store has too little room for a backup or an update for 10 minutes | warning |
 | `GrelotBackupFailing` | the last backup failed, is late, or its folder is gone, for an hour | warning |
 | `GrelotCertificateFailing` | a certificate of the server fails or ends soon | warning |
 | `GrelotKeyFileMissing` | the server's key file is gone, so nobody can sign in with an authenticator app | warning |
-| `GrelotClockFailing` | some names or messages do not end, for 15 minutes | warning |
+| `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |
 | `GrelotSignInsRefused` | more than 20 sign-ins were refused in 10 minutes | warning |
 
@@ -200,7 +200,7 @@ The dashboard is versioned with the app, so use the file of the tag of the image
 | `/healthz` | `GET`, `HEAD` | 29251, `OPS_LISTEN_ADDR` | none | `200 {"status":"ok"}`, or `503` with `reasons` and the codes in the header `Health-Failing` |
 | `/metrics` | `GET` | the same port | none, so keep the port in your network | Prometheus text format |
 
-**What healthy means.** The clock of the server runs, the store takes what is new, and the account and the server's key file are there. The clock makes a round each minute and may miss two. The server answers `503` too before its first round and as soon as it begins to stop. A backup that failed or a certificate that ends does not make it unhealthy, because agents can go on. Both are in the list of what is wrong.
+**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves, the server's key file is there, and the clock does all that is due. The clock makes a round each minute, and two of them may fail or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A backup that failed or a certificate that ends does not make it unhealthy, because agents can go on. Both are in the list of what is wrong.
 
 **Docker health.** The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row. Docker's health status tells nobody by itself, and Docker does not restart an unhealthy container.
 
