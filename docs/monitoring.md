@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 16 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | the alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
 | Loki, and no store for metrics | the log, which you can search. grelot ships no rules for Loki | a log collector |
 | Docker or Unraid only | a list of what is wrong, and Docker's health status | an uptime prober on `/healthz`, or something that watches Docker health |
 
