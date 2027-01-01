@@ -39,7 +39,7 @@ groups:
             the cause. With no such line, the process may be stuck.
 
       - alert: GrelotStoreLost
-        expr: grelot_condition{code=~"store_not_open|accounts_not_open|store_damaged"} == 1
+        expr: grelot_condition{code=~"store_not_open|accounts_not_open|store_damaged|store_lost"} == 1
         for: 0m
         labels:
           severity: warning

@@ -57,6 +57,8 @@ When `store restore` says that it cannot read the store of today, what came into
 
 ### After the data folder was lost
 
+The server starts with an empty store when it finds backups or its key file beside the place of the lost data. It remembers that until you have chosen, also after the next start, and it is unhealthy with `store_lost` meanwhile. It makes no backup, so an empty one never pushes out a good one. Bring a backup back as shown here, or make your account to begin with nothing.
+
 Put the backups into the new `data/backups`, and restore both files on the Docker host as shown above. Then set the server up as at the [first start](../README.md#set-up-the-server). It asks for the code of `docker exec grelot /grelotd admin setup-token`, because the backup holds no password. Make a key for each machine with the label that it had, and its agents go on where they were.
 
 ## When the store does not open

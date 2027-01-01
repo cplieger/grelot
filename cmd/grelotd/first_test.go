@@ -479,6 +479,14 @@ func TestFirstStart_code(t *testing.T) {
 	if s := b.step("state", nil); !s.Setup || !s.Token {
 		t.Fatalf("beside a backup it says %+v", s)
 	}
+	lost := func(r *running) bool {
+		return strings.Contains(r.page(), `grelot_condition{code="store_lost",id="grelot"} 1`)
+	}
+	r.stop()
+	if r = start(t, fresh); !lost(r) {
+		t.Error("the second start does not know any more that the data is gone")
+	}
+	b = r.browser()
 	if s := b.step("setup/password", map[string]string{"username": me, "password": password}); s.Code != "auth_setup_token_required" {
 		t.Errorf("without the code %+v", s)
 	}

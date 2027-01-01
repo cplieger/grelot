@@ -68,6 +68,7 @@ var helps = map[string]string{
 
 	settings.CondInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it. The id is its section, which GET /api/settings/sections has, or GET /api/signin/sections for reach, address, stay and factors: saving it puts it right",
 
+	sqlitestore.CondLost:     "the data that was here is gone, the store is empty, and nobody has chosen yet: take a backup back with grelotd store restore <name>, as grelotd store backups lists it, or make your account to begin with nothing. No backup is made until then",
 	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back, and do not start the server again before that. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",
 	sqlitestore.CondFailing:  "nothing is saved, and agents can still read: look whether the disk is full, or can only be read. It goes on by itself, so the server needs no start",

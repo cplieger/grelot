@@ -122,6 +122,11 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	s.unread.Store(err != nil)
 	s.comesIn()
 	tells, took := err == nil, true
+	if set := s.store.Files(); inhabited && set.Lost() { // whoever makes an account has chosen to begin with nothing
+		if lost := set.StartFresh(ctx); lost != nil && ctx.Err() == nil {
+			s.log.WarnContext(ctx, "store.start_fresh.failed", "error", lost.Error())
+		}
+	}
 	if inhabited {
 		took, err = s.ends(ctx)
 	}

@@ -74,6 +74,8 @@ tests:
         values: "0x1 1x5"
       - series: 'grelot_condition{job="grelot",code="store_damaged",id="grelot"}'
         values: "0x1 1x5"
+      - series: 'grelot_condition{job="grelot",code="store_lost",id="grelot"}'
+        values: "0x1 1x5"
     alert_rule_test:
       - eval_time: 1m
         alertname: GrelotStoreLost
@@ -96,6 +98,13 @@ tests:
                 The condition.state.began line names the commands that take
                 a backup back or begin anew.
           - exp_labels: {severity: warning, job: grelot, code: store_damaged, id: grelot}
+            exp_annotations:
+              summary: "grelot's store is missing or damaged"
+              description: >
+                Nobody can call while it is missing, and nothing ends.
+                The condition.state.began line names the commands that take
+                a backup back or begin anew.
+          - exp_labels: {severity: warning, job: grelot, code: store_lost, id: grelot}
             exp_annotations:
               summary: "grelot's store is missing or damaged"
               description: >

@@ -456,6 +456,38 @@ func TestHealth_roundsThatFail(t *testing.T) {
 	})
 }
 
+// Beside a backup of lost data the store is empty, and it stays so to everybody until somebody has an account: whoever makes one begins
+// with nothing.
+func TestCondition_lost(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		l := newLabIn(t, t.TempDir(), true)
+		defer l.end()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if err := os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(filepath.Join(l.on.c.Dir, "backups"))); err != nil {
+			t.Fatal(err)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		log := slog.New(slog.DiscardHandler)
+		files, err := store.OpenFiles(t.Context(), store.Config{Dir: dir, Version: "test", Logger: log})
+		if err != nil || !files.Lost() {
+			t.Fatalf("the data is not gone: %v", err)
+		}
+		if err := files.Close(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		l := newLabIn(t, dir, false) // somebody has an account
+		defer l.end()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if code, says := l.health(); l.on.files.Lost() || code != http.StatusOK {
+			t.Errorf("with an account the data is gone: %t, and the health is %d %s", l.on.files.Lost(), code, says)
+		}
+	})
+}
+
 // A full disk makes it unhealthy from the second round on, and a good round ends that.
 func TestHealth_fullDisk(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
