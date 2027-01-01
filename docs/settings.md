@@ -29,7 +29,7 @@ ask -d @code.json $url/api/auth/login/code
 me=$(ask -o /dev/null -D - $url/api/auth/me | tr -d '\r' | sed -n 's/^[Aa]ccount-[Hh]int: //p')
 ```
 
-Before the second call, write the `ticket` that the first one answers and the code of your authenticator app into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`.
+Before the second call, write the `pending.ticket` that the first one answers and the code of your authenticator app into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`.
 
 Every call that changes something then names your account:
 
@@ -117,7 +117,9 @@ The server refuses a save that would close the way you came by, and says which o
 
 ## After a restore
 
-A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds after `store back`, and for a new store beside older backups. `GET /api/status` has the condition `settings_unconfirmed` until then.
+A backup brings the settings of its day back, and they can keep things for a shorter time than you want today. So after a restore nothing ends and no backup is removed until you have said that the settings are right. The same holds after `store back`, and for a new store beside older backups.
+
+At what hour a backup is made, how many stay and where they lie does not come with a backup. That stays as it is on this server. If you kept 30 backups and bring one of them to a new server, that one keeps 7 until you say otherwise. Before you have confirmed the settings it removes none. `GET /api/status` has the condition `settings_unconfirmed` until then.
 
 1. [Sign in](#sign-in-from-a-terminal), and read what the server goes by. The list also says in `deletes` how many things would be gone, and how old the oldest is.
 

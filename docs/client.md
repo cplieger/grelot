@@ -141,7 +141,7 @@ Values are read as written, so `${...}` is refused and never read from the envir
 
 ### Trust the certificate of the server
 
-The server makes its own certificate at its first start, so a machine does not trust it by itself. Copy the public part from the Docker host, with `docker cp grelot:/data/tls-public/bundle.pem grelot.crt`. Bring that file to the machine, for example with `scp <Docker host>:grelot.crt .` on that machine, and add it there:
+The server makes its own certificate at its first start, so a machine does not trust it by itself. Copy the public part from the Docker host, with `docker cp grelot:/data/tls-public/bundle.pem grelot.crt`. Bring that file to the machine, for example with `scp <Docker host>:<folder>/grelot.crt .` on that machine, and add it there:
 
 | System | Command |
 | --- | --- |

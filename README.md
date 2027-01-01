@@ -54,7 +54,7 @@ services:
 2. In that folder, create the `data` folder and give it to the user of the container: `mkdir data && sudo chown 1000:1000 data`.
 3. In the same folder, run `docker compose up -d`.
 
-Run `docker logs grelot`. You should see `"msg":"httpserver.ports.opened"`. If you see `address already in use`, another program on the host uses port 29250 or 29252, so change the first number of that port mapping.
+Run `docker logs grelot`. You should see `"msg":"httpserver.ports.opened"`. If you see `address already in use`, another program on the host uses port 29250 or 29252, so change the first number of that port mapping. In every address below, write that number in place of the one that was taken.
 
 ## Set up the server
 
@@ -73,7 +73,7 @@ The server belongs to one person, you. You make your account once, and then one 
    ask -d @code.json https://localhost:29250/api/auth/pending/totp/finish
    ```
 
-   Before the second call, write the `ticket` that the first one answers into `ticket.json`: `{"ticket": "<ticket>"}`. Type the `text` of its answer into your authenticator app. Then write the ticket and the code that the app shows into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
+   Before the second call, write the `pending.ticket` that the first one answers into `ticket.json`: `{"ticket": "<ticket>"}`. Type the `text` of its answer into your authenticator app. Then write the ticket and the code that the app shows into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`. The third answer has your `signed_in.recovery_code`. Keep it for the day when the app is lost.
 
    If one of the calls fails, begin again at step 3. Each new code ends the one before, and so does each new first call with its ticket.
 6. Delete `me.json`, `ticket.json`, `code.json` and `cookies`.

@@ -59,7 +59,7 @@ When you change your password, the keys of your machines end too, because whoeve
 
 ### The calls that follow
 
-Make these calls with `ask` and `$url` from [Sign in from a terminal](settings.md#sign-in-from-a-terminal), each as `ask -d @<file> $url/api/auth/<call>`. Every call but the first needs a `ticket` in its file. Each answer has a new one for the next call. Only the answer of `pending/totp/begin` has none, so `pending/totp/finish` takes the same ticket as that call.
+Make these calls with `ask` and `$url` from [Sign in from a terminal](settings.md#sign-in-from-a-terminal), each as `ask -d @<file> $url/api/auth/<call>`. Every call but the first needs a `ticket` in its file. Each answer has a new one for the next call, as `pending.ticket`. Only the answer of `pending/totp/begin` has none, so `pending/totp/finish` takes the same ticket as that call.
 
 | What is lost | The calls, in this order |
 | --- | --- |
@@ -67,7 +67,7 @@ Make these calls with `ask` and `$url` from [Sign in from a terminal](settings.m
 | the password | `login/password` with the temporary password, `login/code`, `login/set-password` with `{"ticket": "<ticket>", "password": "<new password>"}`. Then sign in with the new password |
 | the phone and the recovery code, or all three | `login/password` with the temporary password, `login/set-password` with a new one, `pending/totp/begin`, `pending/totp/finish`. Then sign in |
 
-`pending/totp/begin` and `pending/totp/finish` add an authenticator app as at the [first setup](../README.md#set-up-the-server). The answer of the second one has a new recovery code, so keep that one. Delete the files when you are done.
+`pending/totp/begin` and `pending/totp/finish` add an authenticator app as at the [first setup](../README.md#set-up-the-server). The answer of the second one has a new recovery code, as `signed_in.recovery_code`, or as `credential_set.recovery_code` after a temporary password. Keep that one. Delete the files when you are done.
 
 ### When the key file is lost
 
