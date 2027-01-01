@@ -150,12 +150,11 @@ func serveUntilStopped(stderr io.Writer) int {
 		return 1
 	}
 	c.level = level
-	for again, well := true, true; again; {
+	for {
 		c.errors = measure.NewErrorsLogged()
 		errs.Store(c.errors)
-		if again, well = serve(ctx, c, built()); !well {
-			return 1
+		if again, code := serve(ctx, c, built()); !again {
+			return code
 		}
 	}
-	return 0
 }

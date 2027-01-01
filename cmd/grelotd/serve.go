@@ -30,9 +30,9 @@ const (
 	stagePorts = "ports"
 )
 
-// serve opens the store and the ports, and answers calls until ctx ends or the store has to be opened again. It writes how it ended.
-// again is true when somebody has asked for a new start, which brings a backup back.
-func serve(ctx context.Context, c config, version string) (again, well bool) {
+// serve opens the store and the ports, and answers calls until ctx ends or the store has to be opened again. It writes how it ended,
+// and code is what the program ends with. again is true when somebody has asked for a new start, which brings a backup back.
+func serve(ctx context.Context, c config, version string) (again bool, code int) {
 	run, end := context.WithCancel(ctx)
 	defer end()
 	var asked atomic.Bool
@@ -44,23 +44,24 @@ func serve(ctx context.Context, c config, version string) (again, well bool) {
 		}
 		if ctx.Err() != nil {
 			slog.Info("app.start.cancelled", "stage", stage, "error", err.Error())
-			return false, true
+			return false, 0
 		}
 		slog.Error("app.start.failed", "stage", stage, "error", err.Error())
-		return false, false
+		return false, 1
 	}
 	err = lifecycle.Run(run, app)
 	switch stage = lifecycle.Stage(err); {
+	case err == nil && asked.Load() && ctx.Err() == nil:
+		return true, 0
+	case err == nil:
+		slog.Info("app.stop.finished")
+		return false, 0
 	case stage == "stop":
 		slog.Error("app.stop.failed", "stage", stage, "error", err.Error())
-	case err != nil:
-		slog.Error("app.run.failed", "stage", stage, "error", err.Error())
-	case asked.Load() && ctx.Err() == nil:
-		return true, true
 	default:
-		slog.Info("app.stop.finished")
+		slog.Error("app.run.failed", "stage", stage, "error", err.Error())
 	}
-	return false, err == nil
+	return false, 1
 }
 
 // open opens what the server needs, and puts into app what runs, and what ends with it. stage says where an error comes from.
