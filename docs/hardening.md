@@ -45,16 +45,33 @@ These commands work on the Docker host while the server runs. `docker exec grelo
 
 | What happened | Command |
 | --- | --- |
-| The phone with the authenticator app is lost | Sign in with the recovery code. If that is lost too, `admin reset-second-factor <address>` |
-| The password is lost | `admin temporary-password <address>` prints one that works once within a day. All your keys end, unless you add `--keep-keys`. New keys with the same labels give the agents back what is theirs |
-| The key file of the server is lost | `admin new-key`, see below |
+| The phone with the authenticator app is lost, and you have the recovery code | none, see [the calls](#the-calls-that-follow) |
+| The password is lost, and you have the authenticator app | `admin temporary-password <address> --keep-keys` |
+| The phone and the recovery code are lost, or all three | `admin temporary-password <address> --reset-second-factor --keep-keys` |
+| The key file of the server is lost | `admin new-key`, see [below](#when-the-key-file-is-lost) |
 | Nothing of this helps | Stop the server, and run `docker compose run --rm grelot store reset accounts`. It prints a code with which you make your account anew. Messages and work stay, and every machine needs a new key. Give each one the label that it had, and its agents go on. The name of the server, the trusted proxies, the certificate from outside and the names for monitoring are gone too. Give the name again with `admin set-address`, and the others as [Settings](settings.md#how-the-server-is-reached) shows |
 
-The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. Stop the server first, put the file in its place, and then start the server, because one that is starting at that moment can write over the file. If it is gone for good, run `admin new-key` and start the server again. Then sign in with your recovery code and add the authenticator app anew.
+A temporary password works once within a day. If somebody else may know your password, leave `--keep-keys` out. Then all keys end, and new keys with the same labels give the agents back what is theirs.
+
+`store back` undoes a reset of the accounts, as long as nobody has made an account since. Your password and every key are then what they were just before the reset. If you did the reset because somebody else had one of them, change the password and delete those keys at once.
 
 When you change your password, the keys of your machines end too, because whoever knew the old password could have made one. To keep them, send `"keep_keys": true` with the new password. Otherwise make new keys with the same labels, and the agents go on.
 
-`store back` undoes a reset of the accounts, as long as nobody has made an account since. Your password and every key are then what they were just before the reset. If you did the reset because somebody else had one of them, change the password and delete those keys at once.
+### The calls that follow
+
+Make these calls with `ask` and `$url` from [Sign in from a terminal](settings.md#sign-in-from-a-terminal), each as `ask -d @<file> $url/api/auth/<call>`. Every call but the first needs a `ticket` in its file. Each answer has a new one for the next call. Only the answer of `pending/totp/begin` has none, so `pending/totp/finish` takes the same ticket as that call.
+
+| What is lost | The calls, in this order |
+| --- | --- |
+| the phone | `login/password` with your password, `login/recovery-code` with `{"ticket": "<ticket>", "code": "<recovery code>"}`, `pending/totp/begin`, `pending/totp/finish`. You are signed in then |
+| the password | `login/password` with the temporary password, `login/code`, `login/set-password` with `{"ticket": "<ticket>", "password": "<new password>"}`. Then sign in with the new password |
+| the phone and the recovery code, or all three | `login/password` with the temporary password, `login/set-password` with a new one, `pending/totp/begin`, `pending/totp/finish`. Then sign in |
+
+`pending/totp/begin` and `pending/totp/finish` add an authenticator app as at the [first setup](../README.md#set-up-the-server). The answer of the second one has a new recovery code, so keep that one. Delete the files when you are done.
+
+### When the key file is lost
+
+The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. Stop the server first, put the file in its place, and then start the server, because one that is starting at that moment can write over the file. If it is gone for good, run `admin new-key` and start the server again. Then sign in with your recovery code and add the authenticator app anew.
 
 If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Stop it, put the right file in its place, and start it again. If that one is lost, stop the server, move the wrong file away, start the server again, and run `admin new-key`. Then start the server once more, sign in with your recovery code and add the authenticator app anew.
 
