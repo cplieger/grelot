@@ -139,25 +139,23 @@ func serveUntilStopped(stderr io.Writer) int {
 	errs.Store(measure.NewErrorsLogged())
 	level := slogx.Setup(slogx.Options{Output: stderr, Format: format, Errors: func(event string) { errs.Load().Inc(event) }})
 	if !known {
-		slog.Warn("config.log_format.unknown", "setting", keyLogFormat.String())
+		slog.Warn("settings.value.refused", "setting", keyLogFormat.String())
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	lifecycle.Begin(nil, "grelot", built())
-	stage := stageStart
 	c, err := readConfig()
-	c.level = level
-	if err == nil {
-		for again := true; again; {
-			c.errors = measure.NewErrorsLogged()
-			errs.Store(c.errors)
-			again, stage, err = serve(ctx, c, built())
-		}
-	}
 	if err != nil {
-		slog.Error("server.failed", "stage", stage, "error", err.Error())
+		slog.Error("app.start.failed", "stage", "settings", "error", err.Error())
 		return 1
 	}
-	slog.Info("server.stopped")
+	c.level = level
+	for again, well := true, true; again; {
+		c.errors = measure.NewErrorsLogged()
+		errs.Store(c.errors)
+		if again, well = serve(ctx, c, built()); !well {
+			return 1
+		}
+	}
 	return 0
 }

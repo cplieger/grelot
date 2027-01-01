@@ -35,20 +35,21 @@ func (r *running) fails(code int) string {
 func TestServe_refused(t *testing.T) {
 	r := start(t, "")
 	for name, b := range map[string]struct {
-		env  []string
-		says []string
+		stage string
+		env   []string
+		says  []string
 	}{
-		"a second server on one folder": {[]string{"DATA_DIR=" + r.dir}, []string{"another grelot server has this folder open"}},
-		"no whole path":                 {[]string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
-		"no whole path for its key":     {[]string{"KEY_PATH=not-to-be-shown"}, []string{"KEY_PATH has to be a whole path"}},
-		"one port for two":              {[]string{"LISTEN_ADDR=:1", "PLAIN_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "LISTEN_ADDR"}},
-		"one port for the other two":    {[]string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
-		"a port that is taken":          {[]string{"DATA_DIR=" + t.TempDir(), "LISTEN_ADDR=" + strings.TrimPrefix(r.url, "https://")}, []string{"LISTEN_ADDR", "port already in use"}},
+		"a second server on one folder": {"state", []string{"DATA_DIR=" + r.dir}, []string{"another grelot server has this folder open"}},
+		"no whole path":                 {"settings", []string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
+		"no whole path for its key":     {"settings", []string{"KEY_PATH=not-to-be-shown"}, []string{"KEY_PATH has to be a whole path"}},
+		"one port for two":              {"ports", []string{"LISTEN_ADDR=:1", "PLAIN_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "LISTEN_ADDR"}},
+		"one port for the other two":    {"ports", []string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"a port that is taken":          {"ports", []string{"DATA_DIR=" + t.TempDir(), "LISTEN_ADDR=" + strings.TrimPrefix(r.url, "https://")}, []string{"LISTEN_ADDR", "port already in use"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			said := launch(t, append([]string{"DATA_DIR=" + filepath.Join(t.TempDir(), "data")}, b.env...)...).fails(1)
-			for _, want := range b.says {
+			for _, want := range append(b.says, `"msg":"app.start.failed","stage":"`+b.stage+`"`) {
 				if !strings.Contains(said, want) {
 					t.Errorf("it says\n%s\nwant %q in it", said, want)
 				}
@@ -59,6 +60,17 @@ func TestServe_refused(t *testing.T) {
 		})
 	}
 	r.register("ann") // the first one is not bothered
+}
+
+// Somebody stops a server that still waits for the one before it: that is no failure.
+func TestServe_stoppedAtItsStart(t *testing.T) {
+	t.Parallel()
+	r := launch(t, "DATA_DIR="+start(t, "").dir)
+	until(t, "it begins", func() bool { return strings.Contains(r.log.String(), `"lifecycle.app.started"`) })
+	r.stop()
+	if !strings.Contains(r.log.String(), `"level":"INFO","msg":"app.start.cancelled","stage":"state"`) {
+		t.Errorf("it does not say that somebody has stopped it:\n%s", r.log)
+	}
 }
 
 // "The server listens encrypted from its first start, and a key travels nowhere else."
@@ -190,7 +202,7 @@ func TestServe_ops(t *testing.T) {
 	if code, out := command(at, "health"); code != 1 || out == "" {
 		t.Errorf("health of a server that has stopped: %d %q", code, out)
 	}
-	if !strings.Contains(r.log.String(), `"msg":"server.stopped"`) {
+	if !strings.Contains(r.log.String(), `"msg":"app.stop.finished"`) {
 		t.Errorf("it does not say that it has stopped:\n%s", r.log)
 	}
 }

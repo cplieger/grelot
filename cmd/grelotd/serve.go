@@ -23,28 +23,48 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-const stageStart = "start"
+// The stages of a start, as app.start.failed names them.
+const (
+	stageState = "state"
+	stageSetup = "setup"
+	stagePorts = "ports"
+)
 
-// serve opens the store and the ports, and answers calls until ctx ends or the store has to be opened again.
-// stage says where an error comes from.
+// serve opens the store and the ports, and answers calls until ctx ends or the store has to be opened again. It writes how it ended.
 // again is true when somebody has asked for a new start, which brings a backup back.
-func serve(ctx context.Context, c config, version string) (again bool, stage string, err error) {
+func serve(ctx context.Context, c config, version string) (again, well bool) {
 	run, end := context.WithCancel(ctx)
 	defer end()
 	var asked atomic.Bool
 	app := lifecycle.Config{}
-	if err = open(run, &app, c, version, func() { asked.Store(true); end() }); err == nil {
-		err = lifecycle.Run(run, app)
-		return asked.Load() && err == nil && ctx.Err() == nil, lifecycle.Stage(err), err
+	stage, err := open(run, &app, c, version, func() { asked.Store(true); end() })
+	if err != nil {
+		for _, end := range slices.Backward(app.Close) {
+			err = errors.Join(err, end(context.WithoutCancel(ctx)))
+		}
+		if ctx.Err() != nil {
+			slog.Info("app.start.cancelled", "stage", stage, "error", err.Error())
+			return false, true
+		}
+		slog.Error("app.start.failed", "stage", stage, "error", err.Error())
+		return false, false
 	}
-	for _, end := range slices.Backward(app.Close) {
-		err = errors.Join(err, end(context.WithoutCancel(ctx)))
+	err = lifecycle.Run(run, app)
+	switch stage = lifecycle.Stage(err); {
+	case stage == "stop":
+		slog.Error("app.stop.failed", "stage", stage, "error", err.Error())
+	case err != nil:
+		slog.Error("app.run.failed", "stage", stage, "error", err.Error())
+	case asked.Load() && ctx.Err() == nil:
+		return true, true
+	default:
+		slog.Info("app.stop.finished")
 	}
-	return false, stageStart, err
+	return false, err == nil
 }
 
-// open opens what the server needs, and puts into app what runs, and what ends with it.
-func open(ctx context.Context, app *lifecycle.Config, c config, version string, restart func()) error {
+// open opens what the server needs, and puts into app what runs, and what ends with it. stage says where an error comes from.
+func open(ctx context.Context, app *lifecycle.Config, c config, version string, restart func()) (stage string, err error) {
 	settings := people.NewSettings(nil)
 	var running atomic.Pointer[server.Server]
 	files := store.Config{Dir: c.dir, Key: c.keyFile, Place: store.Mounts, Version: version, Beside: []sqlitestore.File{settings.File()}}
@@ -53,17 +73,17 @@ func open(ctx context.Context, app *lifecycle.Config, c config, version string, 
 		app.Close = append(app.Close, d.files.Close)
 	}
 	if err != nil {
-		return openError(err)
+		return stageState, openError(err)
 	}
 	key, err := openKey(ctx, c.keyFile, d.files)
 	if err != nil {
-		return err
+		return stageState, err
 	}
 	app.Close = append(app.Close, func(context.Context) error { return key.Close() })
 	var who *people.People
 	if d.accounts != nil {
 		if who, err = people.Open(ctx, people.Config{Settings: settings, DB: d.accounts, Key: key.sealer()}); err != nil {
-			return err
+			return stageState, err
 		}
 		app.Close = append(app.Close, who.Close)
 	}
@@ -73,14 +93,14 @@ func open(ctx context.Context, app *lifecycle.Config, c config, version string, 
 	}
 	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: c.level, Errors: c.errors, People: who, Sealer: marks, Key: key.stand.Load, KeyFile: c.keyFile, Secrets: key.sealer(), Webhooks: filepath.Join(c.dir, "webhooks"), Proxy: c.proxy, Version: version})
 	if err != nil {
-		return err
+		return stageSetup, err
 	}
 	running.Store(srv)
 	ports, err := settings.OpenPorts(ctx, &httpserver.PortsConfig{
 		Name: "grelot", DataDir: c.dir, Addrs: c.addrs, Metrics: srv.Metrics(), Healthz: srv.Healthz(), Readyz: srv.Readyz(),
 	})
 	if err != nil {
-		return err
+		return stagePorts, err
 	}
 	asked, err := openCommands(socket(c.dir), d.store, who, srv, files, key.anew)
 	if err != nil { // the server can do without
@@ -96,7 +116,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, version string, 
 	if asked != nil {
 		app.Parts = append(app.Parts, lifecycle.Part{Name: "admin", Run: asked.run, Optional: true})
 	}
-	return nil
+	return "", nil
 }
 
 // data is what lies on the disk, each nil when it is lost.

@@ -148,7 +148,7 @@ The log names who posted, where and when, and no word of what was posted. It has
 
 The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store or the file with your account cannot be read, that the disk refuses every save, that the last backup could not be written, that names and messages do not end in time, or that the server has started without its right key file. `docker exec grelot /grelotd health` says which. If the `data` folder has gone while the server runs, bring it back before you start the server again. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says who is told.
 
-- The container exits at once. Run `docker logs grelot`, and the line `"msg":"server.failed"` says why.
+- The container exits at once. Run `docker logs grelot`, and the line `"msg":"app.start.failed"` says why.
 - `permission denied` below `/data` means that the `data` folder does not belong to the user of the container, 1000 unless `.env` sets `PUID`.
 - An agent's `grelot` command answers `command not found` when the binary is not on the `PATH` its coding tool's shell gets. See [Install the grelot client](docs/client.md).
 - `the server does not know this key` means that the key in the config file is wrong, or that you took it back. Make a new one for the machine.

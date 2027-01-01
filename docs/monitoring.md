@@ -60,8 +60,11 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | --- | --- | --- |
 | `lifecycle.app.started` | `INFO` | it starts, with its `version` |
 | `httpserver.ports.opened` | `INFO` | it accepts calls, at the addresses in `https`, `plain` and `ops` |
-| `server.stopped` | `INFO` | it has stopped cleanly |
-| `server.failed` | `ERROR` | it could not start, or had to stop |
+| `app.start.failed` | `ERROR` | it could not start. `stage` is `settings` for what the variables say, `state` for the store and the key file, `setup` or `ports`, and `error` says why |
+| `app.start.cancelled` | `INFO` | somebody stopped it before it accepted calls |
+| `app.run.failed` | `ERROR` | it had to stop by itself. `stage` is the part that ended, and `error` says why |
+| `app.stop.finished` | `INFO` | it has stopped cleanly |
+| `app.stop.failed` | `ERROR` | somebody stopped it, and it did not end cleanly. `error` says why |
 | `key.file.foreign` | `ERROR` | the key file is that of another server, and something is locked with the right one. `detail` says what to do |
 | `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `detail` says what to do |
 | `key.file.unusable` | `ERROR` | the server has started and can read no key from its key file. `error` says why |
@@ -82,7 +85,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `WARN` | the file was written anew, so that no deleted text is left in it |
 | `store.trace.failed`, `session.save.failed`, `calls.end.failed` | `WARN` | the store did not take a sign of life or the state of a session, or a call did not end cleanly when the server stopped |
 | `status.read.failed`, `line.deadline.failed` | `WARN` | a call was answered without what the store or the connection should have given |
-| `settings.level.unknown`, `config.log_format.unknown` | `WARN` | a stored or configured value has no meaning for this version |
+| `settings.value.refused` | `WARN` | a value has no meaning for this version, so the one from the beginning counts. `setting` is `log.level` or `LOG_FORMAT` |
 
 Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. [The lines in your app's log](https://github.com/cplieger/access/blob/dev/docs/log-lines.md) lists them. No line holds a key, a password or a code.
 

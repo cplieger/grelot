@@ -608,7 +608,7 @@ func TestSettings_levelNoLongerKnown(t *testing.T) {
 	for _, level := range []string{"loud", "warn+4"} { // the log package would take the second one
 		l.log.Reset()
 		stored(l, `update settings_sections set body = '{"level":"`+level+`"}' where name = 'log'`)
-		if err := l.takeOver(t.Context()); err != nil || l.logLevel.Level() != slog.LevelInfo || !strings.Contains(l.log.String(), "settings.level.unknown") {
+		if err := l.takeOver(t.Context()); err != nil || l.logLevel.Level() != slog.LevelInfo || !strings.Contains(l.log.String(), `"settings.value.refused","setting":"log.level"`) {
 			t.Errorf("with %s: %v, and it logs %v", level, err, l.logLevel.Level())
 		}
 	}

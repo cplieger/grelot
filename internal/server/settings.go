@@ -151,7 +151,7 @@ func (s *Server) level(ctx context.Context, name string) {
 	var l slog.Level
 	if err := l.UnmarshalText([]byte(name)); err != nil || !slices.Contains(store.LogLevel("").Values(), name) { // that takes warn+4 too
 		l = slog.LevelInfo
-		s.log.WarnContext(ctx, "settings.level.unknown", "level", name)
+		s.log.WarnContext(ctx, "settings.value.refused", "setting", "log.level", "value", name)
 	}
 	s.logLevel.Set(l)
 }
