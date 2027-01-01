@@ -60,6 +60,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `server.failed` | `ERROR` | it could not start, or had to stop |
 | `key.file.foreign` | `ERROR` | the key file is that of another server, and something is locked with the right one. `detail` says what to do |
 | `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `detail` says what to do |
+| `key.file.unusable` | `ERROR` | the server has started and can read no key from its key file. `error` says why |
 | `key.file.unchecked` | `WARN` | one file of the store cannot be read, so the server has compared the key file with the other one alone. `error` says why |
 | `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |

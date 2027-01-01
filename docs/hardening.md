@@ -80,14 +80,14 @@ The server looks at the file once a minute. What it finds stands in `GET /api/st
 | `key_file_missing` | nothing | put the file back from your copy |
 | `key_file_foreign` | the file of another server, for example after a mix-up of two folders | put the right file in its place |
 | `key_file_older` | a copy from before the key was changed. `later_key_at` says since when the server has the later key | put the later file in its place, or go on with this one, as shown below |
-| `key_file_unusable` | a file from which the server can read no key. `reason` says why | for `damaged`, put the right file back. For `wrong_owner`, give the file and its folder to the user of the server. For `no_access`, let that user read the file and write in the folder |
+| `key_file_unusable` | a file from which the server can read no key. `reason` says why | for `damaged`, put the right file back. For `wrong_owner`, give the file and its folder to the user of the server. For `no_access`, let that user read the file and write in the folder. For `other`, the log says at the start of the server what the error is |
 | `key_file_gone` | nothing, or another file, since the server has started | put the file back **before the server stops**. Until then it works with the key that it has read, and is healthy |
 
 To put a file in its place, stop the server first and start it afterwards, because the server takes another file only at its start. With `key_file_gone` do not stop it. Put the file back while it runs.
 
 If the right file is lost for good, go on without it:
 
-1. If a wrong or an unusable file lies there, stop the server, move the file away, and start the server again. Leave an older copy of the right file where it is.
+1. With `key_file_gone`, start the server again. Until then it still has the key, and `admin new-key` answers that the key is there. If a wrong or an unusable file lies there, stop the server, move the file away, and start the server again. Leave an older copy of the right file where it is.
 2. Run `admin new-key`. It makes a new file, or goes on with the older copy.
 3. Start the server again, sign in with your recovery code and add the authenticator app anew.
 
