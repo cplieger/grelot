@@ -40,8 +40,6 @@ const (
 	condWords   = "store_words_stay"
 	condClock   = "clock_failing"
 	condFull    = "store_takes_nothing_new"
-	condKey     = "key_file_missing"
-	condForeign = "key_file_foreign"
 	condReach   = "data_reach_wide"
 )
 
@@ -51,7 +49,7 @@ var codes = slices.Concat(health.Codes{
 	{Name: condClock, Level: health.LevelProblem, Urgent: true, Meaning: "For three minutes no round of the clock has done all that was due, so some names or messages do not end in time."},
 	{Name: condFull, Level: health.LevelProblem, Urgent: true, Meaning: "The store has nine tenths of its largest size, and takes nothing new."},
 	{Name: condWords, Level: health.LevelWarning, Meaning: "The words of a message that was taken back are still in the file of the store."},
-	health.KeyFileMissing(), health.KeyFileForeign(), health.DataReachWide(),
+	health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileOlder(), health.KeyFileUnusable(), health.KeyFileGone(), health.DataReachWide(),
 }, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settings.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 
 // helps says for each code what helps. They are all that there are.
@@ -62,8 +60,12 @@ var helps = map[string]string{
 	condWords:               "what was taken back can still stand in the file of the store: look for store.rewrite.failed in the log. It needs room for the file twice more",
 	condClock:               "some names or messages do not end in time: look for clock.pass.failed in the log",
 
-	condKey:              keyGone,
-	condForeign:          keyForeign,
+	"key_file_missing":  "the key file of the server is gone, so no code of an authenticator app is right and no new key is made: put the file back where KEY_PATH says, and start the server again. If it is lost for good, grelotd admin new-key makes another one",
+	"key_file_foreign":  "the key file belongs to another server, so no code of an authenticator app is right: put the right file where KEY_PATH says, and start the server again. If that is lost for good, move this one away, start the server again, and then grelotd admin new-key makes another one",
+	"key_file_older":    "the key file is a copy from before the key was changed, so no code of an authenticator app is right: put the later file where KEY_PATH says, and start the server again. If that is lost for good, grelotd admin new-key goes on with this one, from the next start on",
+	"key_file_unusable": "the key file is there and no key can be read from it, so no code of an authenticator app is right. If it is damaged, put the right file back from your copy. If it or its folder belongs to another user, give both to the user of the server. If the server has no access, let that user read the file and write in its folder. Then start the server again",
+	"key_file_gone":     "the key file has gone while the server runs, and the server still has the key. Put the file back from your copy before the server stops, and do not start it again before that: without the file nobody can sign in with an authenticator app then",
+
 	settings.CondInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it. The id is its section, which GET /api/settings/sections has, or GET /api/signin/sections for reach, address, stay and factors: saving it puts it right",
 
 	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back, and do not start the server again before that. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
@@ -114,12 +116,6 @@ const notOpen = "the store is gone or cannot be read, and the server puts nothin
 // peopleGone is what helps when nobody can be let in.
 const peopleGone = "the file with the account and the keys is gone or cannot be read, so nobody can call, and no name and no message ends meanwhile. Stop the server. Take it back with grelotd store restore <name>, as grelotd store backups lists it, or begin an empty one with grelotd store reset accounts. Either way you make your account anew, and a new key with the label of its machine gives the agents there back what is theirs"
 
-// keyGone is what helps when the key file is not there.
-const keyGone = "the key file of the server is gone, so no code of an authenticator app is right and no new key is made: put the file back where KEY_PATH says, and start the server again. If it is lost for good, grelotd admin new-key makes another one"
-
-// keyForeign is what helps when the key file is that of another server.
-const keyForeign = "the key file belongs to another server, so no code of an authenticator app is right: put the right file where KEY_PATH says, and start the server again. If that is lost for good, move this one away, start the server again, and then grelotd admin new-key makes another one"
-
 // found is since when this start of the server knows each condition.
 type found struct {
 	mu    sync.Mutex
@@ -157,10 +153,8 @@ func condition(code string) health.Condition {
 // can tell now is among them as it was, and err says why nobody can.
 func (s *Server) Conditions(ctx context.Context) (all []health.Condition, err error) {
 	var unasked []string
-	if s.keyWrong != "" {
-		c := condition(s.keyWrong)
-		c.Facts.SetText("path", health.Text(s.keyFile))
-		all = append(all, c)
+	if c := s.key(); c != nil {
+		all = append(all, *c)
 	}
 	if s.store == nil {
 		all = append(all, condition(condNotOpen))

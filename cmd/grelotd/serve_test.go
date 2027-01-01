@@ -243,8 +243,12 @@ func TestServe_key(t *testing.T) {
 	if err := os.WriteFile(file, []byte("no key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if said := launch(t, "DATA_DIR="+r.dir).fails(1); !strings.Contains(said, "the key in ") {
-		t.Errorf("it says\n%s\nwant that the key cannot be used", said)
+	r = start(t, r.dir) // and the agents go on
+	r.register("ann")
+	r.unwell("key_file_unusable", "no key can be read from it")
+	r.stop()
+	if now, err := os.ReadFile(file); err != nil || string(now) != "no key" {
+		t.Errorf("it has written over the file: %q, %v", now, err)
 	}
 }
 

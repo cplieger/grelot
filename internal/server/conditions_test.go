@@ -518,3 +518,51 @@ func TestCondition_nobodyCanTell(t *testing.T) {
 		}
 	})
 }
+
+// Without the right key file nobody signs in with an authenticator app, and the server says so in its health. A file that has gone while
+// it runs takes nothing away yet.
+func TestKeyFile_health(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		if l.KeepsBackups() {
+			t.Error("a server on which all is well keeps every backup")
+		}
+		is := ""
+		l.key = func() *health.Condition {
+			if is == "" {
+				return nil
+			}
+			c := condition(is)
+			return &c
+		}
+		for code, want := range map[string]int{"key_file_missing": 503, "key_file_foreign": 503, "key_file_older": 503, "key_file_unusable": 503, "key_file_gone": 200} {
+			is = code
+			if got, says := l.health(); got != want {
+				t.Errorf("with %s its health is %d %s, want %d", code, got, says, want)
+			}
+			if got := l.figure(`grelot_condition{code="` + code + `",id=""}`); got != "1" {
+				t.Errorf("the figure for %s is %s", code, got)
+			}
+			l.comesIn()
+			if l.KeepsBackups() != (want == 503) {
+				t.Errorf("with %s every backup stays: %t", code, l.KeepsBackups())
+			}
+			is = ""
+			l.comesIn()
+			time.Sleep(rule.Regret - time.Second)
+			if l.KeepsBackups() != (want == 503) {
+				t.Errorf("a day after %s was over every backup stays: %t", code, l.KeepsBackups())
+			}
+			time.Sleep(time.Second)
+			if l.KeepsBackups() {
+				t.Errorf("more than a day after %s was over every backup stays", code)
+			}
+		}
+		l.unread.Store(true)
+		l.comesIn()
+		if !l.KeepsBackups() {
+			t.Error("nobody can read the accounts, and backups go")
+		}
+	})
+}

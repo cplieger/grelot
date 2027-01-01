@@ -7,17 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
@@ -25,9 +21,6 @@ import (
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/store"
 )
-
-// keyWait is how long a start waits for the server before it to let go of the key, and then for the look at what is sealed with it.
-const keyWait = 10 * time.Second
 
 const stageStart = "start"
 
@@ -52,8 +45,9 @@ func serve(ctx context.Context, c config, level *slog.LevelVar, version string) 
 // open opens what the server needs, and puts into app what runs, and what ends with it.
 func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.LevelVar, version string, restart func()) error {
 	settings := people.NewSettings(nil)
+	var running atomic.Pointer[server.Server]
 	files := store.Config{Dir: c.dir, Key: c.keyFile, Place: store.Mounts, Version: version, Beside: []sqlitestore.File{settings.File()}}
-	d, err := openStore(ctx, files)
+	d, err := openStore(ctx, files, func() bool { s := running.Load(); return s == nil || s.KeepsBackups() })
 	if d.files != nil {
 		app.Close = append(app.Close, d.files.Close)
 	}
@@ -76,10 +70,11 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	if marks == nil {
 		marks = sealed.NewEphemeral() // for repeats and pages, until the next start
 	}
-	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, KeyWrong: key.wrong, KeyFile: c.keyFile, Version: version})
+	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, Key: key.stand.Load, KeyFile: c.keyFile, Version: version})
 	if err != nil {
 		return err
 	}
+	running.Store(srv)
 	ports, err := settings.OpenPorts(ctx, &httpserver.PortsConfig{
 		Name: "grelot", DataDir: c.dir, Addrs: c.addrs, Metrics: srv.Metrics(), Healthz: srv.Healthz(), Readyz: srv.Readyz(),
 	})
@@ -95,6 +90,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	app.Parts = []lifecycle.Part{
 		{Name: "ports", Run: func(ctx context.Context) error { return ports.Run(ctx, srv.Site()) }},
 		{Name: "clock", Run: srv.Run},
+		{Name: "key", Run: key.watch},
 	}
 	if asked != nil {
 		app.Parts = append(app.Parts, lifecycle.Part{Name: "admin", Run: asked.run, Optional: true})
@@ -112,10 +108,11 @@ type data struct {
 }
 
 // openStore takes a backup back when a person has asked for that, and opens the files. Of one that is lost it says in the log what
-// helps: the server never puts something else in its place, and the other one works.
-func openStore(ctx context.Context, c store.Config) (d data, err error) {
+// helps: the server never puts something else in its place, and the other one works. No backup is removed while keep says so.
+func openStore(ctx context.Context, c store.Config, keep func() bool) (d data, err error) {
 	var open atomic.Pointer[sqlitestore.Set]
 	d.data = c.Backup(open.Load)
+	d.data.KeepAll = keep
 	if d.backups, err = backup.New(d.data); err != nil {
 		return d, err
 	}
@@ -146,87 +143,6 @@ func openStore(ctx context.Context, c store.Config) (d data, err error) {
 		slog.Info("store.restore.ended", "names", last.Names, "back", last.Back, "refused", last.Refused, "at", last.Ended)
 	}
 	return d, nil
-}
-
-// ownKey is the server's own key. It lies in a folder that is readable for the server alone, and is in no backup.
-type ownKey struct {
-	*sealed.KeyFile
-	files *store.Files // what is sealed with it, nil when they are not open
-	turn  sync.Mutex
-	wrong string // the condition that says what is wrong with the file
-	made  bool   // a person has another one now, which the store may not know yet
-}
-
-// openKey opens the key, which the first start makes. One that is gone is made anew only while nothing is sealed with it: the disk
-// it lies on can come back, and only a person knows that it does not. That of another server opens nothing and seals nothing.
-func openKey(ctx context.Context, file string, files *store.Files) (*ownKey, error) {
-	within, cancel := context.WithTimeout(ctx, keyWait)
-	defer cancel()
-	k := &ownKey{files: files}
-	var err error
-	if k.KeyFile, err = sealed.OpenKeyFile(within, file); err != nil {
-		return nil, fmt.Errorf("the key in %s cannot be used: %w", filepath.Dir(file), err)
-	}
-	there := k.Sealer().KeyIDs().Current != ""
-	fits, unsure := k.fits(ctx)
-	if unsure != nil {
-		slog.Warn("key.file.unchecked", "file", file, "error", unsure.Error())
-	}
-	switch {
-	case there && fits.Foreign: // also where another file of the store cannot be read
-		k.wrong = health.KeyFileForeign().Name
-		slog.Error("key.file.foreign", "file", file, "sealed", fits.Sealed, "detail", "This is the key of another server. Put the right file in its place and start the server again. If that is lost for good, move this one away, start the server again, and then: grelotd admin new-key.")
-	case there:
-	case unsure != nil || fits.Sealed > 0:
-		k.wrong = health.KeyFileMissing().Name
-		slog.Error("key.file.missing", "file", file, "sealed", fits.Sealed, "detail", "Put the file back and start the server again. If it is lost for good: grelotd admin new-key.")
-	default:
-		if err = k.Create(ctx); err == nil {
-			err = files.NewKey(ctx, k.Sealer()) // or a foreign file before the next start would be taken for the right one
-		}
-		if err != nil {
-			return nil, errors.Join(fmt.Errorf("no key can be made in %s: %w", filepath.Dir(file), err), k.Close())
-		}
-	}
-	return k, nil
-}
-
-// fits says how much is sealed, and whether with this key.
-func (k *ownKey) fits(ctx context.Context) (sqlitestore.Key, error) {
-	if k.files == nil {
-		return sqlitestore.Key{}, errors.New("the store is not open")
-	}
-	ctx, cancel := context.WithTimeout(ctx, keyWait)
-	defer cancel()
-	return k.files.CheckKey(ctx, k.Sealer())
-}
-
-// sealer is nil while the key is gone, or is that of another server.
-func (k *ownKey) sealer() *sealed.Sealer {
-	if k.wrong != "" {
-		return nil
-	}
-	return k.Sealer()
-}
-
-// anew makes another key for good, for a person who says that the old one is lost. It counts what has to be given again. The server
-// goes by it from its next start on.
-func (k *ownKey) anew(ctx context.Context) (int, error) {
-	k.turn.Lock()
-	defer k.turn.Unlock()
-	if k.Sealer().KeyIDs().Current != "" && !k.made {
-		return 0, accessadmin.ErrKeyThere
-	}
-	fits, err := k.fits(ctx)
-	if err == nil && !k.made {
-		err = k.Create(ctx)
-		k.made = err == nil
-	}
-	if err == nil { // until the store knows it, the command can be sent again
-		err = k.files.NewKey(ctx, k.Sealer())
-		k.made = err != nil
-	}
-	return fits.Sealed, err
 }
 
 // openError says what to do about a store that does not open, where waiting for a person would not help.

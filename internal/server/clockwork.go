@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -30,13 +31,34 @@ func (s *Server) Healthz() http.Handler {
 		return health.CheckHandler(health.Check{Name: condPeople, Reason: peopleGone})
 	}
 	is := func(well func() bool) health.Signal { return health.SignalFunc(well) }
-	return health.CheckHandler(
-		health.Check{Name: condPeople, Signal: is(func() bool { return !s.unread.Load() }), Reason: "nobody can read the file with the account and the keys, so nobody can call, and nothing ends meanwhile"},
-		health.Check{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
-		health.Check{Name: condKey, Signal: is(func() bool { return s.keyWrong != condKey }), Reason: keyGone},
-		health.Check{Name: condForeign, Signal: is(func() bool { return s.keyWrong != condForeign }), Reason: keyForeign},
-		health.Check{Name: condClock, Signal: is(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
-	)
+	checks := []health.Check{
+		{Name: condPeople, Signal: is(func() bool { return !s.unread.Load() }), Reason: "nobody can read the file with the account and the keys, so nobody can call, and nothing ends meanwhile"},
+		{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
+		{Name: condClock, Signal: is(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
+	}
+	for _, code := range noSignIn {
+		checks = append(checks, health.Check{Name: code, Signal: is(func() bool { c := s.key(); return c == nil || c.Code != code }), Reason: helps[code]})
+	}
+	return health.CheckHandler(checks...)
+}
+
+// noSignIn are the conditions of the key file in which no code of an authenticator app is right. While it has only gone from its place,
+// the server goes by the key that it has.
+var noSignIn = []string{health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileOlder().Name, health.KeyFileUnusable().Name}
+
+// comesIn notes when nobody can sign in, since the accounts or the key file are away.
+func (s *Server) comesIn() {
+	if c := s.key(); s.unread.Load() || c != nil && slices.Contains(noSignIn, c.Code) {
+		s.shut.Store(new(s.now()))
+	}
+}
+
+// KeepsBackups says that nobody can sign in, or could not less than a day ago: nobody could take back then what removes a backup. Names
+// and messages go by the accounts alone and end on such a day as on every other, since the agents go on without the key, and the work
+// of one that is gone has to become free.
+func (s *Server) KeepsBackups() bool {
+	at := s.shut.Load()
+	return at != nil && s.now().Sub(*at) < rule.Regret
 }
 
 // late says that no round has ended without a fault for three beats, also while one hangs.
@@ -100,6 +122,7 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 		return false
 	}
 	s.unread.Store(err != nil)
+	s.comesIn()
 	if inhabited {
 		err = s.ends(ctx)
 	} else if err == nil {

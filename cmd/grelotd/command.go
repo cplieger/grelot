@@ -33,9 +33,6 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 	c := store.Config{Dir: dir, Version: version, Place: store.Mounts, Old: true, Beside: []sqlitestore.File{people.NewSettings(nil).File()}}
 	if command == wordStore {
 		b := c.Backup(func() *sqlitestore.Set { return nil })
-		if len(args) > 0 && args[0] == "backup" {
-			b.Keep = store.KeepAll() // old ones go in the night, where the settings and the day after a change of them count
-		}
 		if code := storecmd.Run(ctx, b, args, stdout, stderr); code != storecmd.Done || len(args) == 0 {
 			return code
 		}
@@ -148,7 +145,7 @@ func emptied(ctx context.Context, s *store.Store, c store.Config) (string, error
 		return "", nothing(errors.New("the store is not open"))
 	}
 	b := c.Backup(s.Files)
-	b.Keep = store.KeepAll() // whatever the settings say, this one is made and pushes no other out
+	b.KeepAll = func() bool { return true } // whatever the settings say, this one is made and pushes no other out
 	backups, err := backup.New(b)
 	if err != nil {
 		return "", nothing(err)

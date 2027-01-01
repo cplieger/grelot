@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"errors"
-	"math"
 	"path/filepath"
 	"slices"
 	"time"
@@ -91,15 +90,6 @@ func (c Config) look(ctx context.Context, read func(context.Context, *Settings, 
 		return err
 	}
 	return db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return read(ctx, sections, tx) })
-}
-
-// all is more backups than anybody has.
-const all = math.MaxInt32
-
-// KeepAll has every backup stay.
-func KeepAll() map[string]backup.Keep {
-	k := backup.Keep{Nightly: all, ByHand: all, ByKey: all}
-	return map[string]backup.Keep{FileName: k, PeopleName: k}
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of

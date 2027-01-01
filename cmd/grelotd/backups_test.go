@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -311,7 +312,7 @@ func TestStore_commands(t *testing.T) {
 	}
 	r.stop()
 	help := done(t, r.dir, "store", "help")
-	if _, said := command(t, r.dir, "store", "nonsense"); !strings.Contains(help, "Stop grelotd before") || !strings.Contains(said, "grelotd store help") {
+	if _, said := command(t, r.dir, "store", "nonsense"); !strings.Contains(help, "Stop grelot before") || !strings.Contains(said, "grelotd store help") {
 		t.Errorf("the commands are not named as one types them:\n%s\n%s", help, said)
 	}
 	for _, c := range []struct{ name, args, says string }{
@@ -677,42 +678,60 @@ func TestStore_keepsAsManyAsSet(t *testing.T) {
 }
 
 // "For a day after a save with fewer, all backups stay": the command does not know when a start of the server has given that day, so it
-// removes none, however long ago the save was. The night does.
-func TestStoreBackup_removesNone(t *testing.T) {
+// removes none, however long ago the save was. Nor does the server while nobody can sign in, as without its key file.
+func TestBackups_stay(t *testing.T) {
 	t.Parallel()
-	r := start(t, "")
-	r.register("ann")
+	r := start(t, "", plainly)
 	r.stop()
-	there := func() int {
-		t.Helper()
-		all, err := filepath.Glob(filepath.Join(r.dir, "backups", "grelot-2*.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(all)
-	}
 	for range 2 {
 		saved(t, r.dir)
 		time.Sleep(time.Second) // their names have the second
 	}
-	before := there()
 	s, err := store.Open(t.Context(), peopletest.Config(r.dir, "v9.8.7-test"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := s.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand, b.Nightly = 1, 1; return nil })
+		_, err := s.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand = 1; return nil })
 		if err == nil {
 			ago := time.Now().Add(-72 * time.Hour).UnixMilli()
 			_, err = tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('backups', ?1, ?1)", ago)
 		}
 		return err
 	})
+	accounts, lost := s.Files().DB(people.FileName)
+	if err = errors.Join(err, lost); err == nil { // somebody has an authenticator app, which needs the key
+		err = accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "insert into access_totp(user_id, sealed, last_step) select id, 'sentinel', 0 from access_users")
+			return err
+		})
+	}
 	if err = errors.Join(err, s.Close(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 	saved(t, r.dir)
-	if now := there(); now != before+1 {
-		t.Errorf("there were %d backups, and after one more there are %d", before, now)
+	if n := kept(t, r.dir, "by_hand"); n != 3 {
+		t.Errorf("of the two backups and the one that the command has made there are %d", n)
 	}
+
+	file := filepath.Join(r.dir, "keys", "grelot.key")
+	makes := func(r *running) {
+		t.Helper()
+		until(t, "a backup is made, once that of the night is", func() bool { return r.asPerson("POST", "/api/backups/make", nil).status == http.StatusAccepted })
+	}
+	if err := os.Rename(file, file+".away"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	r = start(t, r.dir, plainly)
+	makes(r)
+	until(t, "the backup is there beside the three", func() bool { return kept(t, r.dir, "by_hand") == 4 })
+	r.stop()
+	if err := os.Rename(file+".away", file); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	r = start(t, r.dir, plainly)
+	makes(r)
+	until(t, "with the key the older ones go by the number", func() bool { return kept(t, r.dir, "by_hand") == 1 })
 }

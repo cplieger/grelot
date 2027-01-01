@@ -127,7 +127,7 @@ groups:
             any more. The condition.state.began line says what to do.
 
       - alert: GrelotKeyFileMissing
-        expr: grelot_condition{code=~"key_file_missing|key_file_foreign"} == 1
+        expr: grelot_condition{code=~"key_file_missing|key_file_foreign|key_file_older|key_file_unusable"} == 1
         for: 0m
         labels:
           severity: warning
@@ -137,6 +137,18 @@ groups:
             Nobody can sign in with an authenticator app until the
             right file is back. Agents go on. The condition.state.began line says
             what to do.
+
+      - alert: GrelotKeyFileGone
+        expr: grelot_condition{code="key_file_gone"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot's key file has gone while it runs"
+          description: >
+            Put the file back before grelot stops. After a start without it
+            nobody can sign in with an authenticator app. The
+            condition.state.began line says where it has to be.
 
       - alert: GrelotClockFailing
         expr: grelot_condition{code="clock_failing"} == 1

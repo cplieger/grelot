@@ -333,6 +333,10 @@ tests:
         values: "0x1 1x5"
       - series: 'grelot_condition{job="grelot",code="key_file_foreign"}'
         values: "0x1 1x5"
+      - series: 'grelot_condition{job="grelot",code="key_file_older"}'
+        values: "0x1 1x5"
+      - series: 'grelot_condition{job="grelot",code="key_file_unusable"}'
+        values: "0x1 1x5"
     alert_rule_test:
       - eval_time: 1m
         alertname: GrelotKeyFileMissing
@@ -354,6 +358,40 @@ tests:
                 Nobody can sign in with an authenticator app until the
                 right file is back. Agents go on. The condition.state.began line
                 says what to do.
+          - exp_labels: {severity: warning, job: grelot, code: key_file_older}
+            exp_annotations:
+              summary: "grelot's key file is missing or the wrong one"
+              description: >
+                Nobody can sign in with an authenticator app until the
+                right file is back. Agents go on. The condition.state.began line
+                says what to do.
+          - exp_labels: {severity: warning, job: grelot, code: key_file_unusable}
+            exp_annotations:
+              summary: "grelot's key file is missing or the wrong one"
+              description: >
+                Nobody can sign in with an authenticator app until the
+                right file is back. Agents go on. The condition.state.began line
+                says what to do.
+
+  - name: GrelotKeyFileGone fires at once
+    interval: 1m
+    input_series:
+      - series: 'grelot_condition{job="grelot",code="key_file_gone"}'
+        values: "0x1 1x5"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GrelotKeyFileGone
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GrelotKeyFileGone
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, code: key_file_gone}
+            exp_annotations:
+              summary: "grelot's key file has gone while it runs"
+              description: >
+                Put the file back before grelot stops. After a start without it
+                nobody can sign in with an authenticator app. The
+                condition.state.began line says where it has to be.
 
   - name: GrelotClockFailing fires for each of its conditions once it has lasted
     interval: 1m

@@ -33,7 +33,7 @@ func TestAlerts(t *testing.T) {
 		Released: map[string]string{
 			"GrelotDown": "", "GrelotSweepStalled": "", "GrelotStoreNearlyFull": "", "GrelotStoreFull": "", "GrelotServerErrors": "",
 			"GrelotStoreStartedEmpty": "GrelotStoreLost", "GrelotPushFailing": push, "GrelotPushDoorOff": push, "GrelotProviderInvalid": push,
-			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
+			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
 		},
 		NoRule: map[string]string{
 			"settings_unconfirmed": person, settings.CondInvalid: person, "login_service_silent": noService, "login_service_not_asked": noService, condReach: person,
