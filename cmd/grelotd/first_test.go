@@ -350,6 +350,33 @@ func TestKeyFile_foreign(t *testing.T) {
 	}
 }
 
+// What the authenticator app shares with the server is in no backup, and a restore and the way back carry it over: the person signs in
+// with password and code after each.
+func TestRestore_codeStillCounts(t *testing.T) {
+	t.Parallel()
+	r := start(t, nobody(t))
+	b := r.browser()
+	b.setUp("")
+	r.stop()
+	name := saved(t, r.dir)
+	for _, does := range [][]string{{"restore", name, strings.Replace(name, "grelot-", "grelot-accounts-", 1)}, {"back"}} {
+		done(t, r.dir, append([]string{"store"}, does...)...)
+		r = start(t, r.dir)
+		b.url, b.client, b.who = r.url, r.browser().client, ""
+		first := b.step("login/password", map[string]string{"username": me, "password": password})
+		if first.Pending == nil {
+			t.Fatalf("after %q the password is answered %+v", does, first)
+		}
+		for totp.Step(time.Now()) < b.used { // a code counts once, and only one step ahead
+			time.Sleep(100 * time.Millisecond)
+		}
+		if s := b.step("login/code", map[string]string{"ticket": first.Pending.Ticket, "code": b.code()}); s.SignedIn == nil {
+			t.Errorf("after %q the code is answered %+v", does, s)
+		}
+		r.stop()
+	}
+}
+
 // From elsewhere the setup asks for the code of the server: through a proxy that says so, and through one that nobody has named.
 // Another website gets nothing, not even with the code.
 func TestFirstStart_fromElsewhere(t *testing.T) {
