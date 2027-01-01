@@ -50,9 +50,16 @@ var codes = slices.Concat(health.Codes{
 	{Name: condClock, Level: health.LevelProblem, Urgent: true, Meaning: "For three minutes no round of the clock has done all that was due, so some names or messages do not end in time."},
 	{Name: condFull, Level: health.LevelProblem, Urgent: true, Meaning: "The store has nine tenths of its largest size, and takes nothing new."},
 	{Name: condWords, Level: health.LevelWarning, Meaning: "The words of a message that was taken back are still in the file of the store."},
-	{Name: condConnectionKey, Subject: "connection", Level: health.LevelProblem, Meaning: "A connection came back with a backup, which has no key, so its agents are not woken by the server."},
+	{Name: condConnectionKey, Subject: ofConnection, Level: health.LevelProblem, Meaning: "A connection has no key that the server can read, as after a backup came back, so its agents are not woken by the server."},
+	{Name: condConnectionRefused, Subject: ofConnection, Level: health.LevelProblem, Meaning: "A tool refuses the key of its connection, so its agents are not woken by the server.", Facts: []health.FactSpec{
+		{Name: labelState, Kind: health.FactText, Meaning: "credential_wait while the key is tried again later, credential_disabled once it waits for a person."},
+		{Name: "status", Kind: health.FactText, Meaning: "What the tool answered."},
+	}},
+	{Name: condConnectionFailing, Subject: ofConnection, Level: health.LevelProblem, Meaning: "A tool has taken no wake for an agent for two minutes, or takes none at all.", Facts: []health.FactSpec{
+		{Name: labelReason, Kind: health.FactText, Meaning: "What stands in the way, in a fixed word."},
+	}},
 	{Name: condTemplate, Subject: "connection_file", Level: health.LevelProblem, Meaning: "A file that says how to reach a tool cannot be used, and nothing is sent by it.", Facts: []health.FactSpec{
-		{Name: "reason", Kind: health.FactText, Meaning: "What is wrong with it, in a fixed word."},
+		{Name: labelReason, Kind: health.FactText, Meaning: "What is wrong with it, in a fixed word."},
 		{Name: "place", Kind: health.FactText, Meaning: "Where in the file, empty for all of it."},
 	}},
 	health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileOlder(), health.KeyFileUnusable(), health.KeyFileGone(), health.DataReachWide(),
@@ -90,7 +97,9 @@ var helps = map[string]string{
 	backup.CondOldStay:    "a backup that is too old cannot be removed, so the folder grows: delete it by hand, or let the server write there",
 
 	settingsapi.CondUnconfirmed: "nobody has seen the settings that came with a restore or lie beside older data, so nothing ends and no backup is removed: read GET /api/settings/sections and the sections it names, put them right, and send its tag to POST /api/settings/confirm",
-	condConnectionKey:           "a connection came back with a backup, and no backup has its key: save it again with its address and its key",
+	condConnectionKey:           "a connection has no key that the server can read, as after a backup came back, since no backup has one: save it again with its address and its key",
+	condConnectionRefused:       "a tool refuses the key of its connection: save the connection with the right key, or test it once the tool takes the key again",
+	condConnectionFailing:       "a tool takes no wakes, and its agents need a watcher meanwhile: look whether it runs and whether the server reaches it, and test the connection",
 	condTemplate:                "a file in the folder webhooks cannot be used, so nothing is sent by it: put it right by its reason and its place, or take it away",
 	condReach:                   "others than the server can read the folder: look at its mode and its access list, or mute this if you want it so",
 

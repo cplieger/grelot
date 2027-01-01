@@ -18,6 +18,7 @@ import (
 // The ways by which an agent is woken.
 const (
 	viaWatcher = "watcher"
+	viaPush    = "push"  // the server called the tool
 	viaHook    = "hook"  // the turn that would have ended goes on
 	viaInbox   = "inbox" // it held its inbox open
 
@@ -31,6 +32,8 @@ const rowPost = "items.create"
 // What an item is, in one word.
 const (
 	labelKind    = "kind"
+	labelState   = "state"
+	labelReason  = "reason"
 	kindMessage  = "message"
 	kindAnswer   = "answer"
 	kindQuestion = "question"

@@ -171,11 +171,11 @@ func (w *watcher) rest(ctx context.Context, err error, until time.Time) error {
 }
 
 // over are the refusals that end a watcher for good.
-var over = map[string]bool{codeReplaced: true, codeEnded: true, codeNoName: true, codeTaken: true}
+var over = map[string]bool{codeReplaced: true, codePushed: true, codeEnded: true, codeNoName: true, codeTaken: true}
 
-// exitOf is 0 when another watcher or nobody goes on, and nothing is to be done.
+// exitOf is 0 when another watcher, the server or nobody goes on, and nothing is to be done.
 func (w *watcher) exitOf(code string) int {
-	if code == codeReplaced || code == codeEnded {
+	if code == codeReplaced || code == codePushed || code == codeEnded {
 		return 0
 	}
 	return w.door.EndExit

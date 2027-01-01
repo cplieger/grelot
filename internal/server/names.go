@@ -75,6 +75,8 @@ func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wi
 	}
 	me.as = a
 	s.sessions.back(me.on, a.ID)
+	s.sessions.anew(me.on)
+	s.tools.look()
 	path, names, err := s.store.Beside(ctx, a.ID)
 	return wire.Me{Agent: agentOf(&a), Beside: names, BesideAt: path}, err
 }
@@ -87,6 +89,7 @@ func (s *Server) leave(ctx context.Context, me *caller, _ call[none, none, none]
 	})
 	if err == nil && out.Name != "" {
 		s.sessions.end(me.on)
+		s.tools.look()
 	}
 	return out, err
 }

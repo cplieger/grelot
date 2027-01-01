@@ -22,6 +22,7 @@ const (
 	codeNoHelper errcode.Code = "not_for_helpers"
 	codeReplaced errcode.Code = "replaced"
 	codeEnded    errcode.Code = "ended"
+	codePushed   errcode.Code = "pushed"
 	codeTooMany  errcode.Code = "too_many_posts"
 	codeStops    errcode.Code = "stopping"
 	codeNotOpen  errcode.Code = condNotOpen
@@ -79,6 +80,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 
 	store.SearchTooSlow: {Status: http.StatusUnprocessableEntity, Remediation: "There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find."},
 
+	codePushed:   {Status: http.StatusGone, Remediation: "The tool takes the wakes from the server itself again. Stop this watcher."},
 	codeReplaced: {Status: http.StatusGone, Remediation: "A newer watcher of this session has taken over. Stop this one."},
 	codeEnded:    {Status: http.StatusGone, Remediation: "The session has ended. Stop the watcher."},
 	codeStops:    {Status: http.StatusServiceUnavailable, RetryAfter: 2 * time.Second, Remediation: "The server stops, so the call is held open no longer. Make it again: another one starts soon."},

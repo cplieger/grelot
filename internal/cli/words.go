@@ -90,6 +90,7 @@ const (
 	codeTaken    = "taken"
 	codeReplaced = "replaced"
 	codeEnded    = "ended"
+	codePushed   = "pushed"
 )
 
 // sentence makes the words where they hang on the facts.
@@ -105,6 +106,7 @@ var sentences = map[string]any{
 	codeTaken:          "another session on this machine has the name @{name} now, since {since}. Take another one: {new}",
 	codeReplaced:       "a newer watcher of this session has taken over",
 	codeEnded:          "this session has ended",
+	codePushed:         "the server wakes this session itself again",
 	"has_name":         "you are @{name} already. `grelot set --name=<name>` gives you another name",
 	"name_taken":       sentence((*run).nameTaken),
 	"name_waits":       sentence((*run).nameTaken),

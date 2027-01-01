@@ -40,7 +40,7 @@ func (t *templates) conditions() (all []health.Condition) {
 		if c.ID = strings.TrimSuffix(p.File, ".json"); !health.ValidID(c.ID) {
 			c.ID = "folder"
 		}
-		c.Facts.SetText("reason", health.Text(p.Reason.String()))
+		c.Facts.SetText(labelReason, health.Text(p.Reason.String()))
 		c.Facts.SetText("place", health.Text(p.Place))
 		all = append(all, c)
 	}

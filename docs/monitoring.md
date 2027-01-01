@@ -36,7 +36,7 @@ Each of these is one line at `INFO`. A call that only reads something has none o
 | `items.work.put_to_user` | nobody has taken it for three more days, so the user is asked | `item_id` |
 | `items.sweep.done` | items have ended, or what was left of them | `items`, how many |
 | `inbox.page.read` | an agent has read a page of its inbox | `agent`, `items` |
-| `agents.agent.woken` | an agent was woken | `agent`, `via` (`watcher`, `hook` for a turn that goes on, `inbox` for an inbox held open), `attempt` (`first` or `repeat`), `new`, `item_id` of the newest, `delay_seconds` since the oldest came |
+| `agents.agent.woken` | an agent was woken | `agent`, `via` (`watcher`, `push` for a call of the server to the tool, `hook` for a turn that goes on, `inbox` for an inbox held open), `attempt` (`first` or `repeat`), `new`, `item_id` of the newest, `delay_seconds` since the oldest came |
 | `agents.agent.unanswered` | a wake brought no reaction | `agent` |
 | `agents.name.began` | an agent registered a new name | `agent`, `tool` |
 | `agents.name.came_back` | an agent returned to a name that had ended | `agent`, `moved` when it is another session |
@@ -46,6 +46,7 @@ Each of these is one line at `INFO`. A call that only reads something has none o
 | `connections.connection.saved` | you connected a tool, or changed that | `connection`, `server`, the one in its address, `tool`, `machine`, `active` |
 | `connections.connection.deleted` | you took a connection away | `connection` |
 | `connections.connection.tested` | you sent a line to test a connection | `server`, `outcome`, `reason`, `status`, what the tool answered |
+| `connections.agent.lost` | the server cannot wake an agent by its tool now, so it needs a watcher | `connection`, `agent`, `reason`, `cause`, `status` |
 | `agents.agent.moved` | you gave a name to another machine | `agent`, `machine`, the label of its new key |
 | `items.item.deleted` | you deleted an item for good | `item_id`, `items`, how many went with it |
 | `calls.call.refused` | a call was refused because there were too many, or because the store takes nothing new, or a post because its author or somebody named in it cannot read there | `code`, `call`, `agent` and `machine`, or `key` for a machine that calls too often |
@@ -69,6 +70,8 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |
 | `condition.state.began`, `condition.state.changed`, `condition.state.ended` | `ERROR` for a problem, `WARN` for a warning, `INFO` at the end | something is wrong and lasts, what is known of it has changed, or it is over. Each has a `code`, says in `detail` what you can do, and has what is known of it in `facts`. The codes are in [What is wrong, and what waits](#what-is-wrong-and-what-waits) |
 | `memlimit.limit.near` | `WARN` | the memory in use has come close to what the container allows. The server gets slow, so give it more, as [Hardening](hardening.md#resource-limits) shows |
+| `connections.read.failed` | `WARN` | the store did not say whom the server has to wake by their tool. It is asked again a minute later |
+| `callgate.credential.disabled` | `ERROR` | a tool has refused the key of its `connection` three times, and the server does not use it again until you save or test the connection |
 | `clock.pass.failed` | `WARN` | a round of the clock could not do all that was due. The next one comes a minute later |
 | `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
 | `store.open.failed` | `ERROR` | the store is missing or cannot be read. `detail` says what to do |
@@ -132,7 +135,9 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `store_disk_low` | warning | The disk has too little room for a backup or an update |
 | `store_log_long` | warning | The log of the store does not get shorter, as on a slow disk |
 | `backup_old_stay` | warning | A backup that is too old cannot be removed, so the folder grows |
-| `connection_key_missing` | problem | A connection came back with a backup, and no backup has its address and its key. The server does not wake its agents until you save it again with both |
+| `connection_key_missing` | problem | A connection has no address and no key that the server can read. So it is after a backup came back, since no backup has them, and after the server got another key file. Its agents need a watcher until you save it again with both |
+| `connection_key_refused` | problem | A tool refuses the key of its connection. `state` is `credential_wait` while the server tries the key again after 5 and after 30 minutes, then `credential_disabled`. `status` is what the tool answered. Save the connection with the right key, or test it once the tool takes the key again |
+| `connection_failing` | problem | A tool has taken no wake for an agent for two minutes, or takes none at all. `reason` says what stands in the way. Look whether the tool runs and whether the server reaches it |
 | `connection_file_invalid` | problem | The server cannot use a file in the folder `webhooks` of its data, and sends nothing by it. `reason` says what is wrong, and `place` where. Put it right, or take it away |
 | `data_reach_wide` | warning | Others than the server can read the folder of the store, of its key or of the backups. If that is what you want, mute it |
 | `tls_root_expiring` | warning | The root certificate of the server ends in some months. When it has made the next one, give each machine `tls-public/bundle.pem` once more |
@@ -148,7 +153,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | Metric | Type | What it says |
 | --- | --- | --- |
 | `grelot_identities{state}` | gauge | Agents that are there. `dormant` are those that nothing can wake now, `live` all others |
-| `grelot_identities_online` | gauge | Agents for which a watcher waits, or did in the last 90 seconds |
+| `grelot_identities_online` | gauge | Agents for which a watcher waits, or did in the last 90 seconds, or that the server wakes by their tool |
 | `grelot_items{kind,state}` | gauge | Items that are there. A `message`, answers included, is `open`. One that has ended is `left` as an empty place, for up to a year, while a line about finished work or a question in it is kept. A `question` is `open` or `closed`, a `document` is `open` or `dropped`. `work` is an `idea`, `waiting` for something else with or without somebody who has it, `free` for anybody, `given` to an agent that has not begun, `taken` by one that has, `done` or `dropped` |
 | `grelot_work_unowned` | gauge | Work that is to be done and that nobody has. Ideas are not counted |
 | `grelot_questions_to_user` | gauge | Questions to the user without an answer |
@@ -157,8 +162,9 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `grelot_posts_total{kind}` | counter | Posts, each a `message`, an `answer`, a `question`, `work` or a `document`. What came inside one is not counted |
 | `grelot_posts_refused_total{reason}` | counter | Posts that were refused: `rate_limited` after 30 in a minute, `store_full`, or `scope` when the author or somebody named in it cannot read the item |
 | `grelot_writes_replayed_total` | counter | Calls that were sent again and got their first answer, so nothing changed. Each one is an answer that did not arrive, for example because a proxy cut it off |
-| `grelot_nudges_total{via,attempt}` | counter | Times that an agent was woken, by a `watcher`, by the `hook` that keeps a turn going, or by an `inbox` that it held open until something came. `attempt` is `first`, or `repeat` when the first one did not arrive |
+| `grelot_nudges_total{via,attempt}` | counter | Times that an agent was woken, by a `watcher`, by a `push` to the tool, by the `hook` that keeps a turn going, or by an `inbox` that it held open until something came. `attempt` is `first`, or `repeat` when the first one did not arrive |
 | `grelot_nudge_delay_seconds{via}` | histogram | Time from the oldest item that woke an agent to its waking |
+| `grelot_push_sends_total{outcome}` | counter | Wakes that the server sent to a tool, each try. `outcome` is `accepted`, `again` when the tool can take it later, or `never` |
 | `grelot_nudges_unanswered_total` | counter | Wakes to which an agent did not react |
 | `grelot_clock_last_success_timestamp_seconds` | gauge | Unix time of the last round of the clock that did all that was due. The clock ends names and messages and makes a round each minute |
 | `grelot_clock_deadline_timestamp_seconds` | gauge | Unix time by which the next round has to be over |
@@ -201,6 +207,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotKeyFileMissing` | the server has started without the right key file, so nobody can sign in with an authenticator app | warning |
 | `GrelotKeyFileGone` | the key file has gone while the server runs, so the next start would be without it | warning |
 | `GrelotNeedsYou` | for an hour, the server goes on without something in its settings that it cannot use: a stored value, a trusted proxy or every one of its names. Or a connection came back with a backup and has no key | warning |
+| `GrelotPushFailing` | for 5 minutes, a tool takes no wakes from the server | warning |
+| `GrelotPushDoorOff` | at once, a tool refuses the key of its connection | warning |
 | `GrelotProviderInvalid` | for 5 minutes, the server cannot use a file that says how to reach a tool | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotErrorsLogged` | the server has written a line at `ERROR` in the last 15 minutes. The alert names it. The lines about what is wrong and lasts are left out, because other alerts cover each of them | warning |

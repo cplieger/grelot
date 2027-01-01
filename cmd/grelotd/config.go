@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"path/filepath"
 
 	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/grelot/internal/store"
@@ -33,6 +36,7 @@ type config struct {
 	addrs   httpserver.PortAddrs
 	level   *slog.LevelVar          // of the log, which the settings change
 	errors  *measure.LabeledCounter // its lines at ERROR
+	proxy   func(*http.Request) (*url.URL, error)
 }
 
 func opsAddr() string { return httpserver.ListenAddr(envx.String(keyOps), ":29251") }
@@ -58,6 +62,9 @@ func readConfig() (config, error) {
 	}
 	if c.keyFile = cmp.Or(envx.String(keyKey), store.Config{Dir: c.dir}.KeyFile()); !filepath.IsAbs(c.keyFile) {
 		errs = append(errs, fmt.Errorf("%s has to be a whole path, such as /data/keys/grelot.key", keyKey))
+	}
+	if c.proxy, err = envx.Proxy(httpclient.ProxyFunc); err != nil {
+		errs = append(errs, err)
 	}
 	return c, errors.Join(errs...)
 }

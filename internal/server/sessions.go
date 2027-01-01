@@ -43,6 +43,7 @@ type sessions struct {
 type session struct {
 	changed chan struct{} // closed when a wait has to look again
 	newest  *wait         // the one that serves the session, nil while none is open
+	push    *pushed       // the way by its tool, nil without one
 	left    time.Time     // when the last thing ended that could wake its agent, zero before the first
 	given   time.Time     // when a page was given out that nobody has confirmed
 	turn    time.Time     // when the turn that runs began
@@ -58,6 +59,7 @@ type session struct {
 	reading int   // calls that hold the inbox open
 	missed  bool  // the last wake was for a wait that could not take it any more
 	exited  bool  // its watcher ended with the last wake
+	taken   bool  // its tool has the last wake, so no watcher needs it
 	away    bool  // the store knows that nothing can wake its agent
 	asked   bool  // the store was asked for a wake from before the start
 	told    bool  // its agent has heard that no watcher runs
@@ -148,12 +150,21 @@ type outlook struct {
 	at       time.Time // zero when a wake can go out now
 	replaced bool
 	ended    bool
+	pushed   bool // the tool takes the wakes itself again
 }
 
 // outlook is the one of a wait, or with none of a call that holds the inbox open.
 func (s *sessions) outlook(on store.Session, w *wait) (l outlook) {
 	s.of(on, func(o *session) bool {
-		l = outlook{changed: o.changed, replaced: w != nil && o.newest != w, ended: o.ended, at: o.quiet(s.now())}
+		now := s.now()
+		l = outlook{changed: o.changed, replaced: w != nil && o.newest != w, ended: o.ended, at: o.quiet(now)}
+		if w != nil && o.first() {
+			l.at = now.Add(time.Hour)
+			if o.push.healthy != (time.Time{}) {
+				l.at = o.push.healthy.Add(pushSettles)
+				l.pushed = !now.Before(l.at)
+			}
+		}
 		return false
 	})
 	return l
@@ -177,7 +188,7 @@ func (o *session) quiet(now time.Time) time.Time {
 // none may have been started by the wake, so it goes out no third time.
 func (w *wait) again(got string) (again bool) {
 	w.all.of(w.on, func(o *session) bool {
-		again = o.missed || o.gives == 1 && !o.woken.IsZero() && got != wakeOf(o.wake)
+		again = o.missed || !o.taken && o.gives == 1 && !o.woken.IsZero() && got != wakeOf(o.wake)
 		return false
 	})
 	return again
@@ -213,9 +224,13 @@ func (w *wait) give(wake store.Wake, exits bool) (gives int) {
 			o.wake, o.gives = wake, 0
 		}
 		now := w.all.now()
-		o.missed = o.newest != w || o.ended || !o.quiet(now).IsZero()
+		o.missed = o.newest != w || o.ended || o.first() || !o.quiet(now).IsZero()
 		if !o.missed {
+			if o.push != nil {
+				o.push.stuck = false // the next one goes by the tool first
+			}
 			o.gives++
+			o.taken = false
 			o.woken, o.exited, gives = now, exits, o.gives
 		}
 		return o.missed
@@ -228,7 +243,7 @@ func (w *wait) close() {
 		if o.newest == w {
 			o.newest, o.left = nil, w.all.now()
 		}
-		return false
+		return o.push != nil
 	})
 }
 
@@ -236,8 +251,9 @@ func (w *wait) close() {
 // again, and is a reaction to the wake it had.
 func (s *sessions) back(on store.Session, agent int64) {
 	s.of(on, func(o *session) bool {
+		was := o.ended
 		o.ended, o.agent, o.woken = false, agent, time.Time{}
-		return false
+		return was
 	})
 }
 
@@ -313,7 +329,7 @@ func (p *posts) take(agent int64, now time.Time) (wait time.Duration, back func(
 }
 
 // awake reports whether something is there that can wake the agent.
-func (o *session) awake() bool { return o.newest != nil || o.reading > 0 }
+func (o *session) awake() bool { return o.newest != nil || o.reading > 0 || o.carried() }
 
 // online is for how many agents a watcher waits, or did a moment ago.
 func (s *sessions) online() int {
@@ -331,7 +347,7 @@ func (s *sessions) online() int {
 // end notes that a session is over. Its waits end with it.
 func (s *sessions) end(on store.Session) {
 	s.of(on, func(o *session) bool {
-		*o = session{changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, unarmed: s.now(), ends: o.ends, ended: true}
+		*o = session{push: o.push, changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, unarmed: s.now(), ends: o.ends, ended: true}
 		return true
 	})
 }
@@ -395,7 +411,7 @@ func (s *sessions) due() (unwatched map[store.Session]bool, silent map[store.Ses
 		if !o.woken.IsZero() && now.Sub(o.woken) >= limit && !busy {
 			silent[on] = o.wake
 		}
-		if !o.awake() && now.Sub(o.used) >= forgotten {
+		if !o.awake() && o.push == nil && now.Sub(o.used) >= forgotten {
 			delete(s.all, on)
 		}
 	}

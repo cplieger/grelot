@@ -71,7 +71,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, version string, 
 	if marks == nil {
 		marks = sealed.NewEphemeral() // for repeats and pages, until the next start
 	}
-	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: c.level, Errors: c.errors, People: who, Sealer: marks, Key: key.stand.Load, KeyFile: c.keyFile, Secrets: key.sealer(), Webhooks: filepath.Join(c.dir, "webhooks"), Version: version})
+	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: c.level, Errors: c.errors, People: who, Sealer: marks, Key: key.stand.Load, KeyFile: c.keyFile, Secrets: key.sealer(), Webhooks: filepath.Join(c.dir, "webhooks"), Proxy: c.proxy, Version: version})
 	if err != nil {
 		return err
 	}

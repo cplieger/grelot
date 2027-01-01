@@ -58,6 +58,7 @@ func (s *Server) moveAgent(ctx context.Context, _ *caller, c call[none, none, wi
 	a, err := s.store.MoveAgent(ctx, string(c.Body.Name), on.id)
 	if err == nil {
 		s.sessions.news(a.ID) // whoever waits for it has it no longer
+		s.tools.look()
 		s.log.InfoContext(ctx, "agents.agent.moved", "agent", a.Name, "machine", on.name)
 	}
 	return wire.Said{}, err

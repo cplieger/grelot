@@ -402,6 +402,46 @@ tests:
                 nobody can sign in with an authenticator app. The
                 condition.state.began line says where it has to be.
 
+  - name: GrelotPushFailing names the connection
+    interval: 1m
+    input_series:
+      - series: 'grelot_condition{job="grelot",code="connection_failing",id="chats"}'
+        values: "0x1 1x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: GrelotPushFailing
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: GrelotPushFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, code: connection_failing, id: chats}
+            exp_annotations:
+              summary: "grelot cannot wake agents through chats"
+              description: >
+                The tool takes no wake, so its agents wake later, through their own
+                watchers. Nothing is lost. The condition.state.began line in the log
+                says why.
+
+  - name: GrelotPushDoorOff names the connection
+    interval: 1m
+    input_series:
+      - series: 'grelot_condition{job="grelot",code="connection_key_refused",id="chats"}'
+        values: "0x1 1x10"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GrelotPushDoorOff
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GrelotPushDoorOff
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, code: connection_key_refused, id: chats}
+            exp_annotations:
+              summary: "The tool refuses the key of chats"
+              description: >
+                Its agents wake later, through their own watchers. grelot tries the
+                key again after 5 and 30 minutes, then waits for you. Save the
+                connection with the right key.
+
   - name: GrelotProviderInvalid names the file
     interval: 1m
     input_series:

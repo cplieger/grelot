@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -88,6 +89,11 @@ func (s *Server) Run(ctx context.Context) error {
 	s.numbers.due(s.now().Add(2 * s.beat)) // the first round can hang too
 	t := time.NewTicker(s.beat)
 	defer t.Stop()
+	ctx, stop := context.WithCancel(ctx)
+	var tools sync.WaitGroup
+	defer tools.Wait()
+	defer stop()
+	tools.Go(func() { s.relay(ctx) })
 	var nights nightWork
 	defer nights.end()
 	for {

@@ -365,6 +365,7 @@ func (s *Server) keeps(ctx context.Context, was *store.Connection, from int64, b
 	})
 	if err == nil {
 		s.log.InfoContext(ctx, "connections.connection.saved", "connection", saved.Name, "server", saved.Server, "tool", saved.Tool, "machine", saved.Machine, "active", saved.Active)
+		s.tools.look()
 	}
 	return connectionOf(&saved), err
 }
@@ -376,6 +377,7 @@ func (s *Server) disconnect(ctx context.Context, _ *caller, c call[wire.ItemRef,
 	}
 	if err == nil {
 		s.log.InfoContext(ctx, "connections.connection.deleted", "connection", was.Name)
+		s.tools.look()
 	}
 	return wire.Said{}, err
 }
@@ -402,12 +404,16 @@ func (s *Server) testConnection(ctx context.Context, _ *caller, c call[none, non
 		return out, wrongField("agent", errcode.FieldUnknown)
 	}
 	r := s.sender.Send(ctx, &d.template, d.with(served[i].On.ID), webhook.Message{Text: transport.TestLine, App: app, ID: "test-" + strconv.FormatInt(s.now().UnixMilli(), 10)}, s.reach)
-	out = Tested{Outcome: outcomes[r.Outcome], Reason: r.Reason.String(), Cause: r.Cause, Status: wire.Count(r.Status)}
+	if r.Outcome == webhook.Accepted && was != nil && !slices.ContainsFunc(slices.Collect(maps.Values(b.Values)), func(v Typed) bool { return !v.IsZero() }) {
+		if err := s.store.RefuseKey(ctx, was.ID, "", time.Time{}, 0); err != nil {
+			return out, err
+		}
+		s.tools.drop(was.ID) // what it took for nobody before, it can take now
+	}
+	out = Tested{Outcome: r.Outcome.String(), Reason: r.Reason.String(), Cause: r.Cause, Status: wire.Count(r.Status)}
 	s.log.InfoContext(ctx, "connections.connection.tested", "server", cmp.Or(d.server, r.Host), "outcome", out.Outcome, "reason", out.Reason, "status", r.Status)
 	return out, nil
 }
-
-var outcomes = map[webhook.Outcome]string{webhook.Accepted: "accepted", webhook.Again: "again", webhook.Never: "never"}
 
 // ofConnections are what is wrong with the connections, and the names of all for the numbers.
 func (s *Server) ofConnections(ctx context.Context) (all []health.Condition, names []string, err error) {
@@ -415,8 +421,13 @@ func (s *Server) ofConnections(ctx context.Context) (all []health.Condition, nam
 	for i := range connections {
 		c := &connections[i]
 		names = append(names, c.Name)
-		if c.Active && c.Again() {
-			one := condition(condConnectionKey)
+		var its []health.Condition
+		if t := s.tools.get(c.ID); c.Active && c.Again() {
+			its = []health.Condition{condition(condConnectionKey)}
+		} else if c.Active && t != nil {
+			its = t.conditions()
+		}
+		for _, one := range its {
 			one.ID = c.Name
 			all = append(all, one)
 		}

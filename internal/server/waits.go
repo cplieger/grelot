@@ -24,14 +24,14 @@ func waitRows() []row {
 		answers(row{
 			session: true,
 			agents:  true, Name: "events.wait", Method: http.MethodPost, Path: pathWait, Held: true, Summary: "Wait until the agent has to be woken",
-			Description: explained("The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.",
+			Description: explained("The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, pushed, ended, not_registered and taken ends a watcher for good.",
 				"`started_at`: when the watcher started, the same in each of its calls.",
 				"`wait_ms`: how long to hold the call open, at most 55 seconds. Make the next one within 90 seconds, or nothing counts as there to wake the agent.",
 				"`got`: the last `wake` this watcher got. When a later one did not arrive, it is given once more under its number.",
 				"`exits`: true for a watcher that ends with the wake it gets, so that the agent has to start it again.",
 				"`wake`: wake the agent now, and send this word with `turn_started`. It is left out when nothing is due.",
 			),
-			Codes: []errcode.Code{codeReplaced, codeEnded, codeStops},
+			Codes: []errcode.Code{codeReplaced, codePushed, codeEnded, codeStops},
 		}, (*Server).wait),
 		answers(row{
 			agents: true, Name: "events.hold", Method: http.MethodPost, Path: "/events/hold", Summary: "Ask whether a turn can end",
@@ -69,13 +69,7 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 	if got, ok := wokenBy(string(c.Body.Got)); ok && w.takes(string(c.Body.Got)) {
 		s.noted(ctx, s.store.Took(ctx, me.on, got))
 	}
-	if w.isNew() {
-		wake, since, unknown := s.store.Unanswered(ctx, me.on)
-		s.noted(ctx, unknown)
-		if wake.Number != 0 {
-			w.had(wake, since)
-		}
-	}
+	s.resumes(ctx, w)
 	for deadline := s.now().Add(time.Duration(c.Body.WaitMS) * time.Millisecond); ; {
 		l := s.sessions.outlook(me.on, w)
 		switch {
@@ -83,6 +77,8 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 			return out, s.over(ctx, me.on)
 		case l.replaced:
 			return out, &httpwire.Error{Code: codeReplaced}
+		case l.pushed:
+			return out, &httpwire.Error{Code: codePushed}
 		case l.at.IsZero():
 			out.Wake, err = s.wake(ctx, w, &c.Body)
 			l.at = deadline
@@ -90,6 +86,18 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 		if err != nil || out.Wake != "" || !s.sleep(ctx, l.changed, l.at, deadline) {
 			return out, cmp.Or(err, stops(ctx))
 		}
+	}
+}
+
+// resumes looks for a reaction to the wake that a server before this one gave.
+func (s *Server) resumes(ctx context.Context, w *wait) {
+	if !w.isNew() {
+		return
+	}
+	wake, since, unknown := s.store.Unanswered(ctx, w.on)
+	s.noted(ctx, unknown)
+	if wake.Number != 0 {
+		w.had(wake, since)
 	}
 }
 
@@ -207,6 +215,7 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 	switch event {
 	case wire.SessionStarted:
 		s.sessions.begin(me.on)
+		s.sessions.anew(me.on)
 		if err = s.store.Begin(ctx, me.on); !known(err) {
 			s.sessions.rearm(me.on, s.now())
 		}

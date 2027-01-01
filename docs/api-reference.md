@@ -4888,7 +4888,7 @@ Errors of events.hold
 
 Wait until the agent has to be woken
 
-The call of a watcher. It stays open until something is new that wakes, or for wait\_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, ended, not\_registered and taken ends a watcher for good.
+The call of a watcher. It stays open until something is new that wakes, or for wait\_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, pushed, ended, not\_registered and taken ends a watcher for good.
 
 - `started_at`\: when the watcher started, the same in each of its calls.
 - `wait_ms`\: how long to hold the call open, at most 55 seconds. Make the next one within 90 seconds, or nothing counts as there to wake the agent.
@@ -4928,7 +4928,7 @@ Errors of events.wait
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 410 Gone | [`replaced`](#errors), [`ended`](#errors) |
+| 410 Gone | [`replaced`](#errors), [`pushed`](#errors), [`ended`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors), [`held_limit`](#errors) |
@@ -8462,6 +8462,7 @@ Every error code
 | `over` | 409 | yes | no | | [the error envelope](#the-error-envelope) | What this lay in has ended, and it is what is left of it. Post something new. |
 | `paths_stored` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Paths are stored that begin with this. It can be changed only while there are none. |
 | `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
+| `pushed` | 410 | yes | no | | [the error envelope](#the-error-envelope) | The tool takes the wakes from the server itself again. Stop this watcher. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `reach_addresses_unread` | 422 | yes | no | | [the error envelope](#the-error-envelope) | The app cannot read the addresses of its machine at the moment. Try again. |
 | `reach_certificate_needs_number` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open the app by its IP address, and change the certificate there. A browser that knows this name does not accept the app's own. |
@@ -8928,7 +8929,7 @@ Type\: one of `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"back
 
 ### Shape `ConditionCode`
 
-Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"connection_key_missing"`, `"connection_file_invalid"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"connection_key_missing"`, `"connection_key_refused"`, `"connection_failing"`, `"connection_file_invalid"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
 
 ### Shape `ConditionFacts`
 
@@ -10597,7 +10598,7 @@ Members of Need
 
 ### Shape `NeedCode`
 
-Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"connection_key_missing"`, `"connection_file_invalid"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, `"question"`, or a value a later version adds
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"connection_key_missing"`, `"connection_key_refused"`, `"connection_failing"`, `"connection_file_invalid"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, `"question"`, or a value a later version adds
 
 ### Shape `NeedLevel`
 

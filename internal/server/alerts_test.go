@@ -19,7 +19,7 @@ import (
 // Every rule reads what the server serves, every condition has a rule or a reason, and no name of a released rule is lost.
 func TestAlerts(t *testing.T) {
 	const noService = "there is no login service in this version"
-	const person, push = "it waits for the person, in what waits for them", "removed: the server sends to no tool's own API in this version"
+	const person = "it waits for the person, in what waits for them"
 	const ofItsOwn = "each condition of the level problem has a rule of its own"
 	l := newLab(t)
 	defer l.end()
@@ -32,11 +32,12 @@ func TestAlerts(t *testing.T) {
 		Read: l.look, Codes: codes,
 		Released: map[string]string{
 			"GrelotDown": "", "GrelotSweepStalled": "", "GrelotStoreNearlyFull": "", "GrelotStoreFull": "", "GrelotServerErrors": "",
-			"GrelotStoreStartedEmpty": "GrelotStoreLost", "GrelotPushFailing": push, "GrelotPushDoorOff": push, "GrelotProviderInvalid": "",
+			"GrelotStoreStartedEmpty": "GrelotStoreLost", "GrelotPushFailing": "", "GrelotPushDoorOff": "", "GrelotProviderInvalid": "",
 			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotNeedsYou": "", "GrelotErrorsLogged": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
 		},
 		QuietErrors: map[string]string{
-			"condition.state.began": ofItsOwn, "condition.state.changed": ofItsOwn, "condition.state.stands": ofItsOwn,
+			"callgate.credential.disabled": "GrelotPushDoorOff has it",
+			"condition.state.began":        ofItsOwn, "condition.state.changed": ofItsOwn, "condition.state.stands": ofItsOwn,
 		},
 		NoRule: map[string]string{
 			"settings_unconfirmed": person, "login_service_silent": noService, "login_service_not_asked": noService, condReach: person,

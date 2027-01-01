@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/webhook"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -36,6 +37,7 @@ type numbers struct {
 	nudges   *measure.LabeledCounter
 	delay    *measure.LabeledHistogram
 	silent   *measure.Counter
+	pushes   *measure.LabeledCounter
 	passed   *measure.Gauge
 	failed   *measure.Counter
 	deadline *measure.Gauge
@@ -43,23 +45,24 @@ type numbers struct {
 
 func newNumbers(s *Server, version string, look func(context.Context) ([]health.Condition, map[string][]string, error), errs *measure.LabeledCounter) *numbers {
 	count, seconds := measure.UnitCount, measure.UnitSeconds
-	ways := measure.WithValues("via", viaWatcher, viaHook, viaInbox)
+	ways := measure.WithValues("via", viaWatcher, viaPush, viaHook, viaInbox)
 	n := &numbers{
 		all:      measure.NewRegistry("grelot"),
 		calls:    measure.NewLabeledCounter("http_requests_total", "Calls, by method, route and status, and by the code of what refused them before their handler.", count, []string{"method", "route", byCode, "refusal"}, measure.WithSeed(refusedSignIns()...)),
 		duration: measure.NewLabeledHistogram("http_request_duration_seconds", "How long calls took, by method and route.", seconds, []string{"method", "route"}),
 		posts:    measure.NewLabeledCounter("posts_total", "Posts, by what they were then. What came inside one is not counted.", count, []string{labelKind}, measure.WithValues(labelKind, kindMessage, kindAnswer, kindQuestion, kindWork, kindDocument)),
-		refused:  measure.NewLabeledCounter("posts_refused_total", "Posts that were refused, by reason.", count, []string{"reason"}, measure.WithValues("reason", refusedFull, refusedRate, refusedScope)),
+		refused:  measure.NewLabeledCounter("posts_refused_total", "Posts that were refused, by reason.", count, []string{labelReason}, measure.WithValues(labelReason, refusedFull, refusedRate, refusedScope)),
 		replayed: measure.NewCounter("writes_replayed_total", "Calls that were sent again and got their first answer, changing nothing.", count),
 		nudges:   measure.NewLabeledCounter("nudges_total", "Times that an agent was woken, by the way and by whether it was the first time for the same.", count, []string{"via", "attempt"}, ways, measure.WithValues("attempt", attemptFirst, attemptRepeat)),
 		delay:    measure.NewLabeledHistogram("nudge_delay_seconds", "Time from the oldest that woke an agent to its waking, by the way.", seconds, []string{"via"}, ways, measure.WithBuckets(measure.APIBuckets())),
 		silent:   measure.NewCounter("nudges_unanswered_total", "Wakes to which an agent did not react.", count),
+		pushes:   measure.NewLabeledCounter("push_sends_total", "Wakes that were sent to a tool by its API, each try, by what it said.", count, []string{"outcome"}, measure.WithValues("outcome", webhook.Accepted.String(), webhook.Again.String(), webhook.Never.String())),
 		passed:   measure.NewGauge("clock_last_success_timestamp_seconds", "Unix time of the last round of the clock that did all that was due.", seconds),
 		failed:   measure.NewCounter("clock_failures_total", "Rounds of the clock that did not do all that was due.", count),
 		deadline: measure.NewGauge("clock_deadline_timestamp_seconds", "Unix time by which the next round of the clock has to be over.", seconds),
 	}
 	build := measure.NewInfo("build_info", "Always 1, labelled with the running version.", []string{"version"})
-	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, errs, build, s.stock(), sqlitestore.Metrics(s.files), s.backups.Metrics(), troubles(look))
+	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.pushes, n.passed, n.failed, n.deadline, errs, build, s.stock(), sqlitestore.Metrics(s.files), s.backups.Metrics(), troubles(look))
 	build.Set(version)
 	return n
 }
@@ -77,9 +80,9 @@ func refusedSignIns() (all [][]string) {
 
 // stock reads how much there is, at each look.
 func (s *Server) stock() *measure.Collector {
-	identities := measure.NewGaugeDesc("identities", "Agents that are there: dormant while nothing can wake them, else live.", measure.UnitCount, []string{"state"})
-	online := measure.NewGaugeDesc("identities_online", "Agents for which a watcher waits, or did in the last 90 seconds.", measure.UnitCount, nil)
-	items := measure.NewGaugeDesc(nameItems, "Items that are there, by what they are and how they stand.", measure.UnitCount, []string{labelKind, "state"})
+	identities := measure.NewGaugeDesc("identities", "Agents that are there: dormant while nothing can wake them, else live.", measure.UnitCount, []string{labelState})
+	online := measure.NewGaugeDesc("identities_online", "Agents for which a watcher waits, or did in the last 90 seconds, or that the server wakes by their tool.", measure.UnitCount, nil)
+	items := measure.NewGaugeDesc(nameItems, "Items that are there, by what they are and how they stand.", measure.UnitCount, []string{labelKind, labelState})
 	unowned := measure.NewGaugeDesc("work_unowned", "Work that is to be done and that nobody has. An idea is not.", measure.UnitCount, nil)
 	asked := measure.NewGaugeDesc("questions_to_user", "Questions to the user that wait for an answer.", measure.UnitCount, nil)
 	unread := measure.NewGaugeDesc("unread_backlog", "What wakes agents that are there, and is unread.", measure.UnitCount, nil)

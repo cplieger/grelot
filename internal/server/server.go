@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -68,6 +69,8 @@ type Config struct {
 	Secrets *sealed.Sealer
 	// Webhooks is the folder with the files of whoever runs the server that say how to reach a tool.
 	Webhooks string
+	// Proxy names the proxy for a call to a tool, nil for none.
+	Proxy func(*http.Request) (*url.URL, error)
 	// Version is the app's.
 	Version string
 }
@@ -88,6 +91,7 @@ type Server struct {
 	clock     *health.Status
 	secrets   *sealed.Sealer
 	templates templates
+	tools     tools
 	sender    *webhook.Sender
 	reach     webhook.Reach // how far a connection may go
 	blinked   bool          // the store has not taken what the last round saved
@@ -127,7 +131,8 @@ func New(c Config) (*Server, error) {
 	if s.key == nil {
 		s.key = func() *health.Condition { return nil }
 	}
-	s.secrets, s.templates.dir, s.sender = c.Secrets, c.Webhooks, webhook.NewSender(webhook.Config{UserAgent: app})
+	s.secrets, s.templates.dir, s.sender = c.Secrets, c.Webhooks, webhook.NewSender(webhook.Config{UserAgent: app, Proxy: c.Proxy})
+	s.tools.changed, s.tools.all = make(chan struct{}, 1), map[int64]*tool{}
 	s.reach.Home = true // only whoever sets the server up says where
 	s.templates.load(context.Background())
 	s.comesIn()
@@ -276,7 +281,10 @@ func (s *Server) Stop() {
 }
 
 // Emptied lets everybody who waits know that the store was emptied: nobody has a name any more.
-func (s *Server) Emptied() { s.sessions.lookAll() }
+func (s *Server) Emptied() {
+	s.sessions.lookAll()
+	s.tools.look()
+}
 
 // status is what every answer to an agent begins with. It is nil when it cannot be
 // read: what the call has done is done all the same.

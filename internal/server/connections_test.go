@@ -4,12 +4,14 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,14 +27,18 @@ const keyOfMarotte = "sentinel-key-of-marotte"
 type marotte struct {
 	*httptest.Server
 	got    chan noted
-	status int
+	answer atomic.Pointer[http.HandlerFunc]
 }
 
-type noted struct{ path, key, text, id string }
+type noted struct {
+	at                  time.Time
+	path, key, text, id string
+}
 
-func newMarotte(t *testing.T, l *lab) *marotte {
+func newMarotte(t *testing.T) *marotte {
 	t.Helper()
-	m := &marotte{got: make(chan noted, 100), status: http.StatusAccepted}
+	m := &marotte{got: make(chan noted, 1000)}
+	m.says(http.StatusAccepted, "")
 	m.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Text string `json:"text"`
@@ -41,12 +47,22 @@ func newMarotte(t *testing.T, l *lab) *marotte {
 		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 			t.Error(err)
 		}
-		m.got <- noted{r.URL.Path, r.Header.Get("Authorization"), b.Text, b.Key}
-		w.WriteHeader(m.status)
+		_, _ = io.Copy(io.Discard, r.Body) // or the server does not hear that the caller has gone
+		m.got <- noted{path: r.URL.Path, key: r.Header.Get("Authorization"), text: b.Text, id: b.Key}
+		(*m.answer.Load())(w, r)
 	}))
 	t.Cleanup(m.Close)
-	l.reach.Servers = []string{m.URL} // a test has it on this machine
 	return m
+}
+
+// says has it answer with a status, and with how long to wait.
+func (m *marotte) says(status int, wait string) {
+	m.answer.Store(new(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if wait != "" {
+			w.Header().Set("Retry-After", wait)
+		}
+		w.WriteHeader(status)
+	})))
 }
 
 // saving is what a person types to connect it for the agents of machine one.
@@ -57,7 +73,8 @@ func (l *lab) saving(address, key string) map[string]any {
 func TestConnections(t *testing.T) {
 	l := newLab(t)
 	defer l.end()
-	m := newMarotte(t, l)
+	m := newMarotte(t)
+	l.reach.Servers = []string{m.URL} // a test has it on this machine
 	made := say[Connection](l, userName, "POST", "/api/connections/add", l.saving(m.URL, keyOfMarotte))
 	if made.ID != 1 || made.Name != "chats" || made.Machine != "one" || int64(made.Key) != l.numberOf("one") || !slices.Equal(made.Secrets, []string{"address", "key"}) || len(made.Values) != 0 || !strings.HasSuffix(m.URL, made.Server) || !made.Active || made.Again {
 		t.Errorf("%+v", made)
@@ -78,8 +95,8 @@ func TestConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	long := peopletest.SignedIn(t, accounts, "long ago", time.Now().Add(-72*time.Hour))
-	other := newMarotte(t, l)
-	l.reach.Servers = append(l.reach.Servers, m.URL)
+	other := newMarotte(t)
+	l.reach.Servers = append(l.reach.Servers, other.URL)
 	for name, c := range map[string]struct {
 		change func(map[string]any)
 		tag    string
@@ -158,7 +175,8 @@ func TestConnections_templates(t *testing.T) {
 func TestConnections_test(t *testing.T) {
 	l := newLab(t)
 	defer l.end()
-	m := newMarotte(t, l)
+	m := newMarotte(t)
+	l.reach.Servers = []string{m.URL} // a test has it on this machine
 	l.register("ann", "eve")
 	test := l.saving(m.URL, keyOfMarotte)
 	delete(test, "name")
@@ -170,7 +188,7 @@ func TestConnections_test(t *testing.T) {
 	if got := <-m.got; got.path != "/api/sessions/"+l.session("ann").ID+"/notify" || got.key != "Bearer "+keyOfMarotte || got.text != transport.TestLine || got.id == "" {
 		t.Errorf("%+v", got)
 	}
-	m.status = http.StatusUnauthorized
+	m.says(http.StatusUnauthorized, "")
 	say[Connection](l, userName, "POST", "/api/connections/add", l.saving(m.URL, keyOfMarotte))
 	test["connection"], test["values"] = 1, map[string]string{}
 	if got := say[Tested](l, userName, "POST", "/api/connections/test", test); got.Outcome != "never" || got.Status != http.StatusUnauthorized || got.Reason == "" {

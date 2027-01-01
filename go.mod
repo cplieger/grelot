@@ -7,6 +7,7 @@ require (
 	github.com/cplieger/access/accessdb v1.0.0-dev.4
 	github.com/cplieger/access/accesswire v1.0.0-dev.9
 	github.com/cplieger/go/apptest v1.0.0-dev.34
+	github.com/cplieger/go/callgate v1.0.0-dev.86
 	github.com/cplieger/go/core v1.0.0-dev.26
 	github.com/cplieger/go/health/v2 v2.1.0-dev.30
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56

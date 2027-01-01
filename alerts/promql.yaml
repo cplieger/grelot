@@ -162,6 +162,30 @@ groups:
             goes on without it until you put it right. GET /api/status and
             the condition.state.began line in the log say what helps.
 
+      - alert: GrelotPushFailing
+        expr: grelot_condition{code="connection_failing"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot cannot wake agents through {{ $labels.id }}"
+          description: >
+            The tool takes no wake, so its agents wake later, through their own
+            watchers. Nothing is lost. The condition.state.began line in the log
+            says why.
+
+      - alert: GrelotPushDoorOff
+        expr: grelot_condition{code="connection_key_refused"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The tool refuses the key of {{ $labels.id }}"
+          description: >
+            Its agents wake later, through their own watchers. grelot tries the
+            key again after 5 and 30 minutes, then waits for you. Save the
+            connection with the right key.
+
       - alert: GrelotProviderInvalid
         expr: grelot_condition{code="connection_file_invalid"} == 1
         for: 5m
@@ -189,9 +213,9 @@ groups:
       # condition are left out, because each condition has a rule above.
       - alert: GrelotErrorsLogged
         expr: >
-          increase(grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"}[15m]) > 0
-          or (grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} unless grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} offset 15m) > 0 and on (job, instance) grelot_errors_logged_total{event="other"} offset 15m
-          or grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+          increase(grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"}[15m]) > 0
+          or (grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} unless grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} offset 15m) > 0 and on (job, instance) grelot_errors_logged_total{event="other"} offset 15m
+          or grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
         for: 0m
         labels:
           severity: warning
