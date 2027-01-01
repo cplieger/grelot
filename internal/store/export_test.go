@@ -144,6 +144,7 @@ func Lists() map[string]Query {
 		"the end of a root":             {endRoot, append(items, "news", "places", "receivers", "asked", "needs", "moves")},
 		"what one owned":                {freeOwned, items},
 		"who has a session":             {agentOf, []string{"agents"}},
+		"whom a connection serves":      {servedBy, []string{"agents"}},
 		"who can come back":             {agentsHere, []string{"agents"}},
 		"which repository it is":        {otherRepository, []string{"agents", "places", "repositories"}},
 		"who has a name":                {agentNamed, []string{"agents", "names"}},

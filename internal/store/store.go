@@ -49,9 +49,10 @@ var answers = func() sqlitestore.Part {
 
 var part = sqlitestore.Part{
 	Name:  "app",
-	Steps: []sqlitestore.Step{{SQL: tables}},
+	Steps: []sqlitestore.Step{{SQL: tables}, {SQL: connections}},
 	// The keys are those of one server, and a backup can go to another. See [keysOf].
-	Secret: []string{"machines.key"},
+	Secret: []string{"machines.key", "connections.sealed", "connections.off_mark"},
+	Sealed: []string{"connections.sealed"},
 }
 
 // anew has a store that was put back take no page and no wake of before for one of its own, and wake again whoever has something

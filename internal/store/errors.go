@@ -22,6 +22,7 @@ const (
 	RepositoryTaken errcode.Code = "repository_taken"
 	NoAgent         errcode.Code = "no_agent"        // nobody it names is there: Field
 	NoItem          errcode.Code = "no_item"         // there is no such item, or none that the caller can read
+	NoConnection    errcode.Code = "no_connection"   // there is no such connection
 	NotFollowed     errcode.Code = "not_followed"    // the agent does not follow this
 	NotYours        errcode.Code = "not_yours"       // Name has it, or wrote it
 	NotTaken        errcode.Code = "not_taken"       // nobody has it
