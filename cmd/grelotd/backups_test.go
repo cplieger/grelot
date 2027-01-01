@@ -350,7 +350,7 @@ func TestStore_commands(t *testing.T) {
 			t.Errorf("%v: %d %s", args, code, said)
 		}
 	}
-	if code, said := command(t, r.dir, "store", "sing"); code != 2 || !strings.Contains(said, "there is no command") {
+	if code, said := command(t, r.dir, "store", "sing"); code != 2 || !strings.Contains(said, "there is no such command") {
 		t.Errorf("store sing: %d %s", code, said)
 	}
 	for _, args := range [][]string{{"reset"}, {"reset", "all"}, {"reset", "messages", "now"}} {

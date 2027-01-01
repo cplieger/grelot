@@ -7,13 +7,11 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -25,6 +23,7 @@ const App = "grelot"
 func (c Config) Backup(open func() *sqlitestore.Set) backup.Config {
 	return backup.Config{
 		Store: c.library(), App: App, Program: "grelotd", Dir: c.backups(), Logger: c.Logger, Open: open,
+		Settings: map[string]*settings.Settings{FileName: NewSettings().All},
 	}
 }
 
@@ -58,39 +57,13 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 	return err == nil && st.MaxBytes != sqlitestore.NoLimit && st.Bytes-st.FreeBytes >= st.MaxBytes/10*9, err
 }
 
-// Chosen are the settings by which a closed store deletes something, for a command that says what counts now, and whether somebody
-// has confirmed them.
-func (c Config) Chosen(ctx context.Context) (k Keeping, b backupapi.Settings, confirmed bool, err error) {
-	err = c.look(ctx, func(ctx context.Context, sections *Settings, tx *sqlitestore.Tx) error {
-		keeping, err1 := sections.Keeping.Get(ctx, tx)
-		backups, err2 := sections.Backups.Get(ctx, tx)
-		is, err3 := settingsapi.Confirmed(ctx, tx, settingsapi.Deletes)
-		k, b, confirmed = keeping, backups, is
-		return errors.Join(err1, err2, err3)
+// Confirmed says whether somebody has seen the settings by which a closed store deletes something. In one that cannot be read nobody has.
+func (c Config) Confirmed(ctx context.Context) (is bool) {
+	err := sqlitestore.ReadClosed(ctx, c.library(), FileName, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		is, err = settingsapi.Confirmed(ctx, tx, settingsapi.Deletes)
+		return err
 	})
-	return k, b, confirmed && err == nil, err
-}
-
-// look reads a store that is closed, and neither makes nor updates one.
-func (c Config) look(ctx context.Context, read func(context.Context, *Settings, *sqlitestore.Tx) error) error {
-	files, err := sqlitestore.Examine(ctx, c.library())
-	if err != nil {
-		return err
-	}
-	if slices.ContainsFunc(files, func(x sqlitestore.Examined) bool { return x.Err != nil || x.Behind }) {
-		return errors.New("the store cannot be read as it is")
-	}
-	sections := NewSettings()
-	set, err := sqlitestore.Open(ctx, c.with(sections))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = set.Close(context.WithoutCancel(ctx)) }()
-	db, err := set.DB(FileName)
-	if err != nil {
-		return err
-	}
-	return db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return read(ctx, sections, tx) })
+	return is && err == nil
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of

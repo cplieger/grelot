@@ -58,32 +58,11 @@ func then(ctx context.Context, c store.Config, args []string, stdout, stderr io.
 			return storecmd.Failed
 		}
 	case args[0] == "restore" || args[0] == "back":
-		goesBy(ctx, c, stdout)
+		if !c.Confirmed(ctx) { // as when the accounts alone came back
+			fmt.Fprint(stdout, "\nNothing ends and no backup is removed until you have confirmed that the settings are right. Start the server, sign in, and see docs/settings.md, \"After a restore\".\n")
+		}
 	}
 	return storecmd.Done
-}
-
-// goesBy says what counts after a restore or a way back: the settings came with it, and somebody has to have seen them before anything
-// ends. Where somebody has, as when the accounts alone came back, there is nothing to say.
-func goesBy(ctx context.Context, c store.Config, out io.Writer) {
-	const ask = "Nothing ends and no backup is removed until you have confirmed that the settings are right. Start the server, sign in, and see docs/settings.md, \"After a restore\".\n"
-	k, b, confirmed, err := c.Chosen(ctx)
-	if confirmed {
-		return
-	}
-	if err != nil {
-		fmt.Fprint(out, "The settings came with it, and GET /api/settings/sections of the running server has them. "+ask)
-		return
-	}
-	left := fmt.Sprintf("%d days", k.RecordDays)
-	if k.RecordDays == 0 {
-		left = "for ever"
-	}
-	fmt.Fprintf(out, `The settings came with it. These would count now:
-  messages %d days, messages to everybody %d days, finished work %d days, its line %s, older versions %d days
-  names %d hours without a sign of the agent, and %d days until it can no longer come back
-  backups: the newest %d of the nights, %d made by hand, %d made with a key
-%s`, k.MessageDays, k.EveryoneDays, k.WorkDays, left, k.VersionDays, k.NameHours, k.NameWaits, b.Nightly, b.ByHand, b.ByKey, ask)
 }
 
 // setupCode prints the code that the first setup asks for after a reset of the accounts.
