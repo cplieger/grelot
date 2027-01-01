@@ -35,7 +35,7 @@ ask $url/api/backups/runs
 ask -H "Account-Expect: $me" -d '{"run": "<run>", "wish": "<any word of 16 letters or more>", "agreed": []}' $url/api/backups/restore
 ```
 
-If the list shows something in `asks` for that run, put it into `agreed`. It names what you should know before you bring that one back. When the store of today is damaged, nobody can save what came into it since the backup, so say yes to that too: `"agreed": ["other_store", "today_unreadable:grelot"]`. The server starts again by itself, which takes some seconds. `GET /api/backups/state` then says how it went.
+If the list shows something in `asks` for that run, put it into `agreed`. It names what you should know before you bring that one back. For example, `today_unreadable:grelot` says that the store of today is damaged, so what came into it since the backup is lost: `"agreed": ["today_unreadable:grelot"]`. The server starts again by itself, which takes some seconds. `GET /api/backups/state` then says how it went.
 
 On the Docker host it goes without signing in, while the server is stopped. The commands run in the same image, with the same folder.
 
@@ -45,6 +45,8 @@ docker compose run --rm grelot store backups
 docker compose run --rm grelot store restore grelot-20261230T020000Z.db grelot-accounts-20261230T020000Z.db
 docker compose start grelot
 ```
+
+When `store restore` says that it cannot read the store of today, what came into that since the backup is lost. To agree, run the command again with the option that its message names, such as `--without-today=grelot`.
 
 - What was saved after the backup is no longer in the store. It stays aside for 30 days, and `store back` returns to it.
 - The time that passed since the backup does not count. No work, message or name in it ends because the backup is old.

@@ -60,7 +60,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `server.failed` | `ERROR` | it could not start, or had to stop |
 | `key.file.foreign` | `ERROR` | the key file is that of another server, and something is locked with the right one. `detail` says what to do |
 | `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `detail` says what to do |
-| `key.file.unchecked` | `WARN` | nobody can tell whether the key file is the right one, because a file of the store cannot be read |
+| `key.file.unchecked` | `WARN` | one file of the store cannot be read, so the server has compared the key file with the other one alone. `error` says why |
 | `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |
 | `condition.state.began`, `condition.state.changed`, `condition.state.ended` | `ERROR` for a problem, `WARN` for a warning, `INFO` at the end | something is wrong and lasts, what is known of it has changed, or it is over. Each has a `code`, says in `detail` what you can do, and has what is known of it in `facts`. The codes are in [What is wrong, and what waits](#what-is-wrong-and-what-waits) |
@@ -100,7 +100,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `store_takes_nothing_new` | problem | The store has nine tenths of its largest size, and takes nothing new. Raise `max_mb` in the [settings](settings.md) |
 | `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
 | `key_file_foreign` | problem | The key file is that of another server, so nobody can sign in with a second factor. Put the right file in its place, and start the server again |
-| `settings_invalid` | problem | This version does not take a stored setting any more, for example after an update. Nothing is deleted or refused by it until somebody saves it again. `id` is its [section](settings.md), which `GET /api/settings/sections` has, and `GET /api/signin/sections` for `reach`, `address`, `stay` and `factors`. Until then a sign-in lasts 7 days on a trusted device and 30 minutes on any other, and needs a second factor |
+| `settings_invalid` | problem | This version does not take a stored setting any more, for example after an update. Nothing is deleted or refused by it until somebody saves it again. `id` is its [section](settings.md), which `GET /api/settings/sections` has, and `GET /api/signin/sections` for `reach`, `address`, `stay` and `factors`. Until then the sign-in goes by the start values of that section: for `stay` 7 days on a trusted device and 30 minutes on any other, for `factors` a second factor for everybody |
 | `store_gone` | problem | The files of the store were deleted or replaced while the server ran, or their disk is gone. Agents can still read, and nothing new is kept until the same files are back. Do not start the server again before that |
 | `store_end_unknown` | problem | The disk failed in the middle of a save. Look at the disk, then start the server again |
 | `store_damaged` | problem | The nightly check has found damage in the store. Bring a backup back |

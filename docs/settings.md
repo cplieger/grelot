@@ -19,9 +19,10 @@ curl -s --cacert grelot.crt -H @key.txt -X PUT -H 'If-Match: "<tag>"' -H 'Conten
 
 ## Sign in from a terminal
 
-Some things need you, and no key does them. A call that needs you answers a key with `person_required`. In an empty folder, run `umask 077`, write `me.json` with your `username` and `password`, and sign in:
+Some things need you, and no key does them. A call that needs you answers a key with `person_required`. In an empty folder, run `umask 077`. Put `grelot.crt`, the certificate of the server, into it, write `me.json` with your `username` and `password`, and sign in:
 
 ```sh
+url=https://grelot.example.com:29250
 ask() { curl -s --cacert grelot.crt -b cookies -c cookies -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' "$@"; }
 ask -d @me.json $url/api/auth/login/password
 ask -d @code.json $url/api/auth/login/code
@@ -90,13 +91,13 @@ ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' \
 A proxy with a certificate that your machines already trust saves you the step with the server's own certificate. Send its calls to port 29252 of the server.
 
 1. Give the server the address that your machines will use: `docker exec grelot /grelotd admin set-address https://grelot.example.com`.
-2. Save the address of the proxy in `trusted_proxies`, as the server sees it.
+2. Save the address of the proxy in `trusted_proxies`, as the server sees it. The way through the proxy does not work before that, so [sign in](#sign-in-from-a-terminal) on the Docker host, with `url=https://localhost:29250`.
 3. See that the proxy passes on `Host`, and sends the address of the visitor in `X-Forwarded-For` and one single `X-Forwarded-Proto: https`. It has to replace what a visitor sends in that header. Without it the server takes every call for one without encryption, and answers each agent with `auth_https_required`.
 
 | Proxy | What to write |
 | --- | --- |
 | Caddy | `reverse_proxy grelot:29252`. It sends all three by itself ([its guide](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)) |
-| nginx | the lines below ([its guide](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)) |
+| nginx | the lines below, in the `server` block that has your certificate ([its guide](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)) |
 | Traefik | a router and a service for `http://grelot:29252`. It sends all three by itself ([its guide](https://doc.traefik.io/traefik/getting-started/faq/#what-are-the-forwarded-headers-when-proxying-http-requests)) |
 
 ```nginx

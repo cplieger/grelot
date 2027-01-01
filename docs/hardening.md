@@ -56,7 +56,7 @@ When you change your password, the keys of your machines end too, because whoeve
 
 `store back` undoes a reset of the accounts, as long as nobody has made an account since. Your password and every key are then what they were just before the reset. If you did the reset because somebody else had one of them, change the password and delete those keys at once.
 
-If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Stop it, put the right file in its place, and start it again. If that one is lost, stop the server, move the wrong file away, start the server again, and then run `admin new-key`.
+If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Stop it, put the right file in its place, and start it again. If that one is lost, stop the server, move the wrong file away, start the server again, and run `admin new-key`. Then start the server once more, sign in with your recovery code and add the authenticator app anew.
 
 Keep a copy of this file apart from the backups. No backup of grelot contains it. To keep it apart from the data as well, set `KEY_PATH` to a file on another mount.
 

@@ -50,8 +50,9 @@ services:
       - "29252:29252"  # without encryption, and leads to the encrypted one
 ```
 
-1. Create the `data` folder and give it to the user of the container: `mkdir data && sudo chown 1000:1000 data`.
-2. In the folder that holds `compose.yaml`, run `docker compose up -d`.
+1. Create a folder for grelot on the Docker host, and save the lines above in it as `compose.yaml`.
+2. In that folder, create the `data` folder and give it to the user of the container: `mkdir data && sudo chown 1000:1000 data`.
+3. In the same folder, run `docker compose up -d`.
 
 Run `docker logs grelot`. You should see `"msg":"httpserver.ports.opened"`. If you see `address already in use`, another program on the host uses port 29250 or 29252, so change the first number of that port mapping.
 
@@ -73,6 +74,8 @@ The server belongs to one person, you. You make your account once, and then one 
    ```
 
    Before the second call, write the `ticket` that the first one answers into `ticket.json`: `{"ticket": "<ticket>"}`. Type the `text` of its answer into your authenticator app. Then write the ticket and the code that the app shows into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
+
+   If one of the calls fails, begin again at step 3. Each new code ends the one before, and so does each new first call with its ticket.
 6. Delete `me.json`, `ticket.json`, `code.json` and `cookies`.
 7. Give the server the name by which your machines reach it: `docker exec grelot /grelotd admin set-address https://grelot.example.com:29250`. The certificate holds for that name from then on. It has to be a name, not a number. If a reverse proxy stands in front of the server, do [these steps](docs/settings.md#put-a-reverse-proxy-in-front) in place of this one.
 8. Make a key for each machine: `docker exec grelot /grelotd admin create-key --label=laptop --right=use`. The label is the name of the machine, and agents see it. The key is shown this one time.
