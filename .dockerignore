@@ -8,6 +8,7 @@
 !docs/openapi.json
 !docs/api-reference.html
 !internal/
+!providers/webhooks/
 !LICENSE
 !NOTICE
 !scripts/collect-licenses.sh

@@ -10,6 +10,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 COPY cmd/grelotd/ cmd/grelotd/
 COPY docs/ docs/
 COPY internal/ internal/
+COPY providers/webhooks/ providers/webhooks/
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /grelotd ./cmd/grelotd
@@ -37,7 +38,7 @@ RUN mkdir -p /out/data
 
 FROM scratch
 
-# CA bundle for a provider door that pushes over https.
+# CA bundle for a tool that the server calls over https.
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder --chmod=755 /grelotd /grelotd
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
