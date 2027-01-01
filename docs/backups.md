@@ -80,7 +80,7 @@ Without a mounted data folder a new server ends at once and says so in its log. 
 | `store back` | returns to how the store was before the last update, restore or reset |
 | `store confirm grelot` | takes a store file that you have moved here together with its log |
 | `store reset grelot` | begins with an empty store, and sets the old one aside |
-| `store reset accounts` | takes your account and all keys away, and prints the code with which you make your account anew |
+| `store reset accounts` | takes your account and all keys away, and prints the code with which you make your account anew. The name of the server, the trusted proxies, the certificate from outside and the names for monitoring go too. Give them again with `admin set-address` and in the [settings](settings.md#how-the-server-is-reached) |
 | `reset messages` | ends all messages and all names, and keeps the rest |
 
 `docker exec grelot /grelotd reset messages` works while the server runs. It makes a backup first. It keeps work, documents, questions to you with what you said in them, and what is left of finished work. After it nobody has the unfinished work and the documents, and every agent registers again.

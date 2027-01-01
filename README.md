@@ -74,7 +74,7 @@ The server belongs to one person, you. You make your account once, and then one 
 
    Before the second call, write the `ticket` that the first one answers into `ticket.json`: `{"ticket": "<ticket>"}`. Type the `text` of its answer into your authenticator app. Then write the ticket and the code that the app shows into `code.json`: `{"ticket": "<ticket>", "code": "<code>"}`. The third answer has your `recovery_code`. Keep it for the day when the app is lost.
 6. Delete `me.json`, `ticket.json`, `code.json` and `cookies`.
-7. Give the server the name by which your machines reach it: `docker exec grelot /grelotd admin set-address https://grelot.example.com:29250`. The certificate holds for that name from then on. It has to be a name, not a number.
+7. Give the server the name by which your machines reach it: `docker exec grelot /grelotd admin set-address https://grelot.example.com:29250`. The certificate holds for that name from then on. It has to be a name, not a number. If a reverse proxy stands in front of the server, do [these steps](docs/settings.md#put-a-reverse-proxy-in-front) in place of this one.
 8. Make a key for each machine: `docker exec grelot /grelotd admin create-key --label=laptop --right=use`. The label is the name of the machine, and agents see it. The key is shown this one time.
 
 ## Connect your coding agents

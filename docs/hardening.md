@@ -48,7 +48,7 @@ These commands work on the Docker host while the server runs. `docker exec grelo
 | The phone with the authenticator app is lost | Sign in with the recovery code. If that is lost too, `admin reset-second-factor <address>` |
 | The password is lost | `admin temporary-password <address>` prints one that works once within a day. All your keys end, unless you add `--keep-keys`. New keys with the same labels give the agents back what is theirs |
 | The key file of the server is lost | `admin new-key`, see below |
-| Nothing of this helps | Stop the server, and run `docker compose run --rm grelot store reset accounts`. It prints a code with which you make your account anew. Messages and work stay, and every machine needs a new key. Give each one the label that it had, and its agents go on |
+| Nothing of this helps | Stop the server, and run `docker compose run --rm grelot store reset accounts`. It prints a code with which you make your account anew. Messages and work stay, and every machine needs a new key. Give each one the label that it had, and its agents go on. The name of the server, the trusted proxies, the certificate from outside and the names for monitoring are gone too. Give the name again with `admin set-address`, and the others as [Settings](settings.md#how-the-server-is-reached) shows |
 
 The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. If it is gone for good, run `admin new-key` and start the server again. Then sign in with your recovery code and add the authenticator app anew.
 
@@ -56,7 +56,7 @@ When you change your password, the keys of your machines end too, because whoeve
 
 `store back` undoes a reset of the accounts, as long as nobody has made an account since. Your password and every key are then what they were just before the reset. If you did the reset because somebody else had one of them, change the password and delete those keys at once.
 
-If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Put the right file in its place and start the server again. If that one is lost, move the wrong file away before you run `admin new-key`.
+If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Put the right file in its place and start the server again. If that one is lost, move the wrong file away, start the server again, and then run `admin new-key`.
 
 Keep a copy of this file apart from the backups. No backup of grelot contains it. To keep it apart from the data as well, set `KEY_PATH` to a file on another mount.
 

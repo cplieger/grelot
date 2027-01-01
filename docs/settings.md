@@ -85,6 +85,33 @@ ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' \
   -d '{"value": {"trusted_proxies": [], "certificate_path": "", "key_path": "", "monitoring_names": ["grelot"]}}' $url/api/signin/reach
 ```
 
+### Put a reverse proxy in front
+
+A proxy with a certificate that your machines already trust saves you the step with the server's own certificate. Send its calls to port 29252 of the server.
+
+1. Give the server the address that your machines will use: `docker exec grelot /grelotd admin set-address https://grelot.example.com`.
+2. Save the address of the proxy in `trusted_proxies`, as the server sees it.
+3. See that the proxy passes on `Host`, and sends the address of the visitor in `X-Forwarded-For` and one single `X-Forwarded-Proto: https`. It has to replace what a visitor sends in that header. Without it the server takes every call for one without encryption, and answers each agent with `auth_https_required`.
+
+| Proxy | What to write |
+| --- | --- |
+| Caddy | `reverse_proxy grelot:29252`. It sends all three by itself ([its guide](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)) |
+| nginx | the lines below ([its guide](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)) |
+| Traefik | a router and a service for `http://grelot:29252`. It sends all three by itself ([its guide](https://doc.traefik.io/traefik/getting-started/faq/#what-are-the-forwarded-headers-when-proxying-http-requests)) |
+
+```nginx
+location / {
+    proxy_pass http://grelot:29252;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Agents that run on the machine of the proxy use the address of the proxy as well. A call from there that comes to the server directly does not say how it came, so the server refuses it.
+
+### What a save refuses
+
 The server refuses a save that would close the way you came by, and says which other way to take. It also refuses a file that it cannot use as a certificate, and says why.
 
 ## After a restore

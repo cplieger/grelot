@@ -60,6 +60,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `server.failed` | `ERROR` | it could not start, or had to stop |
 | `key.file.foreign` | `ERROR` | the key file is that of another server, and something is locked with the right one. `detail` says what to do |
 | `key.file.missing` | `ERROR` | the server's key file is gone while something is locked with it. `detail` says what to do |
+| `key.file.unchecked` | `WARN` | nobody can tell whether the key file is the right one, because a file of the store cannot be read |
 | `admin.open.failed` | `ERROR` | `grelotd admin` cannot reach this server. All else goes on |
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |
 | `condition.state.began`, `condition.state.changed`, `condition.state.ended` | `ERROR` for a problem, `WARN` for a warning, `INFO` at the end | something is wrong and lasts, what is known of it has changed, or it is over. Each has a `code`, says in `detail` what you can do, and has what is known of it in `facts`. The codes are in [What is wrong, and what waits](#what-is-wrong-and-what-waits) |
@@ -67,6 +68,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `clock.pass.failed` | `ERROR` | a round of the clock could not do all that was due. The next one comes a minute later |
 | `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
 | `store.open.failed` | `ERROR` | the store is missing or cannot be read. `detail` says what to do |
+| `store.backups.found` | `WARN` | the store begins empty beside backups of an earlier one, or a folder for them cannot be read. `files` names up to ten of them, and `detail` says how to bring one back and how to begin empty |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
 | `store.reset.done`, `store.reset.failed` | `INFO`, `ERROR` | how `grelotd reset messages` went while the server ran |
 | `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `ERROR` | the file was written anew, so that no deleted text is left in it |
@@ -74,9 +76,9 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `caller.lookup.failed`, `status.read.failed`, `line.deadline.failed` | `ERROR`, `WARN` | a call was answered without what the store or the connection should have given |
 | `settings.level.unknown`, `config.log_format.unknown` | `WARN` | a stored or configured value has no meaning for this version |
 
-Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. No line holds a key, a password or a code.
+Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. [The lines in your app's log](https://github.com/cplieger/access/blob/dev/docs/log-lines.md) lists them. No line holds a key, a password or a code.
 
-The library for the backups writes lines that begin with `backup.`, and the one for the files of the store lines that begin with `sqlitestore.`, such as `sqlitestore.file.not_in_place` when a file is gone while the server runs. A fault in the server itself is a line at `ERROR` that begins with [`httpwire.`](https://github.com/cplieger/go/blob/dev/httpwire/docs/logs.md), with the `row` of the call and the `request_id` that the caller got. Each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
+The library for the backups writes lines that begin with `backup.`, and the one for the files of the store lines that begin with `sqlitestore.`, such as `sqlitestore.file.not_in_place` when a file is gone while the server runs. Both are in [their list](https://github.com/cplieger/go/blob/dev/sqlitestore/docs/log-lines.md). `sealed.` begins those about [the key file](https://github.com/cplieger/go/blob/dev/core/sealed/docs/key-file.md#what-it-logs), for example when everybody can read it. `reach.settings.unreadable` says that the server has opened without its names and its trusted proxies, because [their settings](https://github.com/cplieger/go/blob/dev/storewire/docs/reach.md) cannot be read. A fault in the server itself is a line at `ERROR` that begins with [`httpwire.`](https://github.com/cplieger/go/blob/dev/httpwire/docs/logs.md), with the `row` of the call and the `request_id` that the caller got. Each call has an access line, `httpserver.request.answered`, with its method, its `path`, its status and the address it came from in `client_ip`. The lines about ports and certificates begin with `httpserver.` too, and [its page](https://github.com/cplieger/go/blob/dev/httpserver/docs/logs.md) lists them. For a call of the API the path is its route with the number of the item. Any other address is there as it was sent, cut when it is long, so a program that blocks robots, such as fail2ban or CrowdSec, finds what they try and from where.
 
 ## What is wrong, and what waits
 
@@ -98,7 +100,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `store_takes_nothing_new` | problem | The store has nine tenths of its largest size, and takes nothing new. Raise `max_mb` in the [settings](settings.md) |
 | `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
 | `key_file_foreign` | problem | The key file is that of another server, so nobody can sign in with a second factor. Put the right file in its place, and start the server again |
-| `settings_invalid` | problem | This version does not take a stored setting any more, for example after an update. Nothing is deleted or refused by it until somebody saves it again. `id` is its [section](settings.md) |
+| `settings_invalid` | problem | This version does not take a stored setting any more, for example after an update. Nothing is deleted or refused by it until somebody saves it again. `id` is its [section](settings.md), which `GET /api/settings/sections` has, and `GET /api/signin/sections` for `reach`, `address`, `stay` and `factors`. Until then a sign-in lasts 7 days on a trusted device and 30 minutes on any other, and needs a second factor |
 | `store_gone` | problem | The files of the store were deleted or replaced while the server ran, or their disk is gone. Agents can still read, and nothing new is kept until the same files are back. Do not start the server again before that |
 | `store_end_unknown` | problem | The disk failed in the middle of a save. Look at the disk, then start the server again |
 | `store_damaged` | problem | The nightly check has found damage in the store. Bring a backup back |
@@ -159,10 +161,10 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `grelot_store_log_bytes{file}` | gauge | Size of the log of SQLite beside the file |
 | `grelot_store_disk_free_bytes` | gauge | Room left on the disk of the store |
 | `grelot_store_saves_total{file,result}` | counter | Saves. `saved` are on the disk, `failed` were refused by the disk, and `refused` by the server itself |
-| `grelot_backup_last_success_timestamp_seconds{file}` | gauge | Unix time of the last good backup, `0` before the first |
+| `grelot_backup_last_success_timestamp_seconds{file}` | gauge | Unix time of the last good backup, `0` before the first. It is left out when no kind of backup is kept |
 | `grelot_backup_failures_total{file}` | counter | Backups that failed |
 | `grelot_backup_deadline_timestamp_seconds` | gauge | Unix time by which the next nightly backup has to be over, `0` while there are none |
-| `grelot_backup_enabled` | gauge | `1` while nightly backups are on |
+| `grelot_backup_enabled` | gauge | `1` while nightly backups are on, also before anybody has an account. The first one is made once somebody has |
 | `grelot_build_info{version}` | gauge | Always `1`, labelled with the running version |
 
 To see the work that is in progress, read `grelot_items{kind="work",state="taken"}`.
