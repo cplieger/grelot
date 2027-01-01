@@ -1,8 +1,7 @@
 // Package update replaces the running grelot client with the client of
-// the version its server names, for grelot update: from the release's
-// binary and checksum, or, when the version has no binary for this
-// system, with go install. It prints only text it writes itself, naming a
-// network failure by its class, and the installed client's local lines.
+// the version its server names, for grelot update: the finished program of
+// the version's page, once its checksum is right. Its errors hold only text
+// of its own, naming a network failure by its class.
 package update
 
 import (
@@ -55,11 +54,13 @@ var movePause = 500 * time.Millisecond
 // <Release><tag>/<asset>, and <asset>.sha256 beside each.
 const Release = "https://github.com/cplieger/grelot/releases/download/"
 
+// page is where a person sees what a version has.
+const page = "https://github.com/cplieger/grelot/releases/tag/"
+
 // releaseHosts are the hosts GitHub redirects a release download to.
 var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
-// errNoAsset is a version whose release has no client binary for this
-// system: every dev tag.
+// errNoAsset is a file that the version's page does not have.
 var errNoAsset = errors.New("no client binary")
 
 // Server is what a server says of itself.
@@ -140,13 +141,11 @@ type Updater struct {
 	// Transport carries the release downloads, which follow redirects
 	// only to releaseHosts.
 	Transport http.RoundTripper
-	// LookPath and Command find and run go, and run the installed client.
-	LookPath func(file string) (string, error)
-	Command  func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// Command runs the new client.
+	Command func(ctx context.Context, name string, args ...string) *exec.Cmd
 	// Rename moves a file, os.Rename outside tests.
 	Rename func(oldpath, newpath string) error
 	Now    func() time.Time
-	Out    io.Writer
 	// Provider is the tool that somebody has chosen for this command, "" for the one that is found.
 	Provider string
 	// Release is the download prefix, the Release constant outside tests.
@@ -158,7 +157,7 @@ type Updater struct {
 }
 
 // Install puts a plan's program in the place of the one that runs, as [Updater.Install] says.
-func Install(ctx context.Context, plan Plan, rt http.RoundTripper, out io.Writer, provider string) (says []string, err error) {
+func Install(ctx context.Context, plan Plan, rt http.RoundTripper, provider string) (says []string, err error) {
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
@@ -167,7 +166,7 @@ func Install(ctx context.Context, plan Plan, rt http.RoundTripper, out io.Writer
 		return nil, fmt.Errorf("grelot cannot find its own program: %w", err)
 	}
 	u := Updater{
-		Transport: rt, Out: out, Release: Release, LookPath: exec.LookPath, Command: exec.CommandContext, Rename: os.Rename, Now: time.Now, Provider: provider,
+		Transport: rt, Release: Release, Command: exec.CommandContext, Rename: os.Rename, Now: time.Now, Provider: provider,
 		Exe: exe, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, PID: os.Getpid(),
 	}
 	return u.Install(ctx, plan)
@@ -204,8 +203,7 @@ func (u *Updater) program(name string) string {
 	return name
 }
 
-// Install puts plan's target client in place of Exe: the release's binary when it has one for
-// this system, else a go install of it when go is on PATH. The new program runs once before
+// Install puts plan's target client in place of Exe: the version's binary for this system. The new program runs once before
 // that, and what it says of its own is returned. A failure leaves Exe as it was, but for the
 // Windows restore failure, which names the file to put back.
 func (u *Updater) Install(ctx context.Context, plan Plan) (says []string, err error) {
@@ -214,7 +212,7 @@ func (u *Updater) Install(ctx context.Context, plan Plan) (says []string, err er
 	}
 	staged, err := u.download(ctx, plan.target)
 	if errors.Is(err, errNoAsset) {
-		staged, err = u.goInstall(ctx, plan.target)
+		err = fmt.Errorf("grelot %s has no client binary for %s/%s, so nothing was changed: %s%s shows what there is", plan.target, u.GOOS, u.GOARCH, page, plan.target)
 	}
 	if err != nil {
 		return nil, err
@@ -372,41 +370,6 @@ func parseSum(data []byte, asset string) (string, error) {
 		return "", fmt.Errorf("the checksum file of %s is not one line of its SHA-256 and its name", asset)
 	}
 	return string(m[1]), nil
-}
-
-// goInstall builds target's client with go install into a fresh folder
-// and stages it; with no go on PATH it answers the line to run instead.
-// go builds for its own system, as the user's own go install would, and
-// relays its module proxy's words, so its output is never printed.
-func (u *Updater) goInstall(ctx context.Context, target string) (string, error) {
-	pkg := version.Package(target)
-	what := fmt.Sprintf("grelot %s has no client binary for %s/%s", target, u.GOOS, u.GOARCH)
-	goPath, err := u.LookPath("go")
-	if err != nil {
-		return "", fmt.Errorf("%s and go is not on PATH; with Go installed, run: go install %s", what, pkg)
-	}
-	fmt.Fprintf(u.Out, "%s; building it with go install %s\n", what, pkg)
-	bin, err := os.MkdirTemp("", "grelot-update-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(bin)
-	cmd := u.Command(ctx, goPath, "install", pkg)
-	cmd.Env = append(os.Environ(), "GOBIN="+bin)
-	cmd.WaitDelay = waitDelay
-	if rerr := cmd.Run(); rerr != nil {
-		return "", fmt.Errorf("go install %s failed (%w); nothing was changed: run go install %s yourself to see why", pkg, rerr, pkg)
-	}
-	name := u.program("grelot")
-	src, err := os.Open(filepath.Join(bin, name))
-	if err != nil {
-		return "", fmt.Errorf("go install %s left no %s: %w", pkg, name, err)
-	}
-	defer src.Close()
-	return u.stage(func(f io.Writer) error {
-		_, err := io.Copy(f, src)
-		return err
-	})
 }
 
 // stage writes what fill writes into the new file .update-<pid>-<exe>

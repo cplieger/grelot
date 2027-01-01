@@ -74,22 +74,25 @@ cosign verify-blob \
 
 ### With Go
 
-With Go 1.27.5 or later:
+With Go 1.27.5 or later and git:
 
 ```sh
-go install github.com/cplieger/grelot/cmd/grelot@main
+git clone https://github.com/cplieger/grelot
+cd grelot
+git switch --detach <version of your server>
+go install ./cmd/grelot
 ```
 
-In place of `main` you can name a commit. A version number works only for version 1, because the module path of version 2 does not carry its number.
+Take the clone for that. `go install` with the address of the module in place of a folder finds no version 2. The version of your server stands in the answer of `GET /api/version`. Without the third line you get the newest state of the code.
 
-The client is the program `cmd/grelot` of the module. The other one, `grelotd`, is the server, which runs only in the image. A version from before the two were split installs from `github.com/cplieger/grelot@<version>` instead. This puts `grelot` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is unset. Make sure that folder is on the `PATH` your coding tool's shell gets.
+The client is the program `cmd/grelot`. The other one, `grelotd`, is the server, which runs only in the image. This puts `grelot` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is unset. Make sure that folder is on the `PATH` your coding tool's shell gets.
 
 ### Later versions
 
 `grelot update` replaces the running program with the one of the version your server has.
 
 - **The version.** update asks the server at `GET /api/version`, which needs no key. An older version than the client's needs `--downgrade`.
-- **The new program.** For a release, update downloads its `grelot-<os>-<arch>` binary from GitHub and checks it against the release's `.sha256` file. It follows redirects only to GitHub's release download hosts. A version of version 1 with no binary is built with `go install` when `go` is on your `PATH`, through your own Go proxy and checksum settings. Without `go`, update prints the `go install` line and changes nothing. `go install` takes no version number of version 2, so for one without a binary update says that it failed, and changes nothing.
+- **The new program.** update downloads the `grelot-<os>-<arch>` binary of that version from its page on GitHub and checks it against the `.sha256` file beside it. It follows redirects only to GitHub's release download hosts. When the page has no binary for your system, update says so, names the page and changes nothing.
 - **The trial.** The new program runs once before it takes the old one's place. If it does not start, or reports another version, the old one stays where it is.
 - **On Windows** a running program cannot be written over. update renames it to `grelot.exe.old-<numbers>` first and then puts the new one in its place. If the machine is switched off between the two steps, no `grelot.exe` is left. Rename that file back to `grelot.exe`, and run `grelot update` again. The next update removes what is left of the ones before.
 - **After it.** update prints which of your tool's hook files is older than the new program. It changes no hook file itself. Where you add the new lines to a file by hand, take grelot's old entries out of every event, and keep your own. An entry of grelot that this version does not know does nothing.
@@ -218,7 +221,7 @@ On Linux and macOS the client creates the key file with mode 0600.
 grelot version
 ```
 
-It prints the client's version, then a line for each hook file of your tool that is older than the client, then the server's version and how long things stay there, or why that is unknown. A client from a release, or from `go install` at a version, reports that version. One built from a clone reports what `go version -m` shows for it. When the client and the server do not fit together, one more line says so.
+It prints the client's version, then a line for each hook file of your tool that is older than the client, then the server's version and how long things stay there, or why that is unknown. A client from a release reports that version. One built from a clone reports what `go version -m` shows for it. When the client and the server do not fit together, one more line says so.
 
 In the shell of an agent, `grelot who` checks the key too. It lists everybody who is there, also before the agent has a name. Once it has one, every answer begins with one line: who the agent is, what is new for it, and whether a message can wake it. In a terminal no agent runs in, it says that it recognises no tool there. If it cannot tell which of two tools the shell belongs to, it asks for `--provider=<name>`.
 

@@ -151,7 +151,7 @@ func (r *run) update(ctx context.Context, args []string) error {
 	case plan.Installs() && *check:
 		says[0] = fmt.Sprintf("This is grelot %s, and the server is %s: `grelot update` installs that.", r.Version, target)
 	case plan.Installs():
-		more, err := update.Install(ctx, plan, rt, r.errs.w, r.providerFlag)
+		more, err := update.Install(ctx, plan, rt, r.providerFlag)
 		if err != nil {
 			return err
 		}

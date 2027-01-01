@@ -1,7 +1,6 @@
 package update
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,34 +24,6 @@ const target = "v1.3.0"
 // plan is the install Decide answers for a client behind target.
 var plan, _ = Decide("v1.2.0", target, false)
 
-// fakeGoEnv makes the test binary act as go: TestFakeGo prints a module
-// proxy's words on both streams, then fails when the variable is "fail",
-// or writes the client go install would build into GOBIN, its body naming
-// the package and the GOFLAGS, GOPROXY and GOARCH it was run with.
-const fakeGoEnv = "GRELOT_UPDATE_FAKE_GO"
-
-func TestFakeGo(t *testing.T) {
-	mode := os.Getenv(fakeGoEnv)
-	if mode == "" {
-		t.Skip("run only as the fake go")
-	}
-	fmt.Println("grelot: proxy text on stdout")
-	fmt.Fprintln(os.Stderr, "go: proxy text on stderr")
-	if mode == "fail" {
-		os.Exit(1)
-	}
-	args := os.Args[len(os.Args)-2:]
-	name := "grelot"
-	if os.Getenv("GOOS") == "windows" {
-		name += ".exe"
-	}
-	built := "built " + strings.Join(args, " ") + " GOFLAGS=" + os.Getenv("GOFLAGS") + " GOPROXY=" + os.Getenv("GOPROXY") + " GOARCH=" + os.Getenv("GOARCH")
-	if err := os.WriteFile(filepath.Join(os.Getenv("GOBIN"), name), []byte(built), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	os.Exit(0)
-}
-
 // fakeGrelotEnv makes the test binary act as the installed client's
 // grelot version: TestFakeGrelot prints the value of the variable, or
 // fails when it is "fail".
@@ -70,19 +41,14 @@ func TestFakeGrelot(t *testing.T) {
 	os.Exit(0)
 }
 
-// fakeCommand runs the test binary in place of a program: as the new client for its grelot
-// version, and as go for goArgs. It fails t for anything else.
-func fakeCommand(t *testing.T, staged string, goArgs ...string) func(ctx context.Context, name string, args ...string) *exec.Cmd {
+// fakeCommand runs the test binary in place of the new client, for its grelot version. It fails t for anything else.
+func fakeCommand(t *testing.T, staged string) func(ctx context.Context, name string, args ...string) *exec.Cmd {
 	t.Helper()
 	return func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		test := "TestFakeGo"
-		switch {
-		case name == staged && slices.Equal(args, []string{"version"}):
-			test = "TestFakeGrelot"
-		case len(goArgs) == 0 || name != "/opt/go/bin/go" || !slices.Equal(args, goArgs):
+		if name != staged || !slices.Equal(args, []string{"version"}) {
 			t.Errorf("ran %s %q", name, args)
 		}
-		return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^" + test + "$", "--"}, args...)...)
+		return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestFakeGrelot$", "--"}, args...)...)
 	}
 }
 
@@ -112,9 +78,8 @@ func sum(body, name string) string {
 	return hex.EncodeToString(s[:]) + "  " + name + "\n"
 }
 
-// newUpdater is an Updater over a temp binary "old" and ts, with no go on
-// PATH unless a test sets LookPath.
-func newUpdater(t *testing.T, ts *httptest.Server, goos string) (*Updater, *bytes.Buffer) {
+// newUpdater is an Updater over a temp binary "old" and ts.
+func newUpdater(t *testing.T, ts *httptest.Server, goos string) *Updater {
 	t.Helper()
 	exe := filepath.Join(t.TempDir(), "grelot")
 	if err := os.WriteFile(exe, []byte("old"), 0o750); err != nil {
@@ -124,14 +89,12 @@ func newUpdater(t *testing.T, ts *httptest.Server, goos string) (*Updater, *byte
 	was := movePause
 	movePause = 0
 	t.Cleanup(func() { movePause = was })
-	out := &bytes.Buffer{}
 	return &Updater{
 		Transport: ts.Client().Transport, Release: ts.URL + "/rel/",
-		LookPath: func(string) (string, error) { return "", exec.ErrNotFound },
-		Command:  fakeCommand(t, u42(exe)), Out: out,
-		Exe: exe, GOOS: goos, GOARCH: "amd64", PID: 42,
+		Command: fakeCommand(t, u42(exe)),
+		Exe:     exe, GOOS: goos, GOARCH: "amd64", PID: 42,
 		Rename: os.Rename, Now: time.Now,
-	}, out
+	}
 }
 
 // body reads path, failing the test when it is absent.
@@ -167,7 +130,7 @@ func unchanged(t *testing.T, u *Updater) {
 
 func TestInstallFromTheRelease(t *testing.T) {
 	ts := release(t, map[string]string{"grelot-linux-amd64": "new", "grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")})
-	u, _ := newUpdater(t, ts, "linux")
+	u := newUpdater(t, ts, "linux")
 	if _, err := u.Install(t.Context(), plan); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +153,7 @@ func TestInstallRefusesABadDownload(t *testing.T) {
 		"a checksum file over its 1 KiB cap": {map[string]string{name: "new", name + ".sha256": sum("new", name) + strings.Repeat(" ", maxSum)}, "is over 1024 bytes"},
 	} {
 		t.Run(test, func(t *testing.T) {
-			u, _ := newUpdater(t, release(t, tc.files), "linux")
+			u := newUpdater(t, release(t, tc.files), "linux")
 			if _, err := u.Install(t.Context(), plan); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %v, want a refusal naming %q", err, tc.want)
 			}
@@ -228,7 +191,7 @@ func TestInstallRefusesABadBinary(t *testing.T) {
 				tc.serve(w)
 			}))
 			t.Cleanup(ts.Close)
-			u, _ := newUpdater(t, ts, "linux")
+			u := newUpdater(t, ts, "linux")
 			want := strings.Replace(tc.want, "%s", u.Release+target+"/"+name, 1)
 			if _, err := u.Install(t.Context(), plan); err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("error %v, want %q", err, want)
@@ -238,54 +201,19 @@ func TestInstallRefusesABadBinary(t *testing.T) {
 	}
 }
 
-// With no binary for this system, update builds the server's version with
-// go install when go is on PATH, and otherwise names the line to run.
+// With no binary for this system, update names the page of the version and changes nothing.
 func TestInstallWithNoReleaseBinary(t *testing.T) {
 	for _, files := range []map[string]string{
 		{},
 		{"grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")},
 	} {
 		t.Run(fmt.Sprintf("%d files", len(files)), func(t *testing.T) {
-			ts := release(t, files)
-			pkg := "github.com/cplieger/grelot/cmd/grelot@" + target
-			t.Run("go on PATH", func(t *testing.T) {
-				t.Setenv(fakeGoEnv, "1")
-				t.Setenv("GOFLAGS", "-mod=mod")
-				t.Setenv("GOPROXY", "https://proxy.example")
-				t.Setenv("GOARCH", "arm64")
-				u, out := newUpdater(t, ts, "linux")
-				u.LookPath = func(string) (string, error) { return "/opt/go/bin/go", nil }
-				u.Command = fakeCommand(t, u42(u.Exe), "install", pkg)
-				if _, err := u.Install(t.Context(), plan); err != nil {
-					t.Fatalf("%v; output %s", err, out)
-				}
-				if got := body(t, u.Exe); got != "built install "+pkg+" GOFLAGS=-mod=mod GOPROXY=https://proxy.example GOARCH=arm64" {
-					t.Errorf("binary %q, want go install's of the server's version with the user's GOFLAGS, GOPROXY and GOARCH, not the running client's amd64", got)
-				}
-				if want := "grelot " + target + " has no client binary for linux/amd64; building it with go install " + pkg + "\n"; out.String() != want {
-					t.Errorf("output %q, want only %q: go's own words never print", out, want)
-				}
-				noStaged(t, u)
-			})
-			t.Run("go fails", func(t *testing.T) {
-				t.Setenv(fakeGoEnv, "fail")
-				u, out := newUpdater(t, ts, "linux")
-				u.LookPath = func(string) (string, error) { return "/opt/go/bin/go", nil }
-				u.Command = fakeCommand(t, u42(u.Exe), "install", pkg)
-				_, err := u.Install(t.Context(), plan)
-				if err == nil || err.Error() != "go install "+pkg+" failed (exit status 1); nothing was changed: run go install "+pkg+" yourself to see why" || strings.Contains(out.String(), "proxy text") {
-					t.Errorf("error %v, output %q; want the fixed refusal and none of go's words", err, out)
-				}
-				unchanged(t, u)
-			})
-			t.Run("no go", func(t *testing.T) {
-				u, _ := newUpdater(t, ts, "linux")
-				_, err := u.Install(t.Context(), plan)
-				if err == nil || !strings.HasSuffix(err.Error(), "go is not on PATH; with Go installed, run: go install github.com/cplieger/grelot/cmd/grelot@"+target) {
-					t.Errorf("error %v, want it to end with the go install line", err)
-				}
-				unchanged(t, u)
-			})
+			u := newUpdater(t, release(t, files), "linux")
+			_, err := u.Install(t.Context(), plan)
+			if want := "grelot " + target + " has no client binary for linux/amd64, so nothing was changed: https://github.com/cplieger/grelot/releases/tag/" + target + " shows what there is"; err == nil || err.Error() != want {
+				t.Errorf("error %v, want %q", err, want)
+			}
+			unchanged(t, u)
 		})
 	}
 }
@@ -308,7 +236,7 @@ func TestInstall_triesTheNewOne(t *testing.T) {
 		"a program that does not start": {"fail", nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			u, _ := newUpdater(t, ts, "linux")
+			u := newUpdater(t, ts, "linux")
 			t.Setenv(fakeGrelotEnv, tc.prints)
 			says, err := u.Install(t.Context(), plan)
 			if tc.runs {
@@ -328,7 +256,7 @@ func TestInstall_triesTheNewOne(t *testing.T) {
 // "After an update the check runs with the tool that was chosen."
 func TestInstall_withTheTool(t *testing.T) {
 	ts := release(t, map[string]string{"grelot-linux-amd64": "new", "grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")})
-	u, _ := newUpdater(t, ts, "linux")
+	u := newUpdater(t, ts, "linux")
 	var ran []string
 	u.Provider, u.Command = "alpha", func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		ran = args
@@ -341,7 +269,7 @@ func TestInstall_withTheTool(t *testing.T) {
 
 // A plan Decide did not make installs nothing.
 func TestInstallRefusesAPlanThatInstallsNothing(t *testing.T) {
-	u, _ := newUpdater(t, release(t, nil), "linux")
+	u := newUpdater(t, release(t, nil), "linux")
 	same, _ := Decide(target, target, false)
 	for _, p := range []Plan{{target: target}, same} {
 		if _, err := u.Install(t.Context(), p); err == nil || err.Error() != "there is nothing to install" {
@@ -480,7 +408,7 @@ func TestInstallRefusesARedirectWithoutItsURL(t *testing.T) {
 		http.Redirect(w, r, "https://evil.example/%E2%80%AEforged?sig=secret", http.StatusFound)
 	}))
 	t.Cleanup(ts.Close)
-	u, _ := newUpdater(t, ts, "linux")
+	u := newUpdater(t, ts, "linux")
 	_, err := u.Install(t.Context(), plan)
 	if err == nil || err.Error() != "the download was redirected off GitHub's release hosts; nothing was changed" {
 		t.Errorf("error %v, want the refusal alone", err)
@@ -493,7 +421,7 @@ func TestInstallRefusesARedirectWithoutItsURL(t *testing.T) {
 func TestReplaceAside(t *testing.T) {
 	ts := release(t, map[string]string{"grelot-windows-amd64.exe": "new", "grelot-windows-amd64.exe.sha256": sum("new", "grelot-windows-amd64.exe")})
 	t.Run("moved in, with the earlier asides removed", func(t *testing.T) {
-		u, _ := newUpdater(t, ts, "windows")
+		u := newUpdater(t, ts, "windows")
 		dir := filepath.Dir(u.Exe)
 		for _, name := range []string{"grelot.old-7-123", "grelot.old-x-1", "other.old-7-123"} {
 			if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
@@ -520,7 +448,7 @@ func TestReplaceAside(t *testing.T) {
 	// old one back.
 	for test, failing := range map[string][]int{"the new one does not move in": {2}, "nor the old one back": {2, 3}} {
 		t.Run(test, func(t *testing.T) {
-			u, _ := newUpdater(t, ts, "windows")
+			u := newUpdater(t, ts, "windows")
 			u.Rename = func(from, to string) error {
 				step := 1
 				if to == u.Exe {
@@ -551,7 +479,7 @@ func TestReplaceAside(t *testing.T) {
 		})
 	}
 	t.Run("a scanner holds the new one for a while", func(t *testing.T) {
-		u, _ := newUpdater(t, ts, "windows")
+		u := newUpdater(t, ts, "windows")
 		held := 0
 		u.Rename = func(from, to string) error {
 			if to == u.Exe && held < moveTries-1 {
@@ -565,7 +493,7 @@ func TestReplaceAside(t *testing.T) {
 		}
 	})
 	t.Run("another update holds the lock", func(t *testing.T) {
-		u, _ := newUpdater(t, ts, "windows")
+		u := newUpdater(t, ts, "windows")
 		lock := filepath.Join(filepath.Dir(u.Exe), ".grelot.update.lock")
 		if err := os.WriteFile(lock, nil, 0o600); err != nil {
 			t.Fatal(err)
@@ -582,7 +510,7 @@ func TestReplaceAside(t *testing.T) {
 		}
 	})
 	t.Run("a lock that cannot be written names no other update", func(t *testing.T) {
-		u, _ := newUpdater(t, ts, "windows")
+		u := newUpdater(t, ts, "windows")
 		_, err := u.lock(filepath.Join(t.TempDir(), "absent", ".grelot.update.lock"))
 		if err == nil || !strings.Contains(err.Error(), "could not take its lock") || strings.Contains(err.Error(), "another grelot update") {
 			t.Errorf("error %v, want the lock's own failure", err)

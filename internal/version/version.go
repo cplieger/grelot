@@ -100,9 +100,6 @@ func SkewOf(client, server string) Skew {
 	return Ahead
 }
 
-// Package is the go install argument of the client of version v.
-func Package(v string) string { return "github.com/cplieger/grelot/cmd/grelot@" + v }
-
 func isNumber(s string) bool {
 	if s == "" || len(s) > 9 || (len(s) > 1 && s[0] == '0') {
 		return false
