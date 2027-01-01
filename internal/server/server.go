@@ -93,8 +93,7 @@ type Server struct {
 	templates templates
 	tools     tools
 	sender    *webhook.Sender
-	reach     webhook.Reach // how far a connection may go
-	blinked   bool          // the store has not taken what the last round saved
+	blinked   bool // the store has not taken what the last round saved
 	version   string
 	key       func() *health.Condition
 	shut      atomic.Pointer[time.Time]                  // when nobody could sign in, by the last look
@@ -133,7 +132,6 @@ func New(c Config) (*Server, error) {
 	}
 	s.secrets, s.templates.dir, s.sender = c.Secrets, c.Webhooks, webhook.NewSender(webhook.Config{UserAgent: app, Proxy: c.Proxy})
 	s.tools.changed, s.tools.all = make(chan struct{}, 1), map[int64]*tool{}
-	s.reach.Home = true // only whoever sets the server up says where
 	s.templates.load(context.Background())
 	s.comesIn()
 	s.LookAtFolders()

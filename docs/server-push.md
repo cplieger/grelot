@@ -47,7 +47,7 @@ Only you can do this, and no key of a machine can. Sign in from a terminal as [S
    }
    ```
 
-   `name` is yours to choose, in small letters, digits and dashes. `tool` is what its agents run in, as `grelot who` shows it. `key` is the number from step 2. The address is the one by which the server reaches the tool. An address of the server's own machine, such as `localhost`, is refused.
+   `name` is yours to choose, in small letters, digits and dashes. `tool` is what its agents run in, as `grelot who` shows it. `key` is the number from step 2. The address is the one by which the server reaches the tool. In a container, `localhost` is the container itself. It is the host only for a server that runs with the network of the host.
 
 4. Save it. From then on the server wakes the agents that it serves:
 

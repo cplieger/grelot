@@ -275,7 +275,8 @@ func (s *Server) push(ctx context.Context, t *tool, p *pushed, agent int64) bool
 	}
 	var r webhook.Result
 	err = t.key.Call(ctx, callgate.Background, func(ctx context.Context) error {
-		r = s.sender.Send(ctx, &t.template, forSession(&t.template, t.values, p.on.ID), m, s.reach)
+		values := forSession(&t.template, t.values, p.on.ID)
+		r = s.sender.Send(ctx, &t.template, values, m, reachOf(&t.template, values))
 		return r.Err
 	})
 	if ctx.Err() != nil && err != nil {

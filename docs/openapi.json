@@ -71669,7 +71669,7 @@
     },
     "not_allowed": {
       "no_effect": true,
-      "remediation": "The server does not call this address. A public one needs https. An address of its own machine is never called, and none that only the next device reaches.",
+      "remediation": "The server does not call this address. A public one needs https, and one that hands out the keys of a cloud is never called.",
       "status": 400
     },
     "not_asked": {

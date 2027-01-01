@@ -74,7 +74,6 @@ func TestConnections(t *testing.T) {
 	l := newLab(t)
 	defer l.end()
 	m := newMarotte(t)
-	l.reach.Servers = []string{m.URL} // a test has it on this machine
 	made := say[Connection](l, userName, "POST", "/api/connections/add", l.saving(m.URL, keyOfMarotte))
 	if made.ID != 1 || made.Name != "chats" || made.Machine != "one" || int64(made.Key) != l.numberOf("one") || !slices.Equal(made.Secrets, []string{"address", "key"}) || len(made.Values) != 0 || !strings.HasSuffix(m.URL, made.Server) || !made.Active || made.Again {
 		t.Errorf("%+v", made)
@@ -96,7 +95,6 @@ func TestConnections(t *testing.T) {
 	}
 	long := peopletest.SignedIn(t, accounts, "long ago", time.Now().Add(-72*time.Hour))
 	other := newMarotte(t)
-	l.reach.Servers = append(l.reach.Servers, other.URL)
 	for name, c := range map[string]struct {
 		change func(map[string]any)
 		tag    string
@@ -111,7 +109,6 @@ func TestConnections(t *testing.T) {
 		"a tool with a space":               {func(b map[string]any) { b["tool"] = "my tool" }, made.Tag, nil, 400, `"path":"tool"`},
 		"no address":                        {func(b map[string]any) { b["values"] = map[string]string{"address": "marotte"} }, made.Tag, nil, 400, `"path":"values.address"`},
 		"one of the link alone":             {func(b map[string]any) { b["values"] = map[string]string{"address": "http://[fe80::a9fe:a9fe]"} }, made.Tag, nil, 400, "not_allowed"},
-		"its own machine":                   {func(b map[string]any) { b["values"] = map[string]string{"address": "http://127.0.0.1:9"} }, made.Tag, nil, 400, "not_allowed"},
 		"a public one in clear":             {func(b map[string]any) { b["values"] = map[string]string{"address": "http://203.0.113.7"} }, made.Tag, nil, 400, "not_allowed"},
 		"a session":                         {func(b map[string]any) { b["values"] = map[string]string{"session": "1"} }, made.Tag, nil, 400, `"path":"values"`},
 		"its key elsewhere, long signed in": {func(b map[string]any) { b["values"] = map[string]string{"address": other.URL} }, made.Tag, long, 403, "auth_recent_auth_required"},
@@ -179,7 +176,6 @@ func TestConnections_test(t *testing.T) {
 	l := newLab(t)
 	defer l.end()
 	m := newMarotte(t)
-	l.reach.Servers = []string{m.URL} // a test has it on this machine
 	l.register("ann", "eve")
 	test := l.saving(m.URL, keyOfMarotte)
 	delete(test, "name")

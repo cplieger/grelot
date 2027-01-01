@@ -289,7 +289,8 @@ func (d *draft) fill(stored map[string]masked.Secret, typed TypedValues) error {
 
 // judges refuses what would never be sent, also by where the name in the address leads now.
 func (s *Server) judges(ctx context.Context, d *draft) error {
-	if err := s.sender.Check(ctx, &d.template, d.with("a-session"), s.reach); err != nil {
+	values := d.with("a-session")
+	if err := s.sender.Check(ctx, &d.template, values, reachOf(&d.template, values)); err != nil {
 		if wrong, is := errors.AsType[errcode.FieldErrors](err); is {
 			return &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: wrong}
 		}
@@ -301,6 +302,20 @@ func (s *Server) judges(ctx context.Context, d *draft) error {
 		}
 	}
 	return nil
+}
+
+// reachOf lets a connection go to its own server, wherever that is, also on this machine: whoever entered the address runs grelot. What
+// hands out the keys of a cloud stays refused.
+func reachOf(t *webhook.Template, values webhook.Values) webhook.Reach {
+	r := webhook.Reach{Home: true}
+	if p, err := t.Preview(values, webhook.Message{Text: transport.TestLine}); err == nil { // else the check says what is wrong
+		scheme := "http"
+		if p.Encrypted {
+			scheme = "https"
+		}
+		r.Servers = []string{scheme + "://" + p.Host}
+	}
+	return r
 }
 
 // with are the values for one session.
@@ -404,7 +419,8 @@ func (s *Server) testConnection(ctx context.Context, _ *caller, c call[none, non
 	if i < 0 {
 		return out, wrongField("agent", errcode.FieldUnknown)
 	}
-	r := s.sender.Send(ctx, &d.template, d.with(served[i].On.ID), webhook.Message{Text: transport.TestLine, App: app, ID: "test-" + strconv.FormatInt(s.now().UnixMilli(), 10)}, s.reach)
+	values := d.with(served[i].On.ID)
+	r := s.sender.Send(ctx, &d.template, values, webhook.Message{Text: transport.TestLine, App: app, ID: "test-" + strconv.FormatInt(s.now().UnixMilli(), 10)}, reachOf(&d.template, values))
 	if r.Outcome == webhook.Accepted && was != nil && !slices.ContainsFunc(slices.Collect(maps.Values(b.Values)), func(v Typed) bool { return !v.IsZero() }) {
 		if err := s.store.RefuseKey(ctx, was.ID, "", time.Time{}, 0); err != nil {
 			return out, err

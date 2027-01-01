@@ -4,6 +4,7 @@ package server
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -30,7 +31,6 @@ func connected(t *testing.T, name string, test func(*testing.T, *lab, *marotte))
 
 func (l *lab) connects(m *marotte) {
 	l.t.Helper()
-	l.reach.Servers = append(l.reach.Servers, m.URL)
 	say[Connection](l, userName, "POST", "/api/connections/add", l.saving(m.URL, keyOfMarotte))
 }
 
@@ -237,6 +237,27 @@ func TestTools(t *testing.T) {
 	})
 }
 
+// A tool can run on the machine of the server, as with the network of the host.
+func TestTools_ownMachine(t *testing.T) {
+	m := newMarotte(t)
+	_, port, err := net.SplitHostPort(m.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"127.0.0.1", "localhost"} {
+		t.Run(host, func(t *testing.T) {
+			l := newLab(t)
+			defer l.end()
+			l.register("ann", "eve")
+			say[Connection](l, userName, "POST", "/api/connections/add", l.saving("http://"+host+":"+port, keyOfMarotte))
+			l.send()
+			if got := <-m.got; got.path != "/api/sessions/eve/notify" || transport.WakeOf(got.text) == "" {
+				t.Errorf("%+v", got)
+			}
+		})
+	}
+}
+
 // "A stop of the server cuts a send short; the next start sends what is due, with the same ID."
 func TestTools_stop(t *testing.T) {
 	dir, m := t.TempDir(), newMarotte(t)
@@ -252,7 +273,6 @@ func TestTools_stop(t *testing.T) {
 	m.says(http.StatusAccepted, "")
 	l = newLabIn(t, dir, false)
 	defer l.end()
-	l.reach.Servers = []string{m.URL}
 	l.tools.look()
 	if second := <-m.got; second.id != first.id {
 		t.Errorf("sent %+v, and %+v after the start", first, second)
@@ -266,7 +286,6 @@ func TestTools_many(t *testing.T) {
 	slow, quick := newMarotte(t), newMarotte(t)
 	slow.answer.Store(new(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })))
 	l.connects(quick)
-	l.reach.Servers = append(l.reach.Servers, slow.URL)
 	other := l.saving(slow.URL, keyOfMarotte)
 	other["name"], other["key"] = "slow", l.numberOf("two")
 	say[Connection](l, userName, "POST", "/api/connections/add", other)
