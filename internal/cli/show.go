@@ -121,36 +121,39 @@ func before(until string) string {
 	return t.Add(-time.Millisecond).Format("2006-01-02T15:04:05.000Z07:00")
 }
 
-// list shows lists of items, a line for each. With more only the one that it belongs to.
+// list shows lists of items, a line for each. With more only the one that it belongs to. Whole texts share the room of one answer: what
+// a list leaves the next one has.
 func (r *run) list(ctx context.Context, all ...listing) error {
-	bodies, used := map[string]json.RawMessage{}, 0
+	bodies, used, alone := map[string]json.RawMessage{}, 0, len(all) == 1
+	which, cursor, going := strings.Cut(all[0].more, ".")
+	if going {
+		all = slices.DeleteFunc(all, func(l listing) bool { return l.which != which })
+	}
 	for i, l := range all {
-		which, cursor, going := strings.Cut(l.more, ".")
-		if going && which != l.which {
-			continue
-		}
 		var got page[wire.Item]
 		c := get("/api/items", l.which, l.what, "q", l.find, "said_from", l.since, "created_to", before(l.until), "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit))
 		body, err := r.ask(ctx, c, &got)
 		if err == nil && l.full {
-			l.room = (r.room() - used) / (len(all) - i) // only now it is known which tool this is
+			l.room = max((r.room()-used)/(len(all)-i), 1) // only now it is known which tool this is
 			body, err = r.inFull(ctx, c, &got, l.room)
 		}
 		if err != nil {
 			return err
 		}
-		if bodies[l.which] = body; !r.asJSON {
-			r.status(got.Status)
-			used += r.length(func(r *run) { r.listed(l, &got) })
-			r.listed(l, &got)
+		if bodies[l.which] = body; r.asJSON {
+			used += r.length(func(r *run) { r.out.json(body) })
+			continue
 		}
+		r.status(got.Status)
+		used += r.length(func(r *run) { r.listed(l, &got) })
+		r.listed(l, &got)
 	}
 	switch {
 	case len(bodies) == 0:
 		return usagef("--more takes only what grelot has printed there")
 	case !r.asJSON:
 		return nil
-	case len(all) == 1:
+	case alone:
 		r.out.json(bodies[all[0].which])
 		return nil
 	}

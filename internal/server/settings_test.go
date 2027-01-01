@@ -605,13 +605,11 @@ func TestSettings_levelNoLongerKnown(t *testing.T) {
 	if w := saves(l, "user", "log", store.Log{Level: "error"}); w.Code != http.StatusOK || l.logLevel.Level() != slog.LevelError {
 		t.Fatalf("%d, and it logs %v", w.Code, l.logLevel.Level())
 	}
-	if err := l.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, `update settings_sections set body = '{"level":"loud"}' where name = 'log'`)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := l.takeOver(t.Context()); err != nil || l.logLevel.Level() != slog.LevelInfo || !strings.Contains(l.log.String(), "settings.level.unknown") {
-		t.Errorf("%v, and it logs %v", err, l.logLevel.Level())
+	for _, level := range []string{"loud", "warn+4"} { // the log package would take the second one
+		l.log.Reset()
+		stored(l, `update settings_sections set body = '{"level":"`+level+`"}' where name = 'log'`)
+		if err := l.takeOver(t.Context()); err != nil || l.logLevel.Level() != slog.LevelInfo || !strings.Contains(l.log.String(), "settings.level.unknown") {
+			t.Errorf("with %s: %v, and it logs %v", level, err, l.logLevel.Level())
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/cplieger/access/accesswire"
@@ -148,7 +149,7 @@ func (s *Server) level(ctx context.Context, name string) {
 		return
 	}
 	var l slog.Level
-	if err := l.UnmarshalText([]byte(name)); err != nil {
+	if err := l.UnmarshalText([]byte(name)); err != nil || !slices.Contains(store.LogLevel("").Values(), name) { // that takes warn+4 too
 		l = slog.LevelInfo
 		s.log.WarnContext(ctx, "settings.level.unknown", "level", name)
 	}

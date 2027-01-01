@@ -326,6 +326,14 @@ func TestShow_only(t *testing.T) {
 	last := c.reply("eve", part, "the end").Item.ID
 	look(part, store.Part{Only: store.InsideFinished}, 0, over, said, left, talk)
 	look(part, store.Part{Only: store.InsideUnfinished}, 0, over, said, left, talk, last)
+
+	p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "a plan", Text: "text", Document: true})
+	ok(t, err)
+	done := c.task("ann", store.Where{Inside: p.Item.ID})
+	c.done("ann", done)
+	look(p.Item.ID, store.Part{Only: store.InsideUnfinished}, 1)
+	c.drop("ann", p.Item.ID)
+	look(p.Item.ID, store.Part{Only: store.InsideUnfinished}, 0, done) // a dropped document is over too
 }
 
 func TestShow_whoIsGone(t *testing.T) {

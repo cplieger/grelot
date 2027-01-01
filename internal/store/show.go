@@ -510,7 +510,7 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 		inside = insideRoot
 	}
 	limit := min(cmp.Or(max(p.Limit, 0), partLimit), partMost)
-	if p.Only == InsideUnfinished && n.State.Finished() {
+	if p.Only == InsideUnfinished && (n.State.Finished() || n.Dropped) {
 		p.Only = ""
 	}
 	if items, err = w.items(ctx, inside, reader, partText, n.id, limit+1, p.After, n.root, p.Only); err != nil {

@@ -163,6 +163,26 @@ func TestShow_full(t *testing.T) {
 	}
 }
 
+// The lists of an agent share the room of one answer: what one leaves the next one has, and a list that goes on alone has all of it.
+func TestShow_fullRoom(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	for i := range 4 {
+		text := strings.Repeat("a line of a longer text\n", 250) + "the end."
+		eve.post("/workspace/x", fmt.Sprintf("plan %d", i), text, "--doc")
+		ann.post("@eve", fmt.Sprintf("letter %d", i), text)
+	}
+	r := ann.ok("", "show", "@eve", "--full").says("4 in the hands of @eve", "4 written by @eve", "4 sent to @eve")
+	if n := strings.Count(ann.shell(r.id("Older ones: `([^`]+more=has[^`]+)`")).ends(0).out, "| the end."); n != 3 {
+		t.Errorf("a list that goes on alone has %d of 3 texts", n)
+	}
+	out := ann.ok("", "show", "@eve", "--full", "--json").out
+	var got map[string]struct{ Items []struct{ Title string } }
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(out) > 30_000 || len(got["has"].Items)*len(got["by"].Items)*len(got["with"].Items) == 0 {
+		t.Errorf("as JSON there are %d characters in %d lists, %v", len(out), len(got), err)
+	}
+}
+
 // "show <number> --full" has what lies in the item whole too, until the page is full, then the command for the rest.
 func TestShow_fullInside(t *testing.T) {
 	t.Parallel()
