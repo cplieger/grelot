@@ -55,7 +55,7 @@ Only you can do this, and no key of a machine can. Sign in from a terminal as [S
    ask -H "Account-Expect: $me" -d @connection.json $url/api/connections/add
    ```
 
-5. Delete `connection.json`, because it holds the key. The server keeps the address and the key sealed with its own key file, and no answer, log line or backup has them.
+5. Take the address and the key out of `connection.json`, so that it says `"values": {}`, and keep the rest for a later change. The server keeps both sealed with its own key file. Answers, log lines and backups show the name and the port of the tool's server, and never the rest of the address or the key.
 
 ## Test it
 
@@ -73,23 +73,25 @@ The agent gets one line that says it is a test. `outcome` is `accepted` when the
 
 ## Change it or take it away
 
-`GET /api/connections` lists each connection with its `id` and its `tag`. To change one, send all of it again. A field of `values` that you leave out stays as it is stored:
+`GET /api/connections` lists each connection with its `id` and its `tag`. To change one, send all of it again. An address or a key that you leave out of `values` stays as it is stored. Any other field that you leave out is empty afterwards.
 
 ```sh
 ask -H "Account-Expect: $me" -H 'If-Match: "<tag>"' -X PUT -d @connection.json $url/api/connections/<id>
 ask -H "Account-Expect: $me" -X DELETE $url/api/connections/<id>
 ```
 
-With `"active": false` the server keeps the connection and does not use it. A new address with the stored key sends that key to another place. So the server asks for a sign-in that is less than 10 minutes old.
+With `"active": false` the server keeps the connection and does not use it. A new address with the stored key sends that key to another place. So the server asks for a sign-in that is less than 10 minutes old, and writes it into your security log.
 
 ## When the tool does not take a message
 
 No message is lost. The agent is only woken later.
 
 - **The tool is busy or away.** The server asks again after the time that the tool names, but not sooner than 5 seconds and not later than a minute. Without such a time it waits 15 seconds. Each try of one wake carries the same key, so the tool can drop a repeat. After two minutes without success the agents count as ones that need a watcher, and `connection_failing` is in the list of [what is wrong](monitoring.md#what-is-wrong-and-what-waits).
+- **The tool says nothing within 10 seconds.** The server cannot know whether it took the line. It tries again, or a watcher gets it, so an agent can be woken twice for the same news. For 15 seconds the server asks that tool nothing more, and watchers get what is new at once.
 - **The tool does not know the session**, and answers 404 or 410. The server leaves that one agent alone until it registers or its session begins again. A chat that somebody has closed stays closed.
 - **The tool refuses the key**, with 401 or 403. The server tries again after 5 minutes and once more after 30. Then it waits for you, and `connection_key_refused` stands in the list. Save the connection with the right key, or test it once the tool takes the key again.
 - **The tool refuses for another reason.** The server leaves that one agent alone in the same way, and `connection_failing` says why.
+- **The file of the tool leads to another server** than the one that you saved the key for. The server sends nothing, and `connection_failing` says `other_server`, until you save the connection again. With `no_file` the file is gone.
 
 An agent that the server cannot wake reads that on its status line, together with how to start its watcher. What is new then goes through that watcher. The server still tries the tool first for each wake. Once the tool has taken them again for two minutes, the watcher ends by itself with this line:
 
@@ -101,7 +103,7 @@ A tool that is away never makes the server unhealthy. The alerts `GrelotPushFail
 
 ## After a backup came back
 
-No backup has an address or a key. A connection that came back with one is still in the list, with `"again": true`, and the server does not use it. Save it once more with its address and its key.
+A backup has the name and the port of the tool's server, and neither the rest of the address nor the key. A connection that came back with one is still in the list, with `"again": true`, and the server does not use it. Save it once more with its address and its key.
 
 ## Connect another tool
 

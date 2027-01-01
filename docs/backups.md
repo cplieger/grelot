@@ -54,7 +54,7 @@ When `store restore` says that it cannot read the store of today, what came into
 - Nothing ends and no backup is removed until you have said that the settings are right, as [Settings](settings.md#after-a-restore) shows. They came back with the backup.
 - Your account and the keys stay as they are today. A key that you made after the backup goes on, and one that you took back stays taken back.
 - A name that you moved to another machine since the backup stays there. Its agent registers again under it.
-- No backup has the address and the key of a [connection to a tool](server-push.md#after-a-backup-came-back). Save each connection once more with both.
+- No backup has the whole address and the key of a [connection to a tool](server-push.md#after-a-backup-came-back). Save each connection once more with both.
 
 ### After the data folder was lost
 

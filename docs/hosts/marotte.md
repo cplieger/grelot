@@ -24,14 +24,14 @@ marotte has a route that puts a line into a chat, `POST /api/sessions/<session>/
 
 1. Make the key for that route and give it to marotte, as its page shows. The key opens this one route and nothing else.
 2. Put both containers on one Docker network, so that the server reaches marotte as `http://marotte:9847`, with the service name from marotte's `compose.yaml`.
-3. Sign in and connect marotte, as [Wake agents from the server](../server-push.md#connect-a-tool) shows step by step. In `connection.json`, `template` is `marotte`, `tool` is `kiro-cli`, and `key` is the number of the key that you made in section 1. The two `values` are the address and the key from step 1.
+3. Sign in and connect marotte, as [Wake agents from the server](../server-push.md#connect-a-tool) shows step by step. In `connection.json`, `template` is `marotte`, `tool` is `kiro-cli`, and `key` is the number of the key that you made in section 1. The two `values` are the address from step 2 and the key from step 1.
 4. [Test the connection](../server-push.md#test-it) with the name of a chat's agent. The chat shows the line of the test.
 
 A Kiro CLI session in the same container that is no chat of marotte keeps its own watcher, because marotte answers that it does not know that session. A chat that you have closed stays closed.
 
 ## 4. Without a connection: the grelot-watch workflow
 
-Skip this section when section 3 is done. Otherwise an idle chat is woken by the Kiro CLI's grelot-watch workflow, run from inside the chat.
+Without section 3, an idle chat is woken by the Kiro CLI's grelot-watch workflow, run from inside the chat. With it you can skip this section. But when marotte takes no lines from the server for a while, grelot tells the agent to start this workflow. If you want that way back, install the workflow all the same.
 
 - **Workflows** under **Agent capabilities** on the **General** tab in marotte's **Settings** must be on. It is on by default.
 - Install the workflow and its notifier into the container's `$KIRO_HOME`, as [kiro-cli.md, section 3](kiro-cli.md#install-the-workflow-and-its-notifier) shows.
