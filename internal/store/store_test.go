@@ -107,7 +107,7 @@ func TestOpen_firstStart(t *testing.T) {
 			}
 			all, _, err := s.Conditions(t.Context())
 			asks := slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == settingsapi.CondUnconfirmed })
-			if says := strings.Contains(log.String(), "store.backups.found") && strings.Contains(log.String(), name); says != ours || asks != ours || err != nil {
+			if says := strings.Contains(log.String(), "store.backups.found") && strings.Contains(log.String(), filepath.Join(mounts, "nas")); says != ours || asks != ours || err != nil {
 				t.Errorf("beside %s the log says it: %t, and the settings are asked about: %t, %v\n%s", name, says, asks, err, &log)
 			}
 			if err := s.Close(t.Context()); err != nil {

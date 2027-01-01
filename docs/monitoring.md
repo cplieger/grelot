@@ -72,7 +72,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `clock.pass.failed` | `WARN` | a round of the clock could not do all that was due. The next one comes a minute later |
 | `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
 | `store.open.failed` | `ERROR` | the store is missing or cannot be read. `detail` says what to do |
-| `store.backups.found` | `WARN` | the store begins empty beside backups of an earlier one, or a folder for them cannot be read. `files` names up to ten of them, and `detail` says how to bring one back and how to begin empty |
+| `store.backups.found` | `WARN` | the store begins empty beside backups of an earlier one, or a folder for them cannot be read. `folders` are where they lie, and `detail` says how to see them, how to bring one back and how to begin empty |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
 | `store.reset.done`, `store.reset.failed` | `INFO`, `WARN` | how `grelotd reset messages` went while the server ran |
 | `store.start_fresh.failed` | `WARN` | the store could not note that you go on with the new one, and tries again in a minute | `error` |

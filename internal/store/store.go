@@ -155,56 +155,19 @@ type Config struct {
 const Mounts = "/backups"
 
 // afar are the names of our backups where folders for them are mounted, in which other programs can have theirs.
-func (c Config) afar() (all []string) {
+func (c Config) afar() []string {
 	if c.Place == "" {
 		return nil
 	}
-	own := App + "-*.db"
-	all = []string{filepath.Join(c.Place, own)}
-	mounts, _ := os.ReadDir(c.Place) // where it cannot be read, the library says so of the name above
-	for _, m := range mounts {
-		if m.IsDir() && m.Name() != "lost+found" { // each new disk has that one, closed to everybody
-			all = append(all, filepath.Join(c.Place, m.Name(), own))
-		}
-	}
-	return all
+	return []string{filepath.Join(c.Place, App+"-*.db"), filepath.Join(c.Place, "*", App+"-*.db")}
 }
 
-// shareWait is how long a folder on a share has to say what is in it.
-const shareWait = 5 * time.Second
-
-// found are the backups that are there. With an error there can be more.
+// found are the folders with backups. With an error there can be more.
 func (c Config) found(ctx context.Context) ([]string, error) {
-	type look struct {
-		err error
-		all []string
-	}
-	done := make(chan look, 1)
-	go func() { // a share that is gone can hold up whoever asks it, for ever
-		var l look
-		for _, names := range append(c.afar(), filepath.Join(c.backups(), "*.db")) {
-			dir, pattern := filepath.Split(names)
-			there, err := os.ReadDir(dir)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				l.err = errors.Join(l.err, err)
-			}
-			for _, f := range there {
-				if is, _ := filepath.Match(pattern, f.Name()); is {
-					l.all = append(l.all, filepath.Join(dir, f.Name()))
-				}
-			}
-		}
-		done <- l
-	}()
-	ctx, cancel := context.WithTimeout(ctx, shareWait)
-	defer cancel()
-	select {
-	case l := <-done:
-		return l.all, l.err
-	case <-ctx.Done():
-		return nil, fmt.Errorf("a folder for the backups does not answer: %w", ctx.Err())
-	}
+	return sqlitestore.Left(ctx, sqlitestore.Config{Dir: c.live(), Signs: c.afar()})
 }
+
+func (c Config) live() string { return filepath.Join(c.Dir, "sqlite-live") }
 
 // KeyFile is the path of the server's own key.
 func (c Config) KeyFile() string { return cmp.Or(c.Key, filepath.Join(c.Dir, "keys", "grelot.key")) }
@@ -221,7 +184,7 @@ func (c Config) with(s *Settings) sqlitestore.Config {
 	ours.Restored = func(ctx context.Context, today, tx *sqlitestore.Tx) error { return anew(ctx, today, tx, now()) }
 	ours.WentBack = ours.Restored
 	return sqlitestore.Config{
-		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger, Signs: append([]string{c.KeyFile()}, c.afar()...), // a share is asked last
+		Dir: c.live(), Version: c.Version, Logger: c.Logger, Signs: append([]string{c.KeyFile()}, c.afar()...), // a share is asked last
 		Files: append([]sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), settingsapi.Part(), needsapi.Part(), ours}}}, c.Beside...),
 	}
 }
@@ -334,7 +297,7 @@ func (c Config) saysFound(ctx context.Context) {
 	if err != nil {
 		log = log.With("error", err.Error())
 	}
-	log.Warn("store.backups.found", "count", len(all), "files", all[:min(len(all), 10)], "detail", "The store begins empty, and backups of an earlier one are there, or a folder for them cannot be read. To have one back, stop the server and run grelotd store restore <name>, with --from=<folder> when it lies in a folder below "+Mounts+". To begin empty, make your account: the backups stay where they are.")
+	log.Warn("store.backups.found", "folders", all, "detail", "The store begins empty, and backups of an earlier one are there, or a folder for them cannot be read. grelotd store backups lists them, with --from=<folder> those in a folder below "+Mounts+". To have one back, stop the server and run grelotd store restore <name>, with the same --from. To begin empty, make your account: the backups stay where they are.")
 }
 
 // keyless says that there is no key of a server, which makes its own once there is a store. With one the store was here, and is lost.
