@@ -110,7 +110,7 @@ func TestConnections(t *testing.T) {
 		"a name with a space":               {func(b map[string]any) { b["name"] = "my chats" }, made.Tag, nil, 400, `"path":"name"`},
 		"a tool with a space":               {func(b map[string]any) { b["tool"] = "my tool" }, made.Tag, nil, 400, `"path":"tool"`},
 		"no address":                        {func(b map[string]any) { b["values"] = map[string]string{"address": "marotte"} }, made.Tag, nil, 400, `"path":"values.address"`},
-		"the metadata of a cloud":           {func(b map[string]any) { b["values"] = map[string]string{"address": "http://169.254.169.254"} }, made.Tag, nil, 400, "not_allowed"},
+		"one of the link alone":             {func(b map[string]any) { b["values"] = map[string]string{"address": "http://[fe80::a9fe:a9fe]"} }, made.Tag, nil, 400, "not_allowed"},
 		"its own machine":                   {func(b map[string]any) { b["values"] = map[string]string{"address": "http://127.0.0.1:9"} }, made.Tag, nil, 400, "not_allowed"},
 		"a public one in clear":             {func(b map[string]any) { b["values"] = map[string]string{"address": "http://203.0.113.7"} }, made.Tag, nil, 400, "not_allowed"},
 		"a session":                         {func(b map[string]any) { b["values"] = map[string]string{"session": "1"} }, made.Tag, nil, 400, `"path":"values"`},
