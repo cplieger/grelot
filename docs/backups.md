@@ -58,9 +58,21 @@ When `store restore` says that it cannot read the store of today, what came into
 
 ### After the data folder was lost
 
-The server starts with an empty store when it finds backups or its key file beside the place of the lost data. It remembers that until you have chosen, also after the next start, and it is unhealthy with `store_lost` meanwhile. It makes no backup, so an empty one never pushes out a good one. Bring a backup back as shown here, or make your account to begin with nothing.
+When the server finds backups and nothing else of the lost data, it starts with an empty store. It remembers that until you have chosen, also after the next start, and it is unhealthy with `store_lost` meanwhile. It makes no backup, so an empty one never pushes out a good one. Bring a backup back, or make your account to begin with nothing.
 
-Put the backups into the new `data/backups`, and restore both files on the Docker host as shown above. Then set the server up as at the [first start](../README.md#set-up-the-server). It asks for the code of `docker exec grelot /grelotd admin setup-token`, because the backup holds no password. Make a key for each machine with the label that it had, and its agents go on where they were.
+When its key file is still there, the server starts without a store, as [below](#when-the-store-does-not-open).
+
+1. Put the backups into the new `data/backups`. If you copied them with `sudo cp`, the server cannot read them. Give them to its user with `sudo chown -R 1000:1000 data/backups`. If `.env` sets `PUID` and `PGID`, use those numbers. Backups in a folder below `/backups` can stay there: `store backups` names that folder, and `store restore` takes it as `--from=<folder>`.
+2. Restore both files on the Docker host as shown above. While the server runs, you can do it with the code of `docker exec grelot /grelotd admin setup-token` in place of a sign-in:
+
+   ```sh
+   ask -H 'X-Auth-Setup-Token: <code>' $url/api/backups/setup/runs
+   ask -H 'X-Auth-Setup-Token: <code>' -d '{"run": "<run>", "wish": "<any word of 16 letters or more>", "agreed": ["<each word in asks>"]}' $url/api/backups/setup/restore
+   ```
+
+   The server then starts again by itself, and that code no longer works.
+3. Set the server up as at the [first start](../README.md#set-up-the-server), with a new code, because the backup holds no password.
+4. Make a key for each machine with the label that it had. Its agents go on where they were.
 
 ## When the store does not open
 
