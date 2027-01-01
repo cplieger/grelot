@@ -29,7 +29,8 @@ func TestReplace_whileAReaderHoldsTheFile(t *testing.T) {
 	}
 }
 
-// While an editor holds the file, the rename is tried again. What the editor saved by then stays.
+// While an editor holds the file, the rename is tried again. What the editor saved by then stays. It holds the file to the end: between
+// the look at the file and the rename there is a moment in which one that lets go would not be seen.
 func TestReplace_editedWhileItWaits(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "state")
 	if err := os.WriteFile(file, []byte("seen"), 0o600); err != nil {
@@ -39,11 +40,9 @@ func TestReplace_editedWhileItWaits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer editor.Close()
 	afterOpen = func(string) {
-		time.AfterFunc(renameRetry/4, func() {
-			_, _ = editor.WriteString("edit")
-			editor.Close()
-		})
+		time.AfterFunc(renameRetry/4, func() { _, _ = editor.WriteString("edit") })
 	}
 	t.Cleanup(func() { afterOpen = func(string) {} })
 	if err := Replace(file, []byte("seen"), []byte("ours")); !errors.Is(err, ErrChanged) {
