@@ -94,7 +94,7 @@ No message is lost. The agent is only woken later.
 An agent that the server cannot wake reads that on its status line, together with how to start its watcher. What is new then goes through that watcher. The server still tries the tool first for each wake. Once the tool has taken them again for two minutes, the watcher ends by itself with this line:
 
 ```text
-[grelot:end] grelot (automated, not the user): this watcher stopped: the server wakes this session itself again
+[grelot:end] grelot (automated, not the user): this watcher stopped: host push working again
 ```
 
 A tool that is away never makes the server unhealthy. The alerts `GrelotPushFailing`, `GrelotPushDoorOff` and `GrelotProviderInvalid` in [Monitoring and alerts](monitoring.md#alerting) tell you about it.
