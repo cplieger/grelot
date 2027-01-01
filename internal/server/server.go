@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
@@ -79,8 +80,9 @@ type Server struct {
 	clock    *health.Status
 	version  string
 	key      func() *health.Condition
-	shut     atomic.Pointer[time.Time] // when nobody could sign in, by the last look
-	private  map[string]string         // the folders that the server alone should read, by the id of their condition
+	shut     atomic.Pointer[time.Time]                  // when nobody could sign in, by the last look
+	private  map[string]string                          // the folders that the server alone should read, by the id of their condition
+	readers  atomic.Pointer[map[string]*filesafe.Reach] // who else can, by the last look
 
 	set      atomic.Pointer[store.Set] // the settings as they are now
 	logLevel *slog.LevelVar
@@ -113,6 +115,7 @@ func New(c Config) (*Server, error) {
 		s.key = func() *health.Condition { return nil }
 	}
 	s.comesIn()
+	s.LookAtFolders()
 	s.nightly, s.beat = c.Backups.Nights, beat
 	var err error
 	if s.told, err = health.NewConditionLog(codes, health.ConditionLogOptions{Logger: s.log, Detail: detail}); err != nil {

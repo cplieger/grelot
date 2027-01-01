@@ -210,14 +210,21 @@ func lastGood(st backup.State) (good time.Time) {
 	return good
 }
 
-// reaches says who else can read the data. It refuses nothing: whether that is right is for the person to say, and to mute.
-func (s *Server) reaches() (all []health.Condition) {
+// LookAtFolders notes who else can read the folders that are for the server alone. A disk that hangs holds it up, and nothing else.
+func (s *Server) LookAtFolders() {
 	of := map[string]*filesafe.Reach{}
 	for id, dir := range s.private {
 		if reach, err := filesafe.CheckDataDir(dir); err == nil {
 			of[id] = reach
 		}
 	}
+	s.readers.Store(&of)
+}
+
+// reaches says who else can read the data, by the last look. It refuses nothing: whether that is right is for the person to say, and to
+// mute.
+func (s *Server) reaches() (all []health.Condition) {
+	of := maps.Clone(*s.readers.Load())
 	if s.backups != nil {
 		of["data_dir:backups"] = s.backups.State(s.now()).Reach
 	}
@@ -256,5 +263,8 @@ func grant(r *filesafe.Reach) health.Text {
 func (s *Server) notice(ctx context.Context) error {
 	all, err := s.Conditions(ctx)
 	s.told.Record(all)
+	if err != nil && ctx.Err() == nil {
+		s.log.WarnContext(ctx, "status.read.failed", "error", err.Error())
+	}
 	return err
 }

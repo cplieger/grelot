@@ -12,9 +12,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -515,6 +517,63 @@ func TestCondition_nobodyCanTell(t *testing.T) {
 		l.store.Limit(0)
 		if got := l.figure(near); got != "0" {
 			t.Errorf("without a limit it is near it: %s", got)
+		}
+	})
+}
+
+// The folders are looked at beside the calls and the clock, which a disk that hangs would hold up, and the list has what the last look found.
+func TestReach_lastLook(t *testing.T) {
+	l := newLab(t)
+	defer l.end()
+	wide := func() bool {
+		all, err := l.Conditions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == condReach && c.ID == "data_dir:keys" })
+	}
+	l.private["data_dir:keys"] = t.TempDir()
+	if err := os.Chmod(l.private["data_dir:keys"], 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if wide() {
+		t.Error("the list looks at the folder itself")
+	}
+	if l.LookAtFolders(); !wide() {
+		t.Error("the list does not have what the look found")
+	}
+}
+
+// Also while the store is not open the log says what begins and what is over.
+func TestConditions_logWithoutStore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := &output{}
+		d := openData(t, store.Config{Dir: t.TempDir(), Version: "test", Logger: slog.New(slog.NewJSONHandler(log, nil))}, sealed.NewEphemeral())
+		defer d.close()
+		var file atomic.Pointer[health.Condition]
+		c := d.config()
+		c.Store, c.Sealer, c.Key = nil, sealed.NewEphemeral(), file.Load
+		s, err := New(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		over := make(chan error, 1)
+		go func() { over <- s.Run(ctx) }()
+		time.Sleep(time.Second)
+		file.Store(new(condition("key_file_gone")))
+		time.Sleep(beat)
+		if says := log.String(); !regexp.MustCompile(`condition.state.began.*key_file_gone`).MatchString(says) {
+			t.Errorf("the log says\n%s", says)
+		}
+		file.Store(nil)
+		time.Sleep(beat)
+		if says := log.String(); !regexp.MustCompile(`condition.state.ended.*key_file_gone`).MatchString(says) {
+			t.Errorf("the log says\n%s", says)
+		}
+		stop()
+		if err := <-over; err != nil {
+			t.Error(err)
 		}
 	})
 }

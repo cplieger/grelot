@@ -3,7 +3,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -37,14 +36,14 @@ type ownKey struct {
 	turn  sync.Mutex
 	right bool // the server goes by the right key, from its start on
 	made  bool // a person goes on with another one, which the store may not know yet
+	lost  int  // how much no longer opens with that
 }
 
 // openKey opens the key, which the first start makes. One that is gone is made anew only while nothing is sealed with it: the disk
 // it lies on can come back, and only a person knows that it does not. With any other than the right one nothing is opened or sealed.
 func openKey(ctx context.Context, path string, files *store.Files) (*ownKey, error) {
 	k := &ownKey{path: path, files: files}
-	failed := k.open(ctx)
-	c, fits, unsure := k.state(ctx, failed)
+	c, fits, unsure := k.open(ctx)
 	if ctx.Err() != nil {
 		return nil, errors.Join(ctx.Err(), k.Close())
 	}
@@ -75,68 +74,78 @@ func openKey(ctx context.Context, path string, files *store.Files) (*ownKey, err
 	return k, nil
 }
 
-// open opens the file for good, in the place of the one that was open before.
-func (k *ownKey) open(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, keyWait)
+// open opens the file for good, in the place of the one that was open before, and says how the key stands that the server has now: by
+// that one, for another file can lie there already.
+func (k *ownKey) open(ctx context.Context) (health.Condition, sqlitestore.Key, error) {
+	within, cancel := context.WithTimeout(ctx, keyWait)
 	defer cancel()
-	err := k.Close()
+	var has *sealed.Sealer
+	err := k.letGo()
 	if err == nil {
-		k.file, err = sealed.OpenKeyFile(ctx, k.path)
+		if k.file, err = sealed.OpenKeyFile(within, k.path); err == nil {
+			has = k.file.Sealer()
+		}
 	}
-	return err
+	if err != nil { // the condition has only the kind of it
+		slog.Error("key.file.unusable", "file", k.path, "error", err.Error())
+	}
+	return k.state(ctx, has, err)
 }
 
-// Close lets go of the key.
+// Close lets go of the key, after the command that is at work with it.
 func (k *ownKey) Close() error {
+	k.turn.Lock()
+	defer k.turn.Unlock()
+	return k.letGo()
+}
+
+func (k *ownKey) letGo() error {
 	if k.file == nil {
 		return nil
 	}
 	return k.file.Close()
 }
 
-// state says how the key file stands, as the condition of what is wrong with it: without a code nothing is. While the server goes by the
-// right key, any other file in its place is one that has gone. failed is why it could not be opened for good. fits is what the store
-// knows of it, and unsure why it could not be asked, or not all of it.
-func (k *ownKey) state(ctx context.Context, failed error) (c health.Condition, fits sqlitestore.Key, unsure error) {
-	wrong := func(code string) {
-		c = health.Condition{Code: code, Level: health.LevelProblem}
-		c.Facts.SetText("path", health.Text(k.path))
-	}
-	lies, err := sealed.OpenKeyFileReadOnly(ctx, k.path, sealed.WithLogger(slog.New(slog.DiscardHandler))) // who else can read it was said at the start
-	if k.right {
-		if err != nil || lies.KeyIDs().Current != k.file.Sealer().KeyIDs().Current {
-			wrong(health.KeyFileGone().Name)
-		}
-		return c, fits, nil
-	}
-	fits, unsure = k.fits(ctx, lies)
-	switch err = cmp.Or(failed, err); {
-	case errors.Is(err, sealed.ErrNoKey):
-		wrong(health.KeyFileMissing().Name)
-	case err != nil:
-		wrong(health.KeyFileUnusable().Name)
-		c.Facts.SetText("reason", health.Text(sealed.UnusableReason(err)))
+// names has the names of the keys of a file.
+type names interface{ KeyIDs() sealed.KeyIDs }
+
+// state says how the key stands that a file gave, as the condition of what is wrong with it: without a code nothing is. failed is why it
+// gave none. fits is what the store knows of it, and unsure why it could not be asked, or not all of it.
+func (k *ownKey) state(ctx context.Context, has names, failed error) (c health.Condition, fits sqlitestore.Key, unsure error) {
+	fits, unsure = k.fits(ctx, has)
+	switch {
+	case errors.Is(failed, sealed.ErrNoKey), failed == nil && has.KeyIDs().Current == "":
+		c = k.wrong(health.KeyFileMissing())
+	case failed != nil:
+		c = k.wrong(health.KeyFileUnusable())
+		c.Facts.SetText("reason", health.Text(sealed.UnusableReason(failed)))
 	case fits.Foreign:
-		wrong(health.KeyFileForeign().Name)
+		c = k.wrong(health.KeyFileForeign())
 	case !fits.Newer.IsZero():
-		wrong(health.KeyFileOlder().Name)
+		c = k.wrong(health.KeyFileOlder())
 		c.Facts.SetInstant("later_key_at", fits.Newer)
 	}
 	return c, fits, unsure
 }
 
-// fits says how much is sealed, and whether with the key that lies there.
-func (k *ownKey) fits(ctx context.Context, lies *sealed.Opener) (sqlitestore.Key, error) {
+func (k *ownKey) wrong(is health.Code) health.Condition {
+	c := health.Condition{Code: is.Name, Level: health.LevelProblem}
+	c.Facts.SetText("path", health.Text(k.path))
+	return c
+}
+
+// fits says how much is sealed, and whether with that key.
+func (k *ownKey) fits(ctx context.Context, has names) (sqlitestore.Key, error) {
 	if k.files == nil {
 		return sqlitestore.Key{}, errors.New("the store is not open")
 	}
 	ctx, cancel := context.WithTimeout(ctx, keyWait)
 	defer cancel()
-	return k.files.CheckKey(ctx, lies)
+	return k.files.CheckKey(ctx, has)
 }
 
-// watch looks at the file again and again until ctx ends, and waits for no disk that hangs.
-func (k *ownKey) watch(ctx context.Context) error {
+// watch looks at the file again and again until ctx ends, and waits for no disk that hangs. beside is what it looks at with it.
+func (k *ownKey) watch(ctx context.Context, beside func()) error {
 	t := time.NewTicker(keyLook)
 	defer t.Stop()
 	for {
@@ -146,7 +155,7 @@ func (k *ownKey) watch(ctx context.Context) error {
 			return nil
 		}
 		done := make(chan struct{})
-		go func() { k.look(ctx); close(done) }()
+		go func() { k.look(ctx); beside(); close(done) }()
 		select {
 		case <-done:
 		case <-ctx.Done():
@@ -155,10 +164,16 @@ func (k *ownKey) watch(ctx context.Context) error {
 	}
 }
 
-// look notes how the file stands now. When the right one is back and the server has begun without it, that is still wrong: it goes by it
-// from its next start on.
+// look notes how the file stands now. While the server goes by the right key, any other file in its place is one that has gone. When the
+// right one is back and the server has begun without it, that is still wrong: it goes by it from its next start on.
 func (k *ownKey) look(ctx context.Context) {
-	c, _, _ := k.state(ctx, nil)
+	lies, err := sealed.OpenKeyFileReadOnly(ctx, k.path, sealed.WithLogger(slog.New(slog.DiscardHandler))) // who else can read it was said at the start
+	var c health.Condition
+	if !k.right {
+		c, _, _ = k.state(ctx, lies, err)
+	} else if err != nil || lies.KeyIDs().Current != k.file.Sealer().KeyIDs().Current {
+		c = k.wrong(health.KeyFileGone())
+	}
 	switch {
 	case ctx.Err() != nil:
 	case c.Code != "":
@@ -184,23 +199,25 @@ func (k *ownKey) anew(ctx context.Context) (int, error) {
 	if k.right {
 		return 0, accessadmin.ErrKeyThere
 	}
-	c, fits, err := k.state(ctx, nil)
+	var err error
 	if !k.made { // else only the store has to hear of it
-		missing := c.Code == health.KeyFileMissing().Name
-		if !missing && c.Code != health.KeyFileOlder().Name {
+		var c health.Condition
+		var fits sqlitestore.Key
+		switch c, fits, err = k.open(ctx); c.Code {
+		case health.KeyFileOlder().Name:
+			err = nil
+		case health.KeyFileMissing().Name:
+			if err == nil { // a new one is made only where all that is sealed can be counted
+				err = k.file.Create(ctx)
+			}
+		default:
 			return 0, accessadmin.ErrKeyThere
 		}
-		if !missing || err == nil { // a new one is made only where all that is sealed can be counted
-			err = k.open(ctx)
-		}
-		if err == nil && missing {
-			err = k.file.Create(ctx)
-		}
-		k.made = err == nil
+		k.made, k.lost = err == nil, fits.Sealed
 	}
 	if k.made { // until the store knows it, the command can be sent again
 		err = k.files.NewKey(ctx, k.file.Sealer())
 		k.made = err != nil
 	}
-	return fits.Sealed, err
+	return k.lost, err
 }

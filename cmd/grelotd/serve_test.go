@@ -246,6 +246,9 @@ func TestServe_key(t *testing.T) {
 	r = start(t, r.dir) // and the agents go on
 	r.register("ann")
 	r.unwell("key_file_unusable", "no key can be read from it")
+	if !strings.Contains(r.log.String(), `"msg":"key.file.unusable"`) {
+		t.Errorf("the log does not say why:\n%s", r.log)
+	}
 	r.stop()
 	if now, err := os.ReadFile(file); err != nil || string(now) != "no key" {
 		t.Errorf("it has written over the file: %q, %v", now, err)

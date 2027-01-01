@@ -83,9 +83,12 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 // account, or nobody can tell, it does nothing of all that: the first save after it gives the time back.
 func (s *Server) Run(ctx context.Context) error {
 	if s.store == nil || s.people == nil {
-		err := s.notice(ctx)
-		<-ctx.Done()
-		return err
+		for {
+			_ = s.notice(ctx) // the log has the error
+			if !rests(ctx, s.beat) {
+				return nil
+			}
+		}
 	}
 	s.numbers.due(s.now().Add(2 * s.beat)) // the first round can hang too
 	t := time.NewTicker(s.beat)
@@ -139,9 +142,7 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	}
 	s.numbers.due(now.Add(2 * s.beat))
 	s.numbers.round(now, err == nil)
-	if err := s.notice(ctx); err != nil && ctx.Err() == nil {
-		s.log.WarnContext(ctx, "status.read.failed", "error", err.Error())
-	}
+	_ = s.notice(ctx) // the log has the error
 	return inhabited
 }
 

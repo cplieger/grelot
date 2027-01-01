@@ -90,7 +90,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	app.Parts = []lifecycle.Part{
 		{Name: "ports", Run: func(ctx context.Context) error { return ports.Run(ctx, srv.Site()) }},
 		{Name: "clock", Run: srv.Run},
-		{Name: "key", Run: key.watch},
+		{Name: "key", Run: func(ctx context.Context) error { return key.watch(ctx, srv.LookAtFolders) }},
 	}
 	if asked != nil {
 		app.Parts = append(app.Parts, lifecycle.Part{Name: "admin", Run: asked.run, Optional: true})

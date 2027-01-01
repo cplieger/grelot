@@ -117,19 +117,79 @@ func (l *keyLab) newKey(want int, refused error) {
 	}
 }
 
-// Each of the five, at the start and while the server runs, and the way back from each.
-func TestKey(t *testing.T) {
-	l := newKeyLab(t)
-	own, garbage := l.file(), []byte("sentinel: no key")
+// another is the key file of another server.
+func another(t *testing.T) []byte {
+	t.Helper()
 	of := filepath.Join(t.TempDir(), "other.key")
 	other, err := sealed.OpenKeyFile(t.Context(), of)
 	if err == nil {
 		err = errors.Join(other.Create(t.Context()), other.Close())
 	}
-	foreign, unread := os.ReadFile(of)
+	b, unread := os.ReadFile(of)
 	if err = errors.Join(err, unread); err != nil {
 		t.Fatal(err)
 	}
+	return b
+}
+
+// What counts at a start is the key that the server then has: another file can lie in its place before anybody has looked at it.
+func TestKey_isTheOneHeld(t *testing.T) {
+	l := newKeyLab(t)
+	right := l.ownKey.file.Sealer().KeyIDs().Current
+	files := [][]byte{another(t), l.file()}
+	ctx, stop := context.WithCancel(t.Context())
+	over := make(chan error, 1)
+	go func() {
+		for i := 0; ctx.Err() == nil; i++ {
+			if err := errors.Join(os.WriteFile(l.path+".next", files[i%2], 0o600), os.Rename(l.path+".next", l.path)); err != nil {
+				over <- err
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		over <- nil
+	}()
+	for range 200 {
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if l.ownKey, err = openKey(t.Context(), l.path, l.files); err != nil {
+			t.Fatal(err)
+		}
+		if s := l.sealer(); s != nil && s.KeyIDs().Current != right {
+			t.Fatal("the server goes by the key of another one")
+		}
+	}
+	stop()
+	if err := <-over; err != nil {
+		t.Error(err)
+	}
+}
+
+// The end of the server waits for the command that is at work with the key.
+func TestKey_closes(t *testing.T) {
+	l := newKeyLab(t)
+	l.turn.Lock()
+	closed := make(chan error, 1)
+	go func() { closed <- l.Close() }()
+	select {
+	case <-closed:
+		t.Error("it takes the key away from the command")
+		l.turn.Unlock()
+		return
+	case <-time.After(50 * time.Millisecond):
+	}
+	l.turn.Unlock()
+	if err := <-closed; err != nil {
+		t.Error(err)
+	}
+}
+
+// Each of the five, at the start and while the server runs, and the way back from each.
+func TestKey(t *testing.T) {
+	l := newKeyLab(t)
+	own, garbage, foreign := l.file(), []byte("sentinel: no key"), another(t)
 
 	l.starts("")
 	for name, b := range map[string][]byte{"nothing": nil, "garbage": garbage, "the key of another server": foreign} {
