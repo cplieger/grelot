@@ -189,20 +189,6 @@ groups:
             {{ $labels.event }} stands in the log at ERROR, from the last 15
             minutes. That line says what went wrong.
 
-      # A server that logs why it ends, and ends before the next scrape, takes
-      # its count of errors with it.
-      - alert: GrelotRestarting
-        expr: changes(process_start_time_seconds[1h]) > 3 and on (job, instance) grelot_build_info
-        for: 0m
-        labels:
-          severity: warning
-        annotations:
-          summary: "grelot starts over and over"
-          description: >
-            More than 3 starts in an hour. The server.failed line in the log of
-            the run before says why it ended. Without one, look at the
-            memory limit of the container.
-
       # The second arm sees a route's first server error. A series created
       # by its first error has no earlier sample, so increase() reads 0 for
       # it. That arm also fires once when scraping starts against a server

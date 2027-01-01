@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 17 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 16 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
 | Loki, and no store for metrics | the log, which you can search. grelot ships no rules for Loki | a log collector |
 | Docker or Unraid only | a list of what is wrong, and Docker's health status | an uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -196,11 +196,12 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotNeedsYou` | for an hour, the server goes on without something in its settings that it cannot use: a stored value, a trusted proxy or every one of its names | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotErrorsLogged` | the server has written a line at `ERROR` in the last 15 minutes. The alert names it. The lines about what is wrong and lasts are left out, because other alerts cover each of them | warning |
-| `GrelotRestarting` | the server has started more than three times in an hour | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |
 | `GrelotSignInsRefused` | more than 20 sign-ins were refused in 10 minutes | warning |
 
 `GrelotDown` is the floor under every other rule, because they all read grelot's own metrics and go quiet together when it is no longer scraped. Only `GrelotDown` reads the scrape `job` label, because it reads the `up` series. Set its `job="grelot"` matcher to the exact name of your scrape job. Its two arms catch a target that fails and a target that no longer exists. The other rules carry no `job` matcher, so add one if you run more than one grelot server.
+
+`GrelotErrorsLogged` cannot see the last line of a server that ends before the next scrape. For a server that starts over and over, load `ContainerRestarting` from [Container rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules), which covers every container on the host.
 
 `GrelotServerErrors` leaves out 507, which means that the store takes nothing new, and 503, which means that the server stops or that its store is not open. Other alerts cover both.
 
@@ -227,15 +228,15 @@ The dashboard is versioned with the app, so use the file of the tag of the image
 | `/healthz` | `GET`, `HEAD` | 29251, `OPS_LISTEN_ADDR` | none | `200 {"status":"ok"}`, or `503` with `reasons` and the codes in the header `Health-Failing` |
 | `/metrics` | `GET` | the same port | none, so keep the port in your network | Prometheus text format |
 
-**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves and the last backup, the server has started with its right key file, and the clock does all that is due. The clock makes a round each minute. The disk may refuse what one round saves, and not what two rounds in a row save. Two rounds may fail in another way or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A folder for the backups that is not there, a certificate that ends or a key file that has gone since the start does not make it unhealthy, because agents can go on. All are in the list of what is wrong.
+**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves and the last backup, the server has started with its right key file, and the clock does all that is due. The clock makes a round each minute. The disk may refuse what one round saves, and not what two rounds in a row save. Two rounds may fail in another way or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A folder for the backups that is not there while no backup is due, a certificate that ends or a key file that has gone since the start does not make it unhealthy, because agents can go on. All are in the list of what is wrong.
 
 **When a folder is at fault.** The server goes on, and is healthy again by itself once the folder is back. Traefik sends nobody to an unhealthy container that it finds by its labels, so give it grelot's address in a file, as [Put a reverse proxy in front](settings.md#put-a-reverse-proxy-in-front) shows.
 
 | What happened | Health | What agents notice |
 | --- | --- | --- |
 | The data folder went away while the server runs, or its disk is full | `503` from the second round on | they can read, and each post is refused with the reason |
-| A backup could not be written | `503` until a good one is made. The server tries again after 15 minutes when it was the one of the night | nothing |
-| The folder that you chose for the backups is not there, for example because a NAS sleeps | `200` | nothing |
+| A backup could not be written, also because the folder that you chose for the backups is not there | `503` until a good one is made. The server tries again after 15 minutes when it was the one of the night | nothing |
+| That folder is not there, for example because a NAS sleeps, and no backup was due | `200` | nothing |
 
 **Docker health.** The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row. Docker's health status tells nobody by itself, and Docker does not restart an unhealthy container.
 
