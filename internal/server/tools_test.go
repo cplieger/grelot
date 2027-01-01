@@ -221,6 +221,11 @@ func TestTools(t *testing.T) {
 		l.report("eve", wire.SessionEnded)
 		l.send()
 		m.quiet(t, time.Hour)
+		if !l.idle("eve") {
+			t.Error("eve counts as one that can be woken")
+		}
+		l.report("eve", wire.SessionStarted)
+		m.next(t)
 	})
 	connected(t, "a connection that is taken away", func(t *testing.T, l *lab, m *marotte) {
 		say[wire.Said](l, userName, "DELETE", "/api/connections/1", nil)

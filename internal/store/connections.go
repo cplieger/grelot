@@ -49,9 +49,6 @@ type Connection struct {
 // Again says that its secrets have to be typed once more: it came with a backup, which has none.
 func (c *Connection) Again() bool { return c.sealed == "" && len(c.Secrets) > 0 }
 
-// Serves says whether it wakes a session.
-func (c *Connection) Serves(on Session) bool { return c.Tool == on.Tool && c.MachineID == on.Machine }
-
 // RefusedKey is the mark of the key that was refused for good, empty while none was.
 func (c *Connection) RefusedKey() string { return c.mark }
 

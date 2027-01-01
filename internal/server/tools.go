@@ -232,6 +232,7 @@ func (s *Server) wakes(ctx context.Context, t *tool, p *pushed, agent int64) {
 		case n.lost:
 			heard = time.Time{}
 		case now.Sub(heard) >= stays:
+			t.well(p.on)
 			_, err := s.store.Reachable(ctx, p.on)
 			s.noted(ctx, err)
 			if err == nil {

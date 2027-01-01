@@ -126,12 +126,7 @@ func TestServed(t *testing.T) {
 	if !maps.Equal(got, want) {
 		t.Errorf("it serves %v, want %v", got, want)
 	}
-	for on := range got {
-		if !made.Serves(on) {
-			t.Errorf("it does not say that it serves %v", on)
-		}
-	}
-	if made.Serves(c.on("two", "far")) || made.Serves(store.Session{Tool: "codex", Machine: c.machine("one")}) {
-		t.Error("it serves another machine, or another tool")
+	if other, err := c.Served(t.Context(), "another", made.MachineID); err != nil || len(other) != 0 {
+		t.Errorf("another tool has %v, %v", other, err)
 	}
 }

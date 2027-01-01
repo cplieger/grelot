@@ -58,8 +58,8 @@ func (o *session) carried() bool { return o.push != nil && !o.push.lost && !o.en
 // anew has a tool asked again that took nothing for a session, which has begun or registered since.
 func (s *sessions) anew(on store.Session) {
 	s.of(on, func(o *session) bool {
-		if o.push != nil && o.push.off {
-			*o.push = pushed{wait: o.push.wait}
+		if p := o.push; p != nil && p.off {
+			p.failing, p.stuck, p.off, p.lost = time.Time{}, false, false, false
 			o.away, o.told = false, false
 		}
 		return true
@@ -71,13 +71,13 @@ type step struct {
 	changed <-chan struct{}
 	at      time.Time
 	over    bool // another one is there in its place, or none
-	lost    bool
+	lost    bool // the agent does not count as woken by it
 }
 
 func (p *pushed) next() (n step) {
 	p.all.of(p.on, func(o *session) bool {
 		now := p.all.now()
-		n = step{changed: o.changed, at: o.quiet(now), over: o.push != p, lost: p.lost}
+		n = step{changed: o.changed, at: o.quiet(now), over: o.push != p, lost: !o.carried()}
 		switch {
 		case p.off, o.ended, p.stuck && o.newest != nil:
 			n.at = now.Add(time.Hour)

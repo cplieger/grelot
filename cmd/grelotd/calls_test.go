@@ -285,6 +285,68 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			}
 		},
 	},
+	"connections.get": {
+		func(t *testing.T, c cast) {
+			c.person(t, http.StatusOK, `"id":"marotte"`, "GET", "/api/connections", nil)
+		},
+		func(_ *testing.T, c cast) { c.ann.refused("person_required", "GET", "/api/connections", nil) },
+	},
+	"connections.add": {
+		func(t *testing.T, c cast) {
+			if got := c.person(t, http.StatusOK, `"secrets":["address","key"]`, "POST", "/api/connections/add", c.connection()); strings.Contains(got, "sentinel-key") {
+				t.Errorf("the key is in %s", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			c.ann.refused("person_required", "POST", "/api/connections/add", c.connection())
+			b := c.connection()
+			b["template"] = "nothing"
+			c.person(t, http.StatusBadRequest, `"path":"template"`, "POST", "/api/connections/add", b)
+		},
+	},
+	"connections.save": {
+		func(t *testing.T, c cast) {
+			c.person(t, http.StatusOK, "", "POST", "/api/connections/add", c.connection())
+			b := c.connection()
+			b["name"], b["values"] = "others", map[string]any{}
+			c.person(t, http.StatusOK, `"name":"others"`, "PUT", "/api/connections/1", b, ifMatch("1"))
+		},
+		func(t *testing.T, c cast) {
+			c.person(t, http.StatusNotFound, "no_connection", "PUT", "/api/connections/1", c.connection(), ifMatch("1"))
+			c.person(t, http.StatusOK, "", "POST", "/api/connections/add", c.connection())
+			c.ann.refused("person_required", "PUT", "/api/connections/1", c.connection(), ifMatch("1"))
+			c.person(t, http.StatusPreconditionFailed, "stale_version", "PUT", "/api/connections/1", c.connection(), ifMatch("7"))
+		},
+	},
+	"connections.test": {
+		func(t *testing.T, c cast) {
+			b := c.connection()
+			delete(b, "name")
+			delete(b, "active")
+			b["agent"] = "ann"
+			b["values"] = map[string]any{"address": "https://marotte.invalid", "key": "sentinel-key"} // a name that nobody has
+			c.person(t, http.StatusOK, `"reason":"unreachable"`, "POST", "/api/connections/test", b)
+		},
+		func(t *testing.T, c cast) {
+			b := c.connection()
+			delete(b, "name")
+			delete(b, "active")
+			b["agent"] = "nobody"
+			c.ann.refused("person_required", "POST", "/api/connections/test", b)
+			c.person(t, http.StatusBadRequest, `"path":"agent"`, "POST", "/api/connections/test", b)
+		},
+	},
+	"connections.delete": {
+		func(t *testing.T, c cast) {
+			c.person(t, http.StatusOK, "", "POST", "/api/connections/add", c.connection())
+			c.person(t, http.StatusOK, "", "DELETE", "/api/connections/1", nil)
+			c.person(t, http.StatusOK, `"connections":[]`, "GET", "/api/connections", nil)
+		},
+		func(t *testing.T, c cast) {
+			c.ann.refused("person_required", "DELETE", "/api/connections/1", nil)
+			c.person(t, http.StatusNotFound, "no_connection", "DELETE", "/api/connections/1", nil)
+		},
+	},
 	"me.leave": {
 		func(t *testing.T, c cast) {
 			id := c.eve.post(wire.NewItem{Path: "/workspace/x", Title: "a plan", Document: true}).Item.ID
@@ -867,6 +929,24 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			c.on("one", "nobody").refused("not_registered", "POST", "/api/lifecycle/report", wire.Report{Event: wire.SessionStarted})
 		},
 	},
+}
+
+// connection is one as the person sends it, for the sessions of ann's machine.
+func (c cast) connection() map[string]any {
+	return map[string]any{
+		"name": "chats", "template": "marotte", "tool": "claude", "key": c.keyOf("one"), "active": false,
+		"values": map[string]any{"address": "https://marotte.example", "key": "sentinel-key"},
+	}
+}
+
+// person makes a call as the person, and holds its answer to a status and to a part of its text.
+func (c cast) person(t *testing.T, status int, part, method, path string, body any, more ...header) string {
+	t.Helper()
+	got := c.asPerson(method, path, body, more...)
+	if got.status != status || !strings.Contains(string(got.body), part) {
+		t.Errorf("%s %s: %d %s, want %d with %s", method, path, got.status, got.body, status, part)
+	}
+	return string(got.body)
 }
 
 // TestCalls makes each call from outside, and TestCalls_all holds the list of them to

@@ -135,7 +135,7 @@ func connectionRows() []row {
 	typed := "`values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored."
 	which := []string{
 		"`template`: one of connections.get.",
-		"`tool`, `key`: whose sessions it wakes: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.",
+		"`tool`, `key`: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.",
 	}
 	return []row{
 		answers(row{
