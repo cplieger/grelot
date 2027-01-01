@@ -114,6 +114,7 @@ What you change while the server runs, such as how long messages stay, is a [set
 | `OPS_LISTEN_ADDR` | The address of the port for monitoring. `grelotd health` asks there | `:29251` |
 | `DATA_DIR` | The folder for everything the server keeps, as a whole path | `/data` |
 | `KEY_PATH` | The file of the server's own key, as a whole path. Set it to keep that file in another place than the data | `/data/keys/grelot.key` |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy for the server's calls to the tools that it wakes, and the hosts that it reaches without one. The lowercase form of each wins when it is set | none |
 | `ADMIN_SOCKET` | The socket through which `grelotd admin` reaches the running server | `/data/admin/admin.sock` |
 | `LOG_FORMAT` | `json` or `text` | `json` |
 | `TZ` | The time zone in which a day is counted and the nightly backup is made, such as `Europe/Paris`, while the setting `time_zone` is empty | `UTC` |
