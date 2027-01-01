@@ -176,8 +176,9 @@ func TestShow_fullInside(t *testing.T) {
 		ann.ok(text(10+i), "reply", last)
 	}
 	ann.ok("", "show", last).says("whole: `grelot show ").silent("the end of 10.")
-	r, all := ann.ok("", "show", last, "--full").says("  | in two\n  | lines", "  | fine", "the end of 10."), ""
-	for all = r.out; strings.Contains(r.out, "The next ones: "); all += r.out {
+	r := ann.ok("", "show", last, "--full").says("  | in two\n  | lines", "  | fine", "the end of 10.")
+	all := r.out
+	for ; strings.Contains(r.out, "The next ones: "); all += r.out {
 		r = ann.shell(r.id("The next ones: `([^`]+--full[^`]+)`")).ends(0)
 	}
 	for i := 10; i < 14; i++ {

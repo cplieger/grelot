@@ -630,18 +630,14 @@ type OfferedItem struct {
 // would answer. With BlockedFrom it can until then.
 type Offer struct {
 	BlockedFrom *time.Time `json:"blocked_from,omitempty"`
-	//deadset:ignore DS1102 -- a member of the answer, which other programs than our own read
-	WordsUntil *time.Time `json:"words_until,omitempty"`
-	Detail     *Facts     `json:"detail,omitempty"`
-	Call       string     `json:"call"`
-	Blocked    string     `json:"blocked,omitempty"`
+	WordsUntil  *time.Time `json:"words_until,omitempty"`
+	Detail      *Facts     `json:"detail,omitempty"`
+	Call        string     `json:"call"`
+	Blocked     string     `json:"blocked,omitempty"`
 	// Fields are what a change can hold. WordsUntil is until when title and text are among them,
 	// and WordsBlocked why they are not.
-	//
-	//deadset:ignore DS1102 -- a member of the answer, which other programs than our own read
-	WordsBlocked string `json:"words_blocked,omitempty"`
-	//deadset:ignore DS1102 -- a member of the answer, which other programs than our own read
-	Fields []string `json:"fields,omitempty"`
+	WordsBlocked string   `json:"words_blocked,omitempty"`
+	Fields       []string `json:"fields,omitempty"`
 }
 
 // Blocked is why a call cannot be made on the item now, nil when it can.
