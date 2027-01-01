@@ -78,6 +78,7 @@ type Server struct {
 	people   *people.People
 	machines sync.Map // each [machine] by the number of its key
 	clock    *health.Status
+	blinked  bool // the store has not taken what the last round saved
 	version  string
 	key      func() *health.Condition
 	shut     atomic.Pointer[time.Time]                  // when nobody could sign in, by the last look
@@ -97,7 +98,7 @@ type Server struct {
 	known    health.LastKnown
 	told     *health.ConditionLog      // what the log says is wrong
 	words    atomic.Bool               // what was taken back can still be in the file, for its last night has failed
-	whole    atomic.Pointer[time.Time] // when the last round without a fault of its own was over, or the server was made
+	whole    atomic.Pointer[time.Time] // when the last round without a fault was over, or the server was made
 	unread   atomic.Bool               // nobody can tell whether somebody has an account
 }
 

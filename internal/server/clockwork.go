@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -21,8 +22,8 @@ const (
 	again = 15 * time.Minute
 )
 
-// Healthz answers whether somebody can come in, the store saves, and what is due is done: a round that fails again and again is no
-// round, but for what [outside] says.
+// Healthz answers whether somebody can come in, the store saves, the last backup could be written, and what is due is done: a round that
+// fails again and again is no round.
 func (s *Server) Healthz() http.Handler {
 	if s.store == nil {
 		return health.CheckHandler(health.Check{Name: condNotOpen, Reason: notOpen})
@@ -35,16 +36,15 @@ func (s *Server) Healthz() http.Handler {
 		{Name: condPeople, Signal: is(func() bool { return !s.unread.Load() }), Reason: "nobody can read the file with the account and the keys, so nobody can call, and nothing ends meanwhile"},
 		{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
 		{Name: condClock, Signal: is(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
+		{Name: backup.CondFailed, Signal: is(func() bool {
+			return !slices.ContainsFunc(s.backups.State(s.now()).Conditions, func(c health.Condition) bool { return c.Code == backup.CondFailed })
+		}), Reason: helps[backup.CondFailed]},
 	}
 	for _, code := range noSignIn {
 		checks = append(checks, health.Check{Name: code, Signal: is(func() bool { c := s.key(); return c == nil || c.Code != code }), Reason: helps[code]})
 	}
 	return health.CheckHandler(checks...)
 }
-
-// outside says that a save or a round has failed since the folder of the store has gone. The server is well then, and what the store says
-// of it tells the person.
-func outside(err error) bool { return errors.Is(err, sqlitestore.ErrGone) }
 
 // noSignIn are the conditions of the key file in which no code of an authenticator app is right. While it has only gone from its place,
 // the server goes by the key that it has.
@@ -65,7 +65,7 @@ func (s *Server) KeepsBackups() bool {
 	return at != nil && s.now().Sub(*at) < rule.Regret
 }
 
-// late says that no round has ended without a fault of its own for three beats, also while one hangs.
+// late says that no round has ended without a fault for three beats, also while one hangs.
 func (s *Server) late() bool { return s.now().Sub(*s.whole.Load()) > 3*s.beat }
 
 // Readyz answers whether the server takes calls and does what they ask.
@@ -133,16 +133,15 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	if inhabited {
 		err = s.ends(ctx)
 	} else if err == nil {
-		s.clock.Set(true)
+		s.saves(true)
 	}
 	if ctx.Err() != nil {
 		return false
 	}
 	now := s.now()
-	if err == nil || outside(err) {
+	if err == nil {
 		s.whole.Store(&now)
-	}
-	if err != nil {
+	} else {
 		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
 	}
 	s.numbers.due(now.Add(2 * s.beat))
@@ -151,13 +150,21 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	return inhabited
 }
 
+// saves notes whether the store has taken what a round saved. That it has refused one alone is a blink, and changes nothing yet.
+func (s *Server) saves(took bool) {
+	if took || s.blinked {
+		s.clock.Set(took)
+	}
+	s.blinked = !took
+}
+
 // ends does what is due.
 func (s *Server) ends(ctx context.Context) error {
 	err := s.store.Beat(ctx)
 	if ctx.Err() != nil {
 		return err // the server stops, and that says nothing about the store
 	}
-	s.clock.Set(err == nil || outside(err))
+	s.saves(err == nil)
 	_, nameErr := s.store.EndNames(ctx)
 	workErr := s.store.Due(ctx)
 	roots, rootErr := s.store.Sweep(ctx)

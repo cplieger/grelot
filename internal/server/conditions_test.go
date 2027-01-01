@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/go/health/v2/healthtest"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/rule"
@@ -89,6 +90,9 @@ func TestConditions_backups(t *testing.T) {
 		if got, want := l.told("condition.state.began", "condition.state.ended", "store.rewrite.done"), []string{"condition.state.began backup_failed", "store.rewrite.done", "condition.state.began backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("without the folder it says\n%v, want\n%v", got, want)
 		}
+		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "the last backup has failed") {
+			t.Errorf("without a backup its health is %d %s", code, says)
+		}
 		l.log.Reset()
 		if err := errors.Join(os.Remove(backups), os.Rename(backups+"-away", backups)); err != nil {
 			t.Fatal(err)
@@ -99,6 +103,9 @@ func TestConditions_backups(t *testing.T) {
 		slices.Sort(got)
 		if want := []string{"backup.made", "backup.made", "condition.state.ended backup_failed", "condition.state.ended backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("with the folder again it says %v, want %v", got, want)
+		}
+		if code, says := l.health(); code != http.StatusOK {
+			t.Errorf("with a good backup its health is %d %s", code, says)
 		}
 	})
 }
@@ -211,15 +218,19 @@ func TestConditions_folderGone(t *testing.T) {
 			t.Fatal(err)
 		}
 		l.log.Reset()
+		for round, want := range []int{http.StatusOK, http.StatusServiceUnavailable} { // one alone is a blink
+			time.Sleep(slow)
+			synctest.Wait()
+			if code, says := l.health(); code != want {
+				t.Errorf("after round %d without its folder its health is %d %s", round+1, code, says)
+			}
+		}
 		time.Sleep(30 * time.Hour) // a name ends after 24
 		synctest.Wait()
 		if said := l.told("condition.state.began", "agents.name.ended"); !slices.Contains(said, "condition.state.began store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
 			t.Errorf("without its folder it says %v", said)
 		}
-		if said := l.told("condition.state.began"); slices.Contains(said, "condition.state.began clock_failing") {
-			t.Errorf("it says twice that nothing is saved: %v", said)
-		}
-		if code, says := l.health(); code != http.StatusOK {
+		if code, says := l.health(); code != http.StatusServiceUnavailable {
 			t.Errorf("without its folder its health is %d %s", code, says)
 		}
 		if err := os.Rename(away, live); err != nil {
@@ -441,6 +452,45 @@ func TestHealth_roundsThatFail(t *testing.T) {
 		synctest.Wait()
 		if code, says := l.health(); code != http.StatusOK || wrong() {
 			t.Errorf("after a good one its health is %d %s, and the list says it: %t", code, says, wrong())
+		}
+	})
+}
+
+// A full disk makes it unhealthy from the second round on, and a good round ends that.
+func TestHealth_fullDisk(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(beat / 2)
+		undo := storetest.RefuseSaves(t, l.store.DB(), sqlitestore.ErrFull)
+		for round, want := range []int{http.StatusOK, http.StatusServiceUnavailable, http.StatusOK, http.StatusOK} {
+			if round == 2 {
+				undo()
+			}
+			time.Sleep(beat)
+			synctest.Wait()
+			if code, says := l.health(); code != want {
+				t.Errorf("after round %d its health is %d %s", round+1, code, says)
+			}
+		}
+	})
+}
+
+// A folder for the backups that is merely away, such as on a machine that sleeps, is no fault of the server.
+func TestHealth_backupFolderAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab(t)
+		defer l.end()
+		time.Sleep(time.Second)
+		dir := filepath.Join(t.TempDir(), "nas")
+		if err := errors.Join(os.Mkdir(dir, 0o700), l.backups.MoveTo(t.Context(), dir), os.RemoveAll(dir)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.backups.Run(t.Context(), backup.ByHand, ""); !errors.Is(err, backup.ErrFolderGone) {
+			t.Fatalf("the run ends with %v", err)
+		}
+		if code, says := l.health(); code != http.StatusOK {
+			t.Errorf("its health is %d %s", code, says)
 		}
 	})
 }

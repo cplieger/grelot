@@ -719,7 +719,7 @@ func TestRun_minutes(t *testing.T) {
 	})
 	minutes(t, "and on the store", func(l *lab) {
 		storetest.RefuseSaves(l.t, l.store.DB(), sqlitestore.ErrFull)
-		time.Sleep(beat + time.Second)
+		time.Sleep(2*beat + time.Second)
 		synctest.Wait()
 		w := httptest.NewRecorder()
 		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))

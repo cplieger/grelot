@@ -97,7 +97,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | --- | --- | --- |
 | `store_not_open` | problem | The store is missing or cannot be read, and nothing was put in its place. [Bring a backup back](backups.md) |
 | `accounts_not_open` | problem | The file with your account and the keys is missing or cannot be read, also when that happens while the server runs. Nobody can call, and nothing ends meanwhile. Look at the disk first. If the file is lost, restore `grelot-accounts-<time>.db`, or run `store reset accounts`. Either way you make your account and the keys anew |
-| `clock_failing` | problem | For three minutes no round of the clock has done all that was due, so some names or messages do not end in time. Look for `clock.pass.failed` in the log. A round that fails because the files of the store are gone does not count here, because `store_gone` says it |
+| `clock_failing` | problem | For three minutes no round of the clock has done all that was due, so some names or messages do not end in time. Look for `clock.pass.failed` in the log |
 | `store_takes_nothing_new` | problem | The store has nine tenths of its largest size, and takes nothing new. Raise `max_mb` in the [settings](settings.md) |
 | `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-the-key-file-is-lost) says what helps |
 | `key_file_foreign` | problem | The key file is that of another server, so nobody can sign in with a second factor. Put the right file in its place, and start the server again |
@@ -224,9 +224,17 @@ The dashboard is versioned with the app, so use the file of the tag of the image
 | `/healthz` | `GET`, `HEAD` | 29251, `OPS_LISTEN_ADDR` | none | `200 {"status":"ok"}`, or `503` with `reasons` and the codes in the header `Health-Failing` |
 | `/metrics` | `GET` | the same port | none, so keep the port in your network | Prometheus text format |
 
-**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves, the server has started with its right key file, and the clock does all that is due. The clock makes a round each minute, and two of them may fail or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A backup that failed, a certificate that ends or a key file that has gone since the start does not make it unhealthy, because agents can go on. The same holds for a data folder that goes away while the server runs, because the folder is at fault and not the server. Agents can still read then, and each post is refused. All are in the list of what is wrong.
+**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves and the last backup, the server has started with its right key file, and the clock does all that is due. The clock makes a round each minute. The disk may refuse what one round saves, and not what two rounds in a row save. Two rounds may fail in another way or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A folder for the backups that is not there, a certificate that ends or a key file that has gone since the start does not make it unhealthy, because agents can go on. All are in the list of what is wrong.
 
-**Docker health.** The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row. Docker's health status tells nobody by itself, and Docker does not restart an unhealthy container. While the data folder is away the container stays healthy. The alert `GrelotStoreFailing` tells you then, and without Prometheus the line `condition.state.began` with `store_gone` in the log and `GET /api/status`.
+**When a folder is at fault.** The server goes on, and is healthy again by itself once the folder is back.
+
+| What happened | Health | What agents notice |
+| --- | --- | --- |
+| The data folder went away while the server runs, or its disk is full | `503` from the second round on | they can read, and each post is refused with the reason |
+| A backup could not be written | `503` until a good one is made. The server tries again after 15 minutes when it was the one of the night | nothing |
+| The folder that you chose for the backups is not there, for example because a NAS sleeps | `200` | nothing |
+
+**Docker health.** The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row. Docker's health status tells nobody by itself, and Docker does not restart an unhealthy container.
 
 **Who is told.**
 
