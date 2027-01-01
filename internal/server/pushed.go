@@ -72,12 +72,13 @@ type step struct {
 	at      time.Time
 	over    bool // another one is there in its place, or none
 	lost    bool // the agent does not count as woken by it
+	off     bool // the tool is not asked again for it
 }
 
 func (p *pushed) next() (n step) {
 	p.all.of(p.on, func(o *session) bool {
 		now := p.all.now()
-		n = step{changed: o.changed, at: o.quiet(now), over: o.push != p, lost: !o.carried()}
+		n = step{changed: o.changed, at: o.quiet(now), over: o.push != p, lost: !o.carried(), off: p.off}
 		switch {
 		case p.off, o.ended, p.stuck && o.newest != nil:
 			n.at = now.Add(time.Hour)

@@ -3,15 +3,23 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/webhook"
+	"github.com/cplieger/grelot/internal/people"
+	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/transport"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -169,6 +177,12 @@ func TestTools(t *testing.T) {
 		if got := l.wrong(t); is.OffAt == nil || is.OffStatus != http.StatusUnauthorized || !slices.Equal(got, []string{condConnectionRefused + " chats"}) {
 			t.Errorf("%+v, %v is wrong", is, got)
 		}
+		page := say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page
+		say[wire.Said](l, "eve", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(page)})
+		l.report("eve", wire.SessionStarted) // and nothing is due that would show it
+		if time.Sleep(time.Minute); !l.idle("eve") {
+			t.Error("eve begins again and counts as one that can be woken")
+		}
 		m.says(http.StatusAccepted, "")
 		test := l.saving("", "")
 		delete(test, "name")
@@ -176,6 +190,7 @@ func TestTools(t *testing.T) {
 		test["agent"], test["connection"] = "eve", is.ID
 		say[Tested](l, userName, "POST", "/api/connections/test", test)
 		m.next(t)
+		l.send()
 		if got := m.next(t); transport.WakeOf(got.text) == "" {
 			t.Errorf("after the test it is sent %+v", got)
 		}
@@ -277,6 +292,162 @@ func TestTools_stop(t *testing.T) {
 	if second := <-m.got; second.id != first.id {
 		t.Errorf("sent %+v, and %+v after the start", first, second)
 	}
+}
+
+// "A message that waited is looked at again before it goes out": a connection sends two at a time.
+func TestTools_waited(t *testing.T) {
+	m := newMarotte(t)
+	l := newLab(t)
+	defer l.end()
+	l.register("ann", "eve", "first", "second")
+	l.connects(m)
+	answer := make(chan struct{})
+	m.answer.Store(new(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { <-answer; w.WriteHeader(http.StatusAccepted) })))
+	say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"first", "second"}, Title: "a title"})
+	<-m.got
+	<-m.got
+	l.send()
+	time.Sleep(300 * time.Millisecond) // eve waits by now, or the test shows nothing and is right all the same
+	l.begins()
+	close(answer)
+	select {
+	case n := <-m.got:
+		t.Errorf("in the middle of a turn it is sent %+v", n)
+	case <-time.After(500 * time.Millisecond):
+	}
+	l.report("eve", wire.TurnEnded)
+	select {
+	case n := <-m.got:
+		if n.path != "/api/sessions/eve/notify" {
+			t.Errorf("after the turn it is sent %+v", n)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("after the turn it is sent nothing")
+	}
+}
+
+// "A tool that gives no answer holds nobody up": each watcher has the wake once the first two tries are over.
+func TestTools_hangs(t *testing.T) {
+	t.Parallel()
+	m := newMarotte(t)
+	l := newLab(t)
+	defer l.end()
+	m.answer.Store(new(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })))
+	l.register("ann")
+	l.connects(m)
+	var names wire.Names
+	woken := make(chan time.Duration, 8)
+	began := time.Now()
+	for i := range 8 {
+		name := fmt.Sprintf("agent-%d", i)
+		l.register(name)
+		names = append(names, wire.Name(name))
+		l.watchers.Go(func() {
+			if got := say[wire.Waited](l, name, "POST", "/api/events/wait", l.asks(holds)); got.Wake == "" {
+				t.Errorf("%s is not woken", name)
+			}
+			woken <- time.Since(began)
+		})
+	}
+	say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{To: names, Title: "a title"})
+	for range names {
+		if after := <-woken; after > webhook.SendTimeout+5*time.Second {
+			t.Errorf("a watcher is woken after %v", after)
+		}
+	}
+}
+
+// "A saved key goes only to the server it was saved for", also when the file of the tool is another one since.
+func TestTools_otherServer(t *testing.T) {
+	m, other := newMarotte(t), newMarotte(t)
+	l := newLab(t)
+	defer l.end()
+	l.register("ann", "eve")
+	file := func(field string) { // the file has two addresses, and says to which one it sends
+		t.Helper()
+		text := `{"version":1,"name":"mine","fields":[{"id":"here","kind":"address","name":"Here","needed":true},{"id":"there","kind":"address","name":"There","needed":true},{"id":"key","kind":"secret","name":"Key","needed":true},{"id":"session","kind":"line","name":"Session","needed":true}],"request":{"address":"{{my.` + field + `}}/api/sessions/{{my.session}}/notify","headers":{"Authorization":"Bearer {{my.key}}"},"body":{"text":"{{text}}","dedupe_key":"{{id}}"}}}`
+		if err := errors.Join(os.MkdirAll(l.templates.dir, 0o700), os.WriteFile(filepath.Join(l.templates.dir, "mine.json"), []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file("here")
+	if _, ok := l.templates.load(t.Context()).Get("mine"); !ok {
+		t.Fatalf("the file is broken: %+v", *l.templates.broken.Load())
+	}
+	body := l.saving("", "")
+	body["template"], body["values"] = "mine", map[string]string{"here": m.URL, "there": other.URL, "key": keyOfMarotte}
+	if made := say[Connection](l, userName, "POST", "/api/connections/add", body); made.Server != m.URL {
+		t.Errorf("it goes to %q, want %q", made.Server, m.URL)
+	}
+	l.send()
+	<-m.got
+	page := say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page
+	say[wire.Said](l, "eve", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(page)})
+	file("there")
+	l.tools.look()
+	why := ""
+	for range 100 {
+		is, err := l.Conditions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(is, func(c health.Condition) bool { return c.Code == condConnectionFailing && c.ID == "chats" }); i >= 0 {
+			why, _ = is[i].Facts.Text(labelReason)
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if why != otherServer {
+		t.Fatalf("the connection says %q", why)
+	}
+	l.send()
+	select {
+	case n := <-other.got:
+		t.Errorf("the other server is sent %+v", n)
+	case <-time.After(300 * time.Millisecond):
+	}
+	body["values"] = map[string]string{}
+	put := func(cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := l.request(userName, "PUT", "/api/connections/1", body)
+		r.Header.Set("If-Match", `"1"`)
+		r.Header.Del("Cookie")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, r)
+		return w
+	}
+	accounts, err := l.on.files.DB(people.FileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := put(peopletest.SignedIn(t, accounts, "long ago", time.Now().Add(-72*time.Hour))); w.Code != http.StatusForbidden {
+		t.Errorf("long signed in: %d %s", w.Code, w.Body)
+	}
+	undo := storetest.RefuseSaves(t, accounts, errors.New("a sentinel of the test"))
+	if w := put(l.cookie()); w.Code < http.StatusInternalServerError || l.toolServer(t) != m.URL {
+		t.Errorf("it is saved without its line in the security log: %d %s", w.Code, w.Body)
+	}
+	undo()
+	if w := put(l.cookie()); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if n := <-other.got; n.key != "Bearer "+keyOfMarotte {
+		t.Errorf("once it is saved again it is sent %+v", n)
+	}
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, l.request(userName, "GET", "/api/auth/security-log", nil))
+	if log := w.Body.String(); !strings.Contains(log, "grelot.connections.retargeted") || !strings.Contains(log, other.URL) || strings.Contains(log, "/notify") || strings.Contains(log, keyOfMarotte) {
+		t.Errorf("the security log is %s", log)
+	}
+}
+
+func (l *lab) toolServer(t *testing.T) string {
+	t.Helper()
+	c, err := l.store.Connection(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Server
 }
 
 // One tool that never answers holds up no other, and all that a tool serves are woken.

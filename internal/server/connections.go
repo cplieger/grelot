@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -34,6 +35,8 @@ const (
 	fieldSession = "session"
 	// retargets is what only a person who has just signed in does: a stored key goes to another address.
 	retargets = "secret_retarget"
+	// anySession stands for the session where it makes no difference which one it is.
+	anySession = "a-session"
 )
 
 type (
@@ -132,7 +135,7 @@ type TemplateField struct {
 }
 
 func connectionRows() []row {
-	typed := "`values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored."
+	typed := "`values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards."
 	which := []string{
 		"`template`: one of connections.get.",
 		"`tool`, `key`: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.",
@@ -164,7 +167,7 @@ func connectionRows() []row {
 			setsUp: true, retargets: true, Name: "connections.test", Method: http.MethodPost, Path: pathConnections + "/test", Summary: "Test a connection",
 			Description: explained("Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen: look whether the line has come.",
 				append(which, typed,
-					"`connection`: the one that is stored already. An empty field counts as it is stored there.",
+					"`connection`: the one that is stored already. An address or a secret that is empty counts as it is stored there, and any other field as it is typed.",
 					"`agent`: the name of an agent that it serves.",
 					"`outcome`: `accepted`, `again` when the tool can take it later, or `never`. `reason` is a fixed word for what stood in the way, `cause` says it more exactly, and `status` is what the tool answered, left out without an answer.",
 				)...),
@@ -252,11 +255,16 @@ func (s *Server) drafts(ctx context.Context, was *store.Connection, id TemplateI
 	if err = d.fill(stored, typed); err == nil {
 		err = s.judges(ctx, &d)
 	}
-	if err == nil && d.goesElsewhere(stored, typed) {
+	elsewhere := was != nil && d.goesElsewhere(was, stored, typed)
+	if err == nil && elsewhere {
 		err = httpwire.RequirePerson(ctx, retargets)
 	}
 	if err == nil {
 		d.machine, err = s.machineOf(ctx, key)
+	}
+	if err == nil && elsewhere { // before it goes there, or is saved for it
+		p, _ := accesswire.Principal(ctx)
+		err = s.people.Logs(ctx, p, "grelot.connections.retargeted", fmt.Sprintf("%q to %.200s", was.Name, d.server))
 	}
 	return d, err
 }
@@ -289,33 +297,33 @@ func (d *draft) fill(stored map[string]masked.Secret, typed TypedValues) error {
 
 // judges refuses what would never be sent, also by where the name in the address leads now.
 func (s *Server) judges(ctx context.Context, d *draft) error {
-	values := d.with("a-session")
+	values := d.with(anySession)
 	if err := s.sender.Check(ctx, &d.template, values, reachOf(&d.template, values)); err != nil {
 		if wrong, is := errors.AsType[errcode.FieldErrors](err); is {
 			return &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: wrong}
 		}
 		return err
 	}
-	for id, shown := range d.template.Shown(d.values) {
-		if d.isAddress(id) {
-			d.server = shown
-		}
-	}
+	d.server = serverOf(&d.template, values)
 	return nil
+}
+
+// serverOf is where a connection goes: the scheme, the host and the port. It is empty when the values do not fit the file.
+func serverOf(t *webhook.Template, values webhook.Values) string {
+	p, err := t.Preview(values, webhook.Message{Text: transport.TestLine})
+	switch {
+	case err != nil:
+		return ""
+	case p.Encrypted:
+		return "https://" + p.Host
+	}
+	return "http://" + p.Host
 }
 
 // reachOf lets a connection go to its own server, wherever that is, also on this machine: whoever entered the address runs grelot. What
 // hands out the keys of a cloud stays refused.
 func reachOf(t *webhook.Template, values webhook.Values) webhook.Reach {
-	r := webhook.Reach{Home: true}
-	if p, err := t.Preview(values, webhook.Message{Text: transport.TestLine}); err == nil { // else the check says what is wrong
-		scheme := "http"
-		if p.Encrypted {
-			scheme = "https"
-		}
-		r.Servers = []string{scheme + "://" + p.Host}
-	}
-	return r
+	return webhook.Reach{Home: true, Servers: []string{serverOf(t, values)}}
 }
 
 // with are the values for one session.
@@ -335,9 +343,10 @@ func (d *draft) isAddress(id string) bool {
 	return slices.ContainsFunc(d.template.Fields(), func(f webhook.Field) bool { return f.ID == id && f.Kind == webhook.KindAddress })
 }
 
-// goesElsewhere says that a stored secret would go to another address than the one it was typed for.
-func (d *draft) goesElsewhere(stored map[string]masked.Secret, typed TypedValues) bool {
-	moved, keeps := false, false
+// goesElsewhere says that a stored secret would go to another address than the one it was typed for, or by a changed file to another
+// server.
+func (d *draft) goesElsewhere(was *store.Connection, stored map[string]masked.Secret, typed TypedValues) bool {
+	moved, keeps := was.Server != d.server, false
 	for id, v := range stored {
 		if d.isAddress(id) {
 			moved = moved || !v.Equal(d.values[id])
@@ -421,7 +430,11 @@ func (s *Server) testConnection(ctx context.Context, _ *caller, c call[none, non
 	}
 	values := d.with(served[i].On.ID)
 	r := s.sender.Send(ctx, &d.template, values, webhook.Message{Text: transport.TestLine, App: app, ID: "test-" + strconv.FormatInt(s.now().UnixMilli(), 10)}, reachOf(&d.template, values))
-	if r.Outcome == webhook.Accepted && was != nil && !slices.ContainsFunc(slices.Collect(maps.Values(b.Values)), func(v Typed) bool { return !v.IsZero() }) {
+	asStored := was != nil
+	for _, v := range b.Values {
+		asStored = asStored && v.IsZero()
+	}
+	if asStored && r.Outcome == webhook.Accepted {
 		if err := s.store.RefuseKey(ctx, was.ID, "", time.Time{}, 0); err != nil {
 			return out, err
 		}

@@ -4477,7 +4477,7 @@ The tools that the server wakes itself, by their own API, so that their agents n
 
 - `id`, `name`, `tag`\: its number, what a person calls it, in small letters, digits and dashes, and the state it is in, for If-Match.
 - `template`, `tool`, `machine`, `key`\: how the tool is reached, and whose sessions it wakes\: those of the tool on the machine with that key. `key` is left out when the key is one of another server.
-- `server`, `values`, `secrets`\: the server in its address, what was typed and is no secret, and the names of the fields that are stored sealed.
+- `server`, `values`, `secrets`\: where it goes, as scheme, name and port, what was typed and is no secret, and the names of the fields that are stored sealed.
 - `again`\: true when those have to be typed once more, as after a restore\: no backup has them.
 - `active`\: false while it is switched off.
 - `off_at`, `off_status`\: since when it waits for a person, and what the tool answered, because its key was refused three times in a row. Saving it lets the key go again.
@@ -4490,7 +4490,7 @@ From then on the server wakes the agents that it serves, and they need no watche
 
 - `template`\: one of connections.get.
 - `tool`, `key`\: whose sessions it wakes\: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
-- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
+- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards.
 - `active`\: false for one that is switched off.
 
 Access\: a signed-in session with scope `use`, a person's own session and never an API key
@@ -4620,7 +4620,7 @@ If-Match says from which state, by its `tag`. A key that was refused goes again.
 
 - `template`\: one of connections.get.
 - `tool`, `key`\: whose sessions it wakes\: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
-- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
+- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards.
 
 Access\: a signed-in session with scope `use`
 
@@ -4674,8 +4674,8 @@ Sends one line to the session of an agent, also before the connection is saved. 
 
 - `template`\: one of connections.get.
 - `tool`, `key`\: whose sessions it wakes\: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
-- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
-- `connection`\: the one that is stored already. An empty field counts as it is stored there.
+- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards.
+- `connection`\: the one that is stored already. An address or a secret that is empty counts as it is stored there, and any other field as it is typed.
 - `agent`\: the name of an agent that it serves.
 - `outcome`\: `accepted`, `again` when the tool can take it later, or `never`. `reason` is a fixed word for what stood in the way, `cause` says it more exactly, and `status` is what the tool answered, left out without an answer.
 

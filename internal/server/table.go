@@ -261,7 +261,7 @@ var areas = []httpwire.Area{
 	{Name: "connections", Description: explained("The tools that the server wakes itself, by their own API, so that their agents need no watcher. Only a person sets them. A connection has:",
 		"`id`, `name`, `tag`: its number, what a person calls it, in small letters, digits and dashes, and the state it is in, for If-Match.",
 		"`template`, `tool`, `machine`, `key`: how the tool is reached, and whose sessions it wakes: those of the tool on the machine with that key. `key` is left out when the key is one of another server.",
-		"`server`, `values`, `secrets`: the server in its address, what was typed and is no secret, and the names of the fields that are stored sealed.",
+		"`server`, `values`, `secrets`: where it goes, as scheme, name and port, what was typed and is no secret, and the names of the fields that are stored sealed.",
 		"`again`: true when those have to be typed once more, as after a restore: no backup has them.",
 		"`active`: false while it is switched off.",
 		"`off_at`, `off_status`: since when it waits for a person, and what the tool answered, because its key was refused three times in a row. Saving it lets the key go again.",

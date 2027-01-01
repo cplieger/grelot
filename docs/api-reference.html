@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="5936894632a40c4a">
+<meta name="document-digest" content="96ed1e02a1355d3d">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5250,7 +5250,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>id</code>, <code>name</code>, <code>tag</code>: its number, what a person calls it, in small letters, digits and dashes, and the state it is in, for If-Match.</li>
 <li><code>template</code>, <code>tool</code>, <code>machine</code>, <code>key</code>: how the tool is reached, and whose sessions it wakes: those of the tool on the machine with that key. <code>key</code> is left out when the key is one of another server.</li>
-<li><code>server</code>, <code>values</code>, <code>secrets</code>: the server in its address, what was typed and is no secret, and the names of the fields that are stored sealed.</li>
+<li><code>server</code>, <code>values</code>, <code>secrets</code>: where it goes, as scheme, name and port, what was typed and is no secret, and the names of the fields that are stored sealed.</li>
 <li><code>again</code>: true when those have to be typed once more, as after a restore: no backup has them.</li>
 <li><code>active</code>: false while it is switched off.</li>
 <li><code>off_at</code>, <code>off_status</code>: since when it waits for a person, and what the tool answered, because its key was refused three times in a row. Saving it lets the key go again.</li>
@@ -5261,7 +5261,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>template</code>: one of connections.get.</li>
 <li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
-<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
+<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards.</li>
 <li><code>active</code>: false for one that is switched off.</li>
 </ul>
 <dl>
@@ -5414,7 +5414,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>template</code>: one of connections.get.</li>
 <li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
-<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
+<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -5477,8 +5477,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>template</code>: one of connections.get.</li>
 <li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
-<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
-<li><code>connection</code>: the one that is stored already. An empty field counts as it is stored there.</li>
+<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one of these, or one that is left out, stays as it is stored. Any other field that is left out is empty afterwards.</li>
+<li><code>connection</code>: the one that is stored already. An address or a secret that is empty counts as it is stored there, and any other field as it is typed.</li>
 <li><code>agent</code>: the name of an agent that it serves.</li>
 <li><code>outcome</code>: <code>accepted</code>, <code>again</code> when the tool can take it later, or <code>never</code>. <code>reason</code> is a fixed word for what stood in the way, <code>cause</code> says it more exactly, and <code>status</code> is what the tool answered, left out without an answer.</li>
 </ul>

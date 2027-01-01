@@ -34,6 +34,18 @@ func (s *Store) Wake(ctx context.Context, on Session, again bool) (Wake, error) 
 	})
 }
 
+// Wakes says whether [Store.Wake] would return one now. It notes nothing.
+func (s *Store) Wakes(ctx context.Context, on Session, again bool) (bool, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return false, err
+		}
+		_, is, err := one[int64](ctx, w, "select id from agents where "+wakeIsDue, me.ID, w.now, again, w.started)
+		return is, err
+	})
+}
+
 // Newest is a number that grows with each news that wakes an agent, of those it has not read. It is 0 without any.
 func (s *Store) Newest(ctx context.Context, agent int64) (int64, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (int64, error) {
@@ -158,7 +170,8 @@ const (
 	unanswered = `select wake, (select mark from clock), signalled_at from agents
 		where id = ? and got_wake = wake and missed_at is null and heard_at <= signalled_at`
 	takeWake = `update agents set wake = wake + (signalled_at is null), signalled_at = ?2
-		where id = ?1 and (signalled_at is null or ?3 or signalled_at < ?4 and heard_at <= signalled_at and got_wake <> wake) and ` + newsWakes + ` returning wake, (select mark from clock)`
+		where ` + wakeIsDue + ` returning wake, (select mark from clock)`
+	wakeIsDue   = `id = ?1 and (signalled_at is null or ?3 or signalled_at < ?4 and heard_at <= signalled_at and got_wake <> wake) and ` + newsWakes
 	newsWakes   = "exists(select 1" + unreadWakes + ")"
 	newestWake  = "select coalesce(max(n.id), 0)" + unreadWakes
 	unreadWakes = ` from news n join items i on i.id = n.item join items r on r.id = i.root

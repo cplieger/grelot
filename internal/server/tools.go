@@ -27,8 +27,8 @@ const (
 	askLater, askSoonest, askLatest = 15 * time.Second, 5 * time.Second, time.Minute
 	// stays is how often the store hears that an agent can still be woken by its tool, or its name would end.
 	stays = 10 * time.Minute
-	// noFile is why a connection sends nothing whose file is not there.
-	noFile = "no_file"
+	// Why a connection sends nothing: its file is not there, or leads to another server than the one that it was saved for.
+	noFile, otherServer = "no_file", "other_server"
 
 	ofConnection          = "connection"
 	condConnectionRefused = "connection_key_refused"
@@ -79,9 +79,20 @@ type tool struct {
 	serves   map[served]context.CancelFunc
 	troubles map[store.Session]webhook.Result // why it takes nothing for a session
 	c        store.Connection
-	mu       sync.Mutex // of troubles
+	why      string     // it sends nothing, empty when it does
+	silent   silence    // that of the last try without an answer
+	mu       sync.Mutex // of troubles and silent
 	shut     bool       // nobody can open what it keeps
 }
+
+// silence holds back every other try for a while, so that one tool that hangs does not keep each agent waiting for its turn.
+type silence struct {
+	until time.Time
+	r     webhook.Result
+}
+
+// errNotDue ends a try that has sent nothing.
+var errNotDue = errors.New("nothing is due any more")
 
 type served struct {
 	on    store.Session
@@ -132,7 +143,7 @@ func (s *Server) serve(ctx context.Context, all *sync.WaitGroup) error {
 			}
 			s.tools.all[c.ID] = t
 		}
-		if t.template.ID != "" && !t.shut {
+		if t.why == "" && !t.shut {
 			errs = append(errs, s.serveBy(ctx, t, all))
 		}
 	}
@@ -150,7 +161,7 @@ func (t *tools) clear(connections []store.Connection, templates *webhook.Templat
 	}
 }
 
-// toolOf sets a connection to work. Without its file it only says so.
+// toolOf sets a connection to work. Where it can send nothing, it only says so.
 func (s *Server) toolOf(ctx context.Context, c *store.Connection, from *webhook.Templates) (*tool, error) {
 	t := &tool{c: *c, serves: map[served]context.CancelFunc{}, troubles: map[store.Session]webhook.Result{}}
 	t.end = func() {
@@ -171,6 +182,12 @@ func (s *Server) toolOf(ctx context.Context, c *store.Connection, from *webhook.
 	for _, id := range c.Secrets {
 		t.values[id] = secrets[id]
 		key.WriteString(id + "\n" + secrets[id].Reveal() + "\n")
+	}
+	switch {
+	case t.template.ID == "":
+		t.why = noFile
+	case serverOf(&t.template, forSession(&t.template, t.values, anySession)) != c.Server: // somebody has changed the file
+		t.why = otherServer
 	}
 	if t.gate, err = callgate.New(callgate.Config{
 		Service: ofConnection, Classify: ofKey, Disables: &refusals{s, c.ID}, Logger: s.log.With(ofConnection, c.Name),
@@ -229,6 +246,9 @@ func (s *Server) wakes(ctx context.Context, t *tool, p *pushed, agent int64) {
 		switch {
 		case n.over:
 			return
+		case !n.off && t.key.State().Code == callgate.StateCredentialDisabled: // known before anything is due
+			s.lost(ctx, t, p, agent, time.Time{}, true, &webhook.Result{Reason: webhook.ReasonForbidden})
+			continue
 		case n.lost:
 			heard = time.Time{}
 		case now.Sub(heard) >= stays:
@@ -251,11 +271,59 @@ func (s *Server) wakes(ctx context.Context, t *tool, p *pushed, agent int64) {
 	}
 }
 
-// push hands the wake that is due to the tool, and says whether there was one.
+// push hands the wake that is due to the tool, and says whether there was one. It can wait for others of the same tool, so what is due is
+// read once it is its turn.
 func (s *Server) push(ctx context.Context, t *tool, p *pushed, agent int64) bool {
-	wake, err := s.store.Wake(ctx, p.on, p.missed())
-	if err == nil && wake.Number == 0 {
+	if is, err := s.store.Wakes(ctx, p.on, p.missed()); err == nil && !is {
 		return false
+	} else if err != nil {
+		s.noted(ctx, err)
+		p.fails(s.now().Add(askLater), false)
+		return true
+	}
+	var wake store.Wake
+	var r webhook.Result
+	err := t.key.Call(ctx, callgate.Background, func(ctx context.Context) error {
+		if n := p.next(); n.over || !n.at.IsZero() {
+			return errNotDue
+		}
+		if is := t.silence(); s.now().Before(is.until) {
+			s.lost(ctx, t, p, agent, is.until, false, &is.r)
+			return errNotDue
+		}
+		m, err := s.due(ctx, p, agent, &wake)
+		if err != nil {
+			return err
+		}
+		values := forSession(&t.template, t.values, p.on.ID)
+		r = s.sender.Send(ctx, &t.template, values, m, reachOf(&t.template, values))
+		return r.Err
+	})
+	switch {
+	case errors.Is(err, errNotDue), ctx.Err() != nil && err != nil: // the next start of the server gives it once more
+		return true
+	case r.Outcome != 0:
+		s.numbers.pushes.Inc(r.Outcome.String())
+	}
+	if err != nil {
+		s.declined(ctx, t, p, agent, &r, err)
+		return true
+	}
+	again := p.took(wake) > 1
+	t.well(p.on)
+	t.hears(silence{})
+	s.noted(ctx, s.store.Took(ctx, p.on, wake))
+	_, err = s.store.Reachable(ctx, p.on)
+	s.noted(ctx, err)
+	s.nudged(ctx, p.on, viaPush, again)
+	return true
+}
+
+// due takes the wake that goes out now, and writes its line.
+func (s *Server) due(ctx context.Context, p *pushed, agent int64, wake *store.Wake) (m webhook.Message, err error) {
+	*wake, err = s.store.Wake(ctx, p.on, p.missed())
+	if err == nil && wake.Number == 0 {
+		return m, errNotDue
 	}
 	var st store.Standing
 	if err == nil {
@@ -267,44 +335,22 @@ func (s *Server) push(ctx context.Context, t *tool, p *pushed, agent int64) bool
 		p.fails(s.now().Add(askLater), false)
 	}
 	if err != nil || !can {
-		return true
+		return m, errNotDue
 	}
-	m := webhook.Message{
-		Text: transport.SignalLine(wakeOf(wake), st.New.Waking+st.New.Quiet, st.New.Waking), App: app,
-		ID: strconv.FormatInt(agent, 10) + "-" + wakeOf(wake), // the same for each try, so that the tool can leave a repeat out
-	}
-	var r webhook.Result
-	err = t.key.Call(ctx, callgate.Background, func(ctx context.Context) error {
-		values := forSession(&t.template, t.values, p.on.ID)
-		r = s.sender.Send(ctx, &t.template, values, m, reachOf(&t.template, values))
-		return r.Err
-	})
-	if ctx.Err() != nil && err != nil {
-		return true // the next start of the server gives it once more
-	}
-	if r.Outcome != 0 {
-		s.numbers.pushes.Inc(r.Outcome.String())
-	}
-	if err == nil {
-		again := p.took(wake) > 1
-		t.well(p.on)
-		s.noted(ctx, s.store.Took(ctx, p.on, wake))
-		_, err = s.store.Reachable(ctx, p.on)
-		s.noted(ctx, err)
-		s.nudged(ctx, p.on, viaPush, again)
-		return true
-	}
-	s.declined(ctx, t, p, st.Name, &r, err)
-	return true
+	return webhook.Message{
+		Text: transport.SignalLine(wakeOf(*wake), st.New.Waking+st.New.Quiet, st.New.Waking), App: app,
+		ID: strconv.FormatInt(agent, 10) + "-" + wakeOf(*wake), // the same for each try, so that the tool can leave a repeat out
+	}, nil
 }
 
 // declined decides what comes after a wake that the tool did not take. A refused key is for all its sessions, and the rest for this one.
-func (s *Server) declined(ctx context.Context, t *tool, p *pushed, agent string, r *webhook.Result, err error) {
+func (s *Server) declined(ctx context.Context, t *tool, p *pushed, agent int64, r *webhook.Result, err error) {
 	now := s.now()
 	retry, lost := time.Time{}, true
 	_, held := errors.AsType[*callgate.RefusedError](err)
 	switch {
 	case held || r.Reason == webhook.ReasonForbidden:
+		r.Reason = webhook.ReasonForbidden
 		if st := t.key.State(); st.Code != callgate.StateCredentialDisabled {
 			retry = later(st.Until, now.Add(askLater))
 		}
@@ -314,14 +360,35 @@ func (s *Server) declined(ctx context.Context, t *tool, p *pushed, agent string,
 			wait = min(max(r.After, askSoonest), askLatest)
 		}
 		retry, lost = now.Add(wait), false
+		if r.Status == 0 {
+			t.hears(silence{now.Add(askLater), *r})
+		}
 	}
+	s.lost(ctx, t, p, agent, retry, lost, r)
+}
+
+// lost notes that a wake did not go out by the tool, as [pushed.fails] has it, and says so once the agent needs a watcher.
+func (s *Server) lost(ctx context.Context, t *tool, p *pushed, agent int64, retry time.Time, lost bool, r *webhook.Result) {
 	if !p.fails(retry, lost) {
 		return
 	}
-	if !held && r.Reason != webhook.ReasonForbidden && r.Reason != webhook.ReasonNotFound {
+	if r.Reason != webhook.ReasonForbidden && r.Reason != webhook.ReasonNotFound {
 		t.ill(p.on, r)
 	}
-	s.log.InfoContext(ctx, "connections.agent.lost", "connection", t.c.Name, "agent", agent, "reason", r.Reason.String(), "cause", r.Cause, "status", r.Status)
+	st, _ := s.store.Standing(ctx, agent, false) // without it the line has no name
+	s.log.InfoContext(ctx, "connections.agent.lost", "connection", t.c.Name, "agent", st.Name, "reason", r.Reason.String(), "cause", r.Cause, "status", r.Status)
+}
+
+func (t *tool) hears(is silence) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.silent = is
+}
+
+func (t *tool) silence() silence {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.silent
 }
 
 func later(a, b time.Time) time.Time {
@@ -348,9 +415,9 @@ func (t *tool) conditions() (all []health.Condition) {
 	if t.shut {
 		return []health.Condition{condition(condConnectionKey)}
 	}
-	if t.template.ID == "" {
+	if t.why != "" {
 		c := condition(condConnectionFailing)
-		c.Facts.SetText(labelReason, noFile)
+		c.Facts.SetText(labelReason, health.Text(t.why))
 		return []health.Condition{c}
 	}
 	if st := t.key.State(); st.Health != callgate.HealthOK {

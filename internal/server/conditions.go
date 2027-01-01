@@ -99,7 +99,7 @@ var helps = map[string]string{
 	settingsapi.CondUnconfirmed: "nobody has seen the settings that came with a restore or lie beside older data, so nothing ends and no backup is removed: read GET /api/settings/sections and the sections it names, put them right, and send its tag to POST /api/settings/confirm",
 	condConnectionKey:           "a connection has no key that the server can read, as after a backup came back, since no backup has one: save it again with its address and its key",
 	condConnectionRefused:       "a tool refuses the key of its connection: save the connection with the right key, or test it once the tool takes the key again",
-	condConnectionFailing:       "a tool takes no wakes, and its agents need a watcher meanwhile: look whether it runs and whether the server reaches it, and test the connection",
+	condConnectionFailing:       "a tool takes no wakes, and its agents need a watcher meanwhile: look whether it runs and whether the server reaches it, and test the connection. When its file leads to another server than before, save the connection again",
 	condTemplate:                "a file in the folder webhooks cannot be used, so nothing is sent by it: put it right by its reason and its place, or take it away",
 	condReach:                   "others than the server can read the folder: look at its mode and its access list, or mute this if you want it so",
 
