@@ -1,3 +1,7 @@
+// The race detector on Windows ends in a crash of the Go runtime here, https://go.dev/issue/81238, and nothing of it is of one system.
+
+//go:build !windows
+
 package cli
 
 import (

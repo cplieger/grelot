@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -40,16 +41,23 @@ func TestMemory(t *testing.T) {
 
 	b := r.browser()
 	b.setUp("")
-	key := withKey(b.key("laptop"))
+	var keys []header // one alone may not call as often as all these together
+	for i := range 5 {
+		keys = append(keys, withKey(b.key(fmt.Sprintf("machine-%d", i))))
+	}
 	var waits, work sync.WaitGroup
 	ctx, stop := context.WithCancel(t.Context())
 	for i := range 100 {
-		a := r.on("", fmt.Sprintf("agent-%d", i))
+		a, key := r.on("", fmt.Sprintf("agent-%d", i)), keys[i%len(keys)]
 		place := wire.Path(fmt.Sprintf("/workspace/p%d", i%5))
 		ask[wire.Me](a, "POST", "/api/register", wire.Register{Name: wire.Name(a.session[len("claude:"):]), Description: "works", Paths: wire.Places{{Path: place}}}, key)
 		waits.Go(func() {
 			for ctx.Err() == nil {
 				_, _ = a.send(ctx, "GET", "/api/inbox?wait_ms=55000", nil, key)
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Second): // what it has not read yet answers at once
+				}
 			}
 		})
 		work.Go(func() {
