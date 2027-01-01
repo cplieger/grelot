@@ -135,6 +135,7 @@ func (r *run) start(ctx context.Context, args []string) error {
 func (r *run) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet(r.command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.Usage = func() {} // the manual has them all
 	fs.BoolVar(&r.asJSON, "json", r.asJSON, "")
 	fs.StringVar(&r.helper, "as", r.helper, "")
 	fs.StringVar(&r.providerFlag, "provider", r.providerFlag, "")

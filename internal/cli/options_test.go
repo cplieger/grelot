@@ -1,7 +1,3 @@
-// The race detector on Windows ends in a crash of the Go runtime here, https://go.dev/issue/81238, and nothing of it is of one system.
-
-//go:build !windows
-
 package cli
 
 import (
@@ -12,6 +8,19 @@ import (
 	"strings"
 	"testing"
 )
+
+// A wrong option asks for no list of all options: to work that out the library calls each one without a value, which reads from nowhere,
+// and after such a fault a program on Windows can crash, https://go.dev/issue/81238.
+func TestOptions_wrong(t *testing.T) {
+	r := newRun(t, "show")
+	fs := r.flags()
+	r.refuseEmpty(fs)
+	var said strings.Builder
+	fs.SetOutput(&said)
+	if err := fs.Parse([]string{"--nonsense"}); err == nil || strings.Contains(said.String(), "panic") {
+		t.Errorf("it ends with %v and says\n%s", err, &said)
+	}
+}
 
 // An option that is given empty is refused by its name: it is that of a variable without a value, and to pass over it has cost
 // somebody a vote. Only the needs of an item are taken away by it.
