@@ -137,7 +137,7 @@ func (r *run) reply(ctx context.Context, args []string) error {
 		return err
 	}
 	_, err = r.posts(ctx, makes(wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text), Choice: wire.Chosen(*choice)}), text, func(p *wire.Posted) string {
-		return fmt.Sprintf("%d answers %d.", p.Item.ID, id)
+		return fmt.Sprintf("%d is your answer to %d.", p.Item.ID, id)
 	})
 	return err
 }
@@ -504,7 +504,7 @@ func (r *run) hearers(p *wire.Posted) {
 			idle = append(idle, "@"+a.Name+" since "+r.since(a.Since))
 		}
 	}
-	r.sayAll("Cannot be woken: %s. They find this when they look.", idle)
+	r.sayAll("Cannot be woken: %s. They find it with their next `grelot inbox`.", idle)
 	r.sayAll("Not there any more: %s. They find this if they come back.", gone)
 	if p.Elsewhere > 0 {
 		r.out.say("On another machine or in another working copy: %d of them. They see only what is pushed.", p.Elsewhere)

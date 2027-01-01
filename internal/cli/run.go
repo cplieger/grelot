@@ -39,6 +39,7 @@ type run struct {
 	self         string // the name of the agent that calls, once an answer has said it
 	stood        bool   // the status line is out
 	warned       bool   // it is said what the words of others are
+	empty        string // the option that was given without a value
 	said         bool   // and that others can read the key
 }
 

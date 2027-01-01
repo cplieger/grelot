@@ -97,7 +97,7 @@ var Deletes = []settingsapi.SectionEffect{{
 func (s *Settings) ask(ctx context.Context, tx *sqlitestore.Tx, holds bool) error {
 	set := settingsapi.Set{Settings: s.All, Rows: []settingsapi.Row{
 		&settingsapi.Section[Keeping, settingsapi.NoSecrets]{Section: s.Keeping, Effects: Deletes},
-		&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: s.Backups, Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: backupNumbers}}}, // as in the row of backupapi
+		&settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]{Section: s.Backups, Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{"nightly", "by_hand", "by_key"}}}}, // as in the row of backupapi
 	}}
 	return set.Begin(ctx, tx, holds)
 }
@@ -199,7 +199,7 @@ func (w work) keeping(ctx context.Context) (rule.Keeping, error) {
 
 // taken is a section with those of these fields that this version does not take, or cannot read. Nothing is deleted by one of them,
 // and the others count.
-func taken[T any](ctx context.Context, q sqlitestore.Queryer, s *settings.Section[T], fields []string) (v T, bad errcode.FieldErrors, err error) {
+func taken(ctx context.Context, q sqlitestore.Queryer, s *settings.Section[Keeping], fields []string) (v Keeping, bad errcode.FieldErrors, err error) {
 	if v, err = s.Get(ctx, q, fields...); !errors.Is(err, settings.ErrInvalid) {
 		return v, nil, err
 	}

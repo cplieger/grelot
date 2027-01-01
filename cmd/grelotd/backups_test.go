@@ -21,6 +21,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/grelot/internal/people/peopletest"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -672,5 +673,46 @@ func TestStore_keepsAsManyAsSet(t *testing.T) {
 	done(t, r.dir, "reset", "messages")
 	if n := kept(t, r.dir, "by_hand"); n != 9 {
 		t.Errorf("%d backups by hand are left of nine", n)
+	}
+}
+
+// "For a day after a save with fewer, all backups stay": the command does not know when a start of the server has given that day, so it
+// removes none, however long ago the save was. The night does.
+func TestStoreBackup_removesNone(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	r.register("ann")
+	r.stop()
+	there := func() int {
+		t.Helper()
+		all, err := filepath.Glob(filepath.Join(r.dir, "backups", "grelot-2*.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	for range 2 {
+		saved(t, r.dir)
+		time.Sleep(time.Second) // their names have the second
+	}
+	before := there()
+	s, err := store.Open(t.Context(), peopletest.Config(r.dir, "v9.8.7-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := s.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand, b.Nightly = 1, 1; return nil })
+		if err == nil {
+			ago := time.Now().Add(-72 * time.Hour).UnixMilli()
+			_, err = tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('backups', ?1, ?1)", ago)
+		}
+		return err
+	})
+	if err = errors.Join(err, s.Close(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	saved(t, r.dir)
+	if now := there(); now != before+1 {
+		t.Errorf("there were %d backups, and after one more there are %d", before, now)
 	}
 }

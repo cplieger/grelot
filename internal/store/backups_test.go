@@ -4,7 +4,6 @@ package store_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,7 +19,6 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
-	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -271,6 +269,29 @@ func TestBackup_keys(t *testing.T) {
 	}
 }
 
+// "On another server the first key of the same name has them", also when its agent was there before the backup came.
+func TestBackup_keyOfAnotherServer(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	ann := c.id["ann"]
+	name, file := c.backup(backup.ByHand)
+	other := newHome(t)
+	other.clock.forward(time.Hour)
+	_, err := other.Register(t.Context(), store.Session{Machine: other.machine("One"), Tool: "claude", ID: "new here"}, store.Details{Name: "joe", Description: "works"})
+	ok(t, err)
+	_, err = other.Register(t.Context(), store.Session{Machine: other.machine("later"), Tool: "claude", ID: "later"}, store.Details{Name: "eve", Description: "works"})
+	ok(t, err)
+	backups := filepath.Join(other.dir, "backups")
+	ok(t, errors.Join(os.MkdirAll(backups, 0o700), os.WriteFile(filepath.Join(backups, name), file, 0o600)))
+	other.restore(name)
+	if a, err := other.Behind(t.Context(), nil, "key of One", store.Session{Tool: "claude", ID: "ann"}); err != nil || a.ID != ann {
+		t.Errorf("behind the key of the machine with that name is %d, %v, want ann, %d", a.ID, err, ann)
+	}
+	if n := get[int](other, "select count(*) from machines where name = 'later'"); n != 1 {
+		t.Errorf("the machine that only the other server has is there %d times", n)
+	}
+}
+
 // "A name that was moved since the backup stays where it is": the machine that had it before is not its agent again.
 func TestBackup_movedName(t *testing.T) {
 	t.Parallel()
@@ -324,7 +345,7 @@ func TestBack_sameKey(t *testing.T) {
 }
 
 // "Until somebody has confirmed the settings the app deletes nothing by age or number": after a restore everything stays, also a
-// name and an item with a lifetime of its own, however long that takes, and every backup. After the yes there is a day to put a time right.
+// name and an item with a lifetime of its own, however long that takes. After the yes there is a day to put a time right.
 func TestBackup_asksForTheSettings(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
@@ -355,11 +376,8 @@ func TestBackup_asksForTheSettings(t *testing.T) {
 	there(1)
 	goesBy, err := c.Keeping(t.Context())
 	ok(t, err)
-	c.stop()
-	keep := store.Config{Dir: c.dir, Now: c.now, Version: "test"}.Kept(t.Context())
-	c.open()
-	if keep[store.FileName].Nightly < 1000 || goesBy != (rule.Keeping{}) {
-		t.Errorf("nobody has seen the settings, and it goes by %+v and keeps %+v", goesBy, keep)
+	if goesBy != (rule.Keeping{}) {
+		t.Errorf("nobody has seen the settings, and it goes by %+v", goesBy)
 	}
 	c.yes()
 	for range 23 {
@@ -533,25 +551,6 @@ func TestNight_noZone(t *testing.T) {
 				t.Errorf("once the zone is known there are %d older versions, want none", n)
 			}
 		})
-	}
-}
-
-// "For a day after a save with fewer, all backups stay", also for the command that makes one.
-func TestKept_dayAfterFewer(t *testing.T) {
-	t.Parallel()
-	h := newHome(t)
-	ok(t, h.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := h.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand = 1; return nil })
-		return err
-	}))
-	for ago, all := range map[time.Duration]bool{time.Hour: true, 25 * time.Hour: false} { // by the clock of the library
-		h.put("insert or replace into settingsapi_shorter values('backups', ?, 1)", time.Now().Add(-ago).UnixMilli())
-		h.stop()
-		n := h.config().Kept(t.Context())[store.FileName].ByHand
-		if all && n < 1000 || !all && n != 1 {
-			t.Errorf("%v after the save %d made by hand stay", ago, n)
-		}
-		h.open()
 	}
 }
 

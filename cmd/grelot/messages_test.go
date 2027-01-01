@@ -125,12 +125,11 @@ func TestInbox_limit(t *testing.T) {
 func TestShow_full(t *testing.T) {
 	t.Parallel()
 	_, ann, eve, _, _ := cast(t)
-	var ids []string
 	text := func(i int) string {
 		return strings.Repeat(fmt.Sprintf("a line of number %d\n", i), 500) + fmt.Sprintf("the end of %d.", i)
 	}
 	for i := range 6 {
-		ids = append(ids, ann.post("/workspace/x", fmt.Sprintf("number %d.", i), text(i)))
+		ann.post("/workspace/x", fmt.Sprintf("number %d.", i), text(i))
 	}
 	last := ann.post("/workspace/x", "a short one", "in two\nlines")
 	eve.ok("fine", "reply", last)
@@ -155,14 +154,43 @@ func TestShow_full(t *testing.T) {
 	eve.ok("", "show", "/workspace/x", "--full", "--limit=2").says("  | not this", "  | lines", "--limit=2 --full --more=").silent("the end of 5.")
 	eve.ok("", "show", "/workspace/x", "--full", "--find=number 5").says("the end of 5.").silent("a short one", "Older ones")
 	eve.ok("", "show", "@ann", "--full").says("7 written by @ann", "the end of 5.", "Nothing is sent to @ann")
-	eve.run("", "show", ids[0], "--full").ends(2).says("--full")
-
 	var got struct {
 		Items []struct{ Text string }
 		Next  string `json:"next_cursor"`
 	}
 	if err := json.Unmarshal([]byte(eve.ok("", "show", "/workspace/x", "--by=@ann", "--full", "--json").out), &got); err != nil || len(got.Items) < 2 || strings.TrimSpace(got.Items[1].Text) != text(5) || got.Next == "" {
 		t.Errorf("as JSON: %d items, %v", len(got.Items), err)
+	}
+}
+
+// "show <number> --full" has what lies in the item whole too, until the page is full, then the command for the rest.
+func TestShow_fullInside(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	text := func(i int) string {
+		return strings.Repeat(fmt.Sprintf("a line of number %d\n", i), 500) + fmt.Sprintf("the end of %d.", i)
+	}
+	last := ann.post("/workspace/x", "a short one", "in two\nlines")
+	eve.ok("fine", "reply", last)
+	for i := range 4 {
+		ann.ok(text(10+i), "reply", last)
+	}
+	ann.ok("", "show", last).says("whole: `grelot show ").silent("the end of 10.")
+	r, all := ann.ok("", "show", last, "--full").says("  | in two\n  | lines", "  | fine", "the end of 10."), ""
+	for all = r.out; strings.Contains(r.out, "The next ones: "); all += r.out {
+		r = ann.shell(r.id("The next ones: `([^`]+--full[^`]+)`")).ends(0)
+	}
+	for i := 10; i < 14; i++ {
+		if n := strings.Count(all, fmt.Sprintf("the end of %d.", i)); n != 1 {
+			t.Errorf("number %d is there %d times in the item it lies in", i, n)
+		}
+	}
+	var opened struct {
+		Inside []struct{ Text string }
+		Next   int
+	}
+	if err := json.Unmarshal([]byte(ann.ok("", "show", last, "--full", "--json").out), &opened); err != nil || len(opened.Inside) < 2 || strings.TrimSpace(opened.Inside[1].Text) != text(10) || opened.Next == 0 {
+		t.Errorf("as JSON there are %d in it, and then %d, %v", len(opened.Inside), opened.Next, err)
 	}
 }
 
@@ -475,7 +503,7 @@ func TestReply(t *testing.T) {
 	_, ann, eve, joe, _ := cast(t)
 	id := ann.post("@eve,@joe", "a question", "yes or no?")
 	eve.ok("", "inbox")
-	eve.ok("yes", "reply", id).says(" answers "+id, "Cannot be woken: @ann since ")
+	eve.ok("yes", "reply", id).says(" is your answer to "+id+".", "Cannot be woken: @ann since ", "They find it with their next `grelot inbox`.")
 	ann.ok("", "inbox").says("from @eve in "+id, "answers "+id, "answers you, woke you", "| yes")
 	joe.ok("", "inbox").says("# a question")
 	ann.ok("one thing more", "reply", id).says("@eve", "@joe")

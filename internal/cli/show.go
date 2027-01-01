@@ -50,11 +50,12 @@ func (r *run) show(ctx context.Context, args []string) error {
 		return r.showList(ctx, at, l)
 	}
 	switch {
-	case cmp.Or(*find, *since, *until, *by) != "" || *limit != listed || *full:
-		return usagef("--find, --since, --until, --by, --limit and --full look through a list: a path, '@<name>', everyone or mine")
+	case cmp.Or(*find, *since, *until, *by) != "" || *limit != listed:
+		return usagef("--find, --since, --until, --by and --limit look through a list: a path, '@<name>', everyone or mine")
 	case *folder != "":
 		return r.writeOut(ctx, at.item, *folder)
 	}
+	r.asked.full = *full
 	return r.showItem(ctx, at.item, *more)
 }
 
@@ -168,13 +169,8 @@ func (r *run) alone(i *wire.Item) {
 func (r *run) inFull(ctx context.Context, list *client.Call, p *page[wire.Item], room int) ([]byte, error) {
 	left := room
 	for n := range p.Items {
-		if i := &p.Items[n]; int(i.TextBytes) > len(i.Text) {
-			c, got := get(itemPath(int64(i.ID)), "limit", "1"), wire.Shown{}
-			c.Passive = true
-			if _, err := r.ask(ctx, c, &got); err != nil {
-				return nil, err
-			}
-			i.Text = got.Item.Text
+		if err := r.fill(ctx, &p.Items[n]); err != nil {
+			return nil, err
 		}
 		if left -= r.length(func(r *run) { r.alone(&p.Items[n]) }); left < 0 && n > 0 {
 			list.Query.Set("limit", strconv.Itoa(n)) // which says where the rest begins
@@ -263,7 +259,18 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 		c.Query.Set("after", n)
 	}
 	var got wire.Shown
-	err = r.answer(ctx, c, &got)
+	if r.asked.full {
+		_, err = r.ask(ctx, c, &got)
+		if err == nil {
+			err = r.insideInFull(ctx, &got, what)
+		}
+		if err == nil && r.asJSON {
+			return r.outJSON(&got)
+		}
+		r.status(got.Status)
+	} else {
+		err = r.answer(ctx, c, &got)
+	}
 	if err != nil {
 		return err
 	}
@@ -272,6 +279,53 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	}
 	r.shows(&got, what, from)
 	return err
+}
+
+// fill puts the whole text into an item that has only its beginning.
+func (r *run) fill(ctx context.Context, i *wire.Item) error {
+	if int(i.TextBytes) <= len(i.Text) {
+		return nil
+	}
+	c, got := get(itemPath(int64(i.ID)), "limit", "1"), wire.Shown{}
+	c.Passive = true
+	_, err := r.ask(ctx, c, &got)
+	if err == nil {
+		i.Text = got.Item.Text
+	}
+	return err
+}
+
+// insideInFull puts the whole texts into what lies in an item, as many as have room, and ends it there.
+func (r *run) insideInFull(ctx context.Context, got *wire.Shown, what string) error {
+	room := r.room()
+	switch {
+	case r.asJSON:
+		head := *got
+		head.Inside = nil
+		room -= r.length(func(r *run) { _ = r.outJSON(&head) })
+	case what != moreItem: // as shows has it
+		room /= 2
+	}
+	for n := range got.Inside {
+		i := &got.Inside[n]
+		part := i.Text
+		if err := r.fill(ctx, i); err != nil {
+			return err
+		}
+		if room -= r.length(func(r *run) { r.alone(i) }); room >= 0 {
+			continue
+		}
+		if n == 0 { // its text says itself where it goes on, which JSON cannot
+			if n = 1; r.asJSON {
+				i.Text = part
+			}
+		}
+		if n < len(got.Inside) {
+			got.Next, got.Inside = got.Inside[n-1].ID, got.Inside[:n]
+		}
+		break
+	}
+	return nil
 }
 
 // The clock where the program runs, to the thousandth of a second, since an agent can save twice within one, and with its zone: the
@@ -403,6 +457,11 @@ func (r *run) inside(got *wire.Shown, room int) {
 	next := got.Next
 	for i := range got.Inside {
 		in := &got.Inside[i]
+		if r.asked.full {
+			in.RootTitle = ""
+			r.whole(in, "", 0, room)
+			continue
+		}
 		known := ""
 		if in.Answers != 0 && in.Answers != got.Item.ID {
 			known = fmt.Sprintf(", answers %d", in.Answers)
@@ -420,7 +479,7 @@ func (r *run) inside(got *wire.Shown, room int) {
 		r.out.say("  %s", words)
 	}
 	if next != 0 {
-		r.out.say("  The next ones: %s", r.more(got.Item.ID, moreItem, int(next)))
+		r.out.say("  The next ones: %s", r.toRun("", "show", digits(int64(got.Item.ID)), map[bool]string{true: "--full"}[r.asked.full], opt("at", r.asked.then), fmt.Sprintf("--more=%s-%d", moreItem, next)))
 	}
 }
 

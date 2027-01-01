@@ -34,7 +34,7 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 	if command == wordStore {
 		b := c.Backup(func() *sqlitestore.Set { return nil })
 		if len(args) > 0 && args[0] == "backup" {
-			b.Keep = c.Kept(ctx)
+			b.Keep = store.KeepAll() // old ones go in the night, where the settings and the day after a change of them count
 		}
 		if code := storecmd.Run(ctx, b, args, stdout, stderr); code != storecmd.Done || len(args) == 0 {
 			return code

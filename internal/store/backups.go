@@ -10,7 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/settings"
@@ -59,21 +58,6 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 	return err == nil && st.MaxBytes != sqlitestore.NoLimit && st.Bytes-st.FreeBytes >= st.MaxBytes/10*9, err
 }
 
-// Kept is how many backups stay by the settings of a store that is closed, for a command that makes one. When nobody can read that,
-// or for the day after somebody has chosen fewer, all stay.
-func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
-	kept := KeepAll()
-	_ = c.look(ctx, func(ctx context.Context, sections *Settings, tx *sqlitestore.Tx) error {
-		keep, err1 := sections.backups(ctx, tx)
-		spared, err2 := settingsapi.SparedBefore(ctx, tx, sections.Backups.Name)
-		if err1 == nil && err2 == nil && spared.IsZero() {
-			kept = keep
-		}
-		return errors.Join(err1, err2)
-	})
-	return kept
-}
-
 // Chosen are the settings by which a closed store deletes something, for a command that says what counts now, and whether somebody
 // has confirmed them.
 func (c Config) Chosen(ctx context.Context) (k Keeping, b backupapi.Settings, confirmed bool, err error) {
@@ -109,42 +93,13 @@ func (c Config) look(ctx context.Context, read func(context.Context, *Settings, 
 	return db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return read(ctx, sections, tx) })
 }
 
-// backupNumbers are the fields that say how many backups of each kind stay.
-var backupNumbers = []string{"nightly", "by_hand", "by_key"}
-
 // all is more backups than anybody has.
 const all = math.MaxInt32
 
 // KeepAll has every backup stay.
 func KeepAll() map[string]backup.Keep {
-	return both(backup.Keep{Nightly: all, ByHand: all, ByKey: all})
-}
-
-// keeps is how many backups stay, for the library: all of a kind whose number is among bad, that this version no longer takes.
-func keeps(b backupapi.Settings, bad errcode.FieldErrors) map[string]backup.Keep {
-	of := func(path string, n backupapi.Kept) int {
-		switch {
-		case notTaken(bad, path):
-			return all
-		case n == 0:
-			return backup.None
-		}
-		return int(n)
-	}
-	return both(backup.Keep{Nightly: of(backupNumbers[0], b.Nightly), ByHand: of(backupNumbers[1], b.ByHand), ByKey: of(backupNumbers[2], b.ByKey)})
-}
-
-func both(k backup.Keep) map[string]backup.Keep {
+	k := backup.Keep{Nightly: all, ByHand: all, ByKey: all}
 	return map[string]backup.Keep{FileName: k, PeopleName: k}
-}
-
-// backups is how many stay by the settings, for a command. The server leaves that to the library.
-func (s *Settings) backups(ctx context.Context, q sqlitestore.Queryer) (map[string]backup.Keep, error) {
-	if ok, err := settingsapi.Confirmed(ctx, q, settingsapi.Deletes); err != nil || !ok {
-		return KeepAll(), err
-	}
-	b, bad, err := taken(ctx, q, s.Backups, backupNumbers)
-	return keeps(b, bad), err
 }
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of

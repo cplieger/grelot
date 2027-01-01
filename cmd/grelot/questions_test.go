@@ -22,7 +22,7 @@ func TestVote(t *testing.T) {
 		t.Errorf("the first line is %q", first)
 	}
 	eve.ok("", "show", "mine").says("what waits for your answer, your work", q+" @ann")
-	eve.shell("grelot reply "+q+" --choice='1 north, 2 south'").ends(0).says(" answers "+q+".", "Nobody is woken", "1 find it in their inbox")
+	eve.shell("grelot reply "+q+" --choice='1 north, 2 south'").ends(0).says(" is your answer to "+q+".", "Nobody is woken", "1 find it in their inbox")
 	eve.ok("since it is colder", "reply", q, "--choice=2 north, 4 north")
 	if first := eve.ok("", "who").first(); strings.Contains(first, "question") {
 		t.Errorf("after the answer the first line is %q", first)

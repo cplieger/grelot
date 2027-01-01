@@ -109,6 +109,7 @@ func (r *run) start(ctx context.Context, args []string) error {
 		args[0] = "version"
 	}
 	fs := r.flags()
+	r.refuseEmpty(fs)
 	if err := fs.Parse(args); err != nil {
 		return r.unknown(fs, err)
 	}
@@ -142,6 +143,7 @@ func (r *run) flags() *flag.FlagSet {
 // parse reads the options wherever they stand among args, and returns the rest in order, at
 // most this many. What stands behind -- is no option.
 func (r *run) parse(fs *flag.FlagSet, args []string, most int) ([]string, error) {
+	r.refuseEmpty(fs)
 	var rest, literal []string
 	if i := slices.Index(args, "--"); i >= 0 {
 		args, literal = args[:i], args[i+1:]
@@ -162,6 +164,9 @@ func (r *run) parse(fs *flag.FlagSet, args []string, most int) ([]string, error)
 }
 
 func (r *run) unknown(fs *flag.FlagSet, err error) error {
+	if r.empty != "" {
+		return usagef("--%s has no value: give it one, or leave it out", r.empty)
+	}
 	if errors.Is(err, flag.ErrHelp) {
 		r.out.text(manual)
 		return &exitError{exitOK}
@@ -172,6 +177,38 @@ func (r *run) unknown(fs *flag.FlagSet, err error) error {
 		return usagef("%s takes no option --%s: `grelot help` lists them", cmp.Or(fs.Name(), "grelot"), name)
 	}
 	return usagef("%s", err)
+}
+
+// given is an option whose value has to be one. An empty one is that of a variable that nobody has set, and to pass over it would do
+// something else than was asked for.
+type given struct {
+	flag.Value
+	name string
+	r    *run
+}
+
+// Set notes the option that has no value.
+func (g given) Set(v string) error {
+	if strings.Trim(v, ", \t\r\n") == "" {
+		g.r.empty = g.name
+		return errors.New("no value")
+	}
+	return g.Value.Set(v)
+}
+
+// IsBoolFlag is that of the option.
+func (g given) IsBoolFlag() bool {
+	b, ok := g.Value.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
+}
+
+// refuseEmpty has every option need a value, but for the needs of an item, which an empty one takes away.
+func (r *run) refuseEmpty(fs *flag.FlagSet) {
+	fs.VisitAll(func(f *flag.Flag) {
+		if f.Name != "needs" || r.command != cmdChange {
+			f.Value = given{f.Value, f.Name, r}
+		}
+	})
 }
 
 // list is an option that takes several values, with commas between them or given again.

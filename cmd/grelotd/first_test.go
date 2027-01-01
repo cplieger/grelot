@@ -357,9 +357,16 @@ func TestRestore_codeStillCounts(t *testing.T) {
 	r := start(t, nobody(t))
 	b := r.browser()
 	b.setUp("")
+	key := withKey(b.key("laptop"))
+	ann := r.on("", "ann")
+	ask[wire.Me](ann, "POST", "/api/register", wire.Register{Name: "ann", Description: "as it was"}, key)
 	r.stop()
 	name := saved(t, r.dir)
-	for _, does := range [][]string{{"restore", name, strings.Replace(name, "grelot-", "grelot-accounts-", 1)}, {"back"}} {
+	r = start(t, r.dir)
+	ann = ann.at(r)
+	ask[wire.Me](ann, "POST", "/api/me/change", wire.ChangeMe{Description: "changed since"}, key)
+	r.stop()
+	for i, does := range [][]string{{"restore", name, strings.Replace(name, "grelot-", "grelot-accounts-", 1)}, {"back"}} {
 		done(t, r.dir, append([]string{"store"}, does...)...)
 		r = start(t, r.dir)
 		b.url, b.client, b.who = r.url, r.browser().client, ""
@@ -372,6 +379,10 @@ func TestRestore_codeStillCounts(t *testing.T) {
 		}
 		if s := b.step("login/code", map[string]string{"ticket": first.Pending.Ticket, "code": b.code()}); s.SignedIn == nil {
 			t.Errorf("after %q the code is answered %+v", does, s)
+		}
+		want := []string{"as it was", "changed since"}[i]
+		if all := ask[page[wire.Agent]](ann.at(r), "GET", "/api/agents?name=ann", nil, key); len(all.Items) != 1 || all.Items[0].Description != want {
+			t.Errorf("after %q ann is %+v, want %q", does, all.Items, want)
 		}
 		r.stop()
 	}

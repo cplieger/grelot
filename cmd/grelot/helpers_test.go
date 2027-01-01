@@ -435,7 +435,7 @@ func (a agent) post(where, title, text string, more ...string) string {
 
 func (a agent) reply(id, text string) string {
 	a.t.Helper()
-	return a.ok(text, "reply", id).id(`(\d+) answers ` + id)
+	return a.ok(text, "reply", id).id(`(\d+) is your answer to ` + id)
 }
 
 // cast are some agents on one machine: ann, eve and joe, who works at /workspace/x, and far on

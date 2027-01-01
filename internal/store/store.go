@@ -75,8 +75,9 @@ func anew(ctx context.Context, today, tx *sqlitestore.Tx, now time.Time) error {
 	return err
 }
 
-// keysOf gives the machines the keys that they have today. One that came since the backup is there again too, with no agents. A key
-// that the backup has itself stays where it is there.
+// keysOf gives the machines the keys that they have today. One that came since the backup is there again too, with no agents, or has
+// those of the machine of its name when the backup is of another server, as in [Store.Machine]. A key that the backup has itself stays
+// where it is there.
 func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	type machine struct {
 		id, created int64
@@ -85,14 +86,26 @@ func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	all, err := sqlitestore.All(ctx, today, func(r *sql.Rows) (m machine, err error) {
 		return m, r.Scan(&m.id, &m.created, &m.name, &m.key)
 	}, "select id, created_at, name, key from machines where key is not null")
+	var since []machine
 	for _, m := range all {
 		if err != nil {
 			break
 		}
 		var known int64
-		if known, _, err = sqlitestore.One(ctx, tx, value[int64], "update or ignore machines set key = ?, name = ? where id = ? and created_at = ? returning id", m.key, m.name, m.id, m.created); err == nil && known == 0 {
-			_, err = tx.ExecContext(ctx, "insert or ignore into machines(name, key, created_at) values(?, ?, ?)", m.name, m.key, m.created)
+		if known, _, err = sqlitestore.One(ctx, tx, value[int64], "update or ignore machines set key = ?, name = ? where id = ? and created_at = ? returning id", m.key, m.name, m.id, m.created); known == 0 {
+			since = append(since, m)
 		}
+	}
+	w := work{Tx: tx}
+	for _, m := range since {
+		var there []string
+		if err == nil {
+			there, err = each[string](ctx, w, "select key from machines where key is not null")
+		}
+		if err == nil {
+			err = w.takesOver(ctx, m.key, m.name, there)
+		}
+		err = w.runIf(ctx, err, "insert or ignore into machines(name, key, created_at) values(?, ?, ?)", m.name, m.key, m.created)
 	}
 	return err
 }

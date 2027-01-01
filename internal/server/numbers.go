@@ -140,8 +140,9 @@ func troubles(look func(context.Context) ([]health.Condition, map[string][]strin
 func (s *Server) look(ctx context.Context) (all []health.Condition, ids map[string][]string, err error) {
 	all, _ = s.Conditions(ctx) // what could not be asked is a condition itself, and the round of the clock logs it
 	ids = map[string][]string{"store_file": {store.FileName, store.PeopleName}}
+	ids["settings_section"] = slices.Clone(s.ofSignIn)
 	if s.store != nil {
-		ids["settings_section"] = slices.Concat(s.store.Settings().All.Names(), s.ofSignIn)
+		ids["settings_section"] = append(ids["settings_section"], s.store.Settings().All.Names()...)
 	}
 	return all, ids, nil
 }

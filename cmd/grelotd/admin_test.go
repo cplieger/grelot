@@ -363,6 +363,11 @@ func TestTrouble_isTold(t *testing.T) {
 		r = start(t, r.dir)
 		says(t, r, ann, http.StatusOK, "store_not_open", `grelot_condition{code="store_not_open",id=""}`)
 		r.unwell("store_not_open", "grelotd store restore")
+		for _, section := range []string{"address", "factors", "stay", "reach"} { // they lie in the other file
+			if line := `grelot_condition{code="settings_invalid",id="` + section + `"} 0`; !strings.Contains(r.page(), "\n"+line+"\n") {
+				t.Errorf("the figures have no %s", line)
+			}
+		}
 		ann.at(r).refused("store_not_open", "GET", "/api/me", nil)
 		if got := r.asPerson("GET", "/api/backups/state", nil); got.status != http.StatusOK {
 			t.Errorf("the state of the backups is %d %s", got.status, got.body)
