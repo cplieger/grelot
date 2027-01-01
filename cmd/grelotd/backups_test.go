@@ -168,9 +168,7 @@ func TestStore_lost(t *testing.T) {
 			}
 			r := start(t, r.dir, plainly)
 			for _, words := range []string{"grelotd store backups", "grelotd store restore", "grelotd store reset grelot"} {
-				if !strings.Contains(r.log.String(), words) {
-					t.Errorf("the log does not name %q:\n%s", words, r.log)
-				}
+				until(t, "the log names "+words, func() bool { return strings.Contains(r.log.String(), words) }) // what is wrong is told once the ports are open
 			}
 			resp, err := http.Get(r.ops + "/healthz")
 			if err != nil {
