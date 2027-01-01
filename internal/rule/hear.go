@@ -45,6 +45,7 @@ const (
 	NeedDropped Why = "needdropped" // work of yours needs it, and it was dropped
 	Finishes    Why = "finishes"    // it is yours, and the last work in it is finished
 	Opened      Why = "opened"      // it was yours and finished, and is open again
+	Made        Why = "made"        // you wrote it, and somebody else has finished or dropped it
 	Frees       Why = "frees"       // nobody has it, and it could start
 	Unkept      Why = "unkept"      // it is unfinished, and nobody has it or anything in it
 

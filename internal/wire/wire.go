@@ -816,7 +816,7 @@ type Why string
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped", "owns", "starts", "needdone", "needdropped", "finishes", "opened", "frees", "unkept", "asks", "counted", "allanswered", "enoughanswered", "ended", "closed"}
+	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped", "owns", "starts", "needdone", "needdropped", "finishes", "opened", "made", "frees", "unkept", "asks", "counted", "allanswered", "enoughanswered", "ended", "closed"}
 }
 
 // Bytes is the length of a reason.

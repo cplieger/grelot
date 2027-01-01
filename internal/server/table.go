@@ -318,6 +318,7 @@ var areas = []httpwire.Area{
 		"`starts`: it is work of the agent, and can start now.",
 		"`needdone`, `needdropped`: work of the agent needs it, and it is done or was dropped. Without an owner whoever keeps that work hears of the second.",
 		"`finishes`, `opened`: it is work of the agent, or that it wrote, that was finished with the last work in it, or is open again.",
+		"`made`: it is work that the agent wrote, and somebody else finished or dropped it. It does not wake.",
 		"`frees`: nobody has it, and it could start for five minutes. There can be more like it at the same place.",
 		"`unkept`: it is unfinished, and nobody has it or anything in it.",
 		"`asks`: the agent is asked.",

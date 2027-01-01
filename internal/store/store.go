@@ -97,11 +97,11 @@ func keysOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 		}
 	}
 	w := work{Tx: tx}
+	there := make([]string, len(all)) // and no other key is one any more
+	for i, m := range all {
+		there[i] = m.key
+	}
 	for _, m := range since {
-		var there []string
-		if err == nil {
-			there, err = each[string](ctx, w, "select key from machines where key is not null")
-		}
 		if err == nil {
 			err = w.takesOver(ctx, m.key, m.name, there)
 		}

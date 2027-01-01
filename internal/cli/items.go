@@ -173,7 +173,11 @@ const (
 
 // more is the command that shows what an answer had no room for.
 func (r *run) more(id wire.Number, what string, from int) string {
-	return r.toRun("", "show", digits(int64(id)), opt("at", r.asked.then), fmt.Sprintf("--more=%s-%d", what, from))
+	then := ""
+	if int64(id) == r.asked.item { // what lies in it was not asked for as it was
+		then = r.asked.then
+	}
+	return r.toRun("", "show", digits(int64(id)), opt("at", then), fmt.Sprintf("--more=%s-%d", what, from))
 }
 
 func lies(i *wire.Item) string {

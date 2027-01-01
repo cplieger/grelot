@@ -193,6 +193,12 @@ func TestShow_fullInside(t *testing.T) {
 	if err := json.Unmarshal([]byte(ann.ok("", "show", last, "--full", "--json").out), &opened); err != nil || len(opened.Inside) < 2 || strings.TrimSpace(opened.Inside[1].Text) != text(10) || opened.Next == 0 {
 		t.Errorf("as JSON there are %d in it, and then %d, %v", len(opened.Inside), opened.Next, err)
 	}
+	ann.run("", "show", last, "--more=line--1").ends(2).says("--more takes only what grelot has printed")
+
+	plan := ann.post("/workspace/x", "a plan", "its text", "--doc")
+	ann.ok(strings.Repeat("a line of a long answer\n", 2000)+"the last line of it", "reply", plan)
+	rest := ann.ok("", "show", plan, "--full", "--at="+time.Now().Format(time.DateOnly)).id("lines more: `([^`]+)`")
+	ann.shell(rest).ends(0).says("a line of a long answer")
 }
 
 // One text that is longer than the tool takes stands cut in the list, with the command that shows the rest of it.

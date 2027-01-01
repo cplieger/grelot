@@ -253,3 +253,17 @@ func again(a agent, args ...string) result {
 		}
 	}
 }
+
+// "Whoever made a task hears of its end": in the inbox, in one line, once, and without being woken.
+func TestDone_makerFindsIt(t *testing.T) {
+	t.Parallel()
+	_, ann, _, _, far := cast(t)
+	id := ann.post("@far", "write the page", "It is done when the page is there.", "--task")
+	far.ok("", "take", id)
+	far.ok("", "done", id, "it is at /web").says("Done: " + id)
+	r := ann.ok("", "inbox").says(id+" @ann", "done by @far", "you made it", "write the page", "it is at /web").silent("woke you", "when the page is there")
+	if n := strings.Count(r.out, "you made it"); n != 1 {
+		t.Errorf("it is there %d times:\n%s", n, r.out)
+	}
+	ann.ok("", "inbox").says("Nothing is new")
+}

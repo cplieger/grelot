@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="60c0f06ac5f881d1">
+<meta name="document-digest" content="bbb53ba28f7233af">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5620,6 +5620,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>starts</code>: it is work of the agent, and can start now.</li>
 <li><code>needdone</code>, <code>needdropped</code>: work of the agent needs it, and it is done or was dropped. Without an owner whoever keeps that work hears of the second.</li>
 <li><code>finishes</code>, <code>opened</code>: it is work of the agent, or that it wrote, that was finished with the last work in it, or is open again.</li>
+<li><code>made</code>: it is work that the agent wrote, and somebody else finished or dropped it. It does not wake.</li>
 <li><code>frees</code>: nobody has it, and it could start for five minutes. There can be more like it at the same place.</li>
 <li><code>unkept</code>: it is unfinished, and nobody has it or anything in it.</li>
 <li><code>asks</code>: the agent is asked.</li>
@@ -13326,7 +13327,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeWhy">Shape <code>Why</code></h3>
-<p>Type: one of <code>&#34;sent&#34;</code>, <code>&#34;answered&#34;</code>, <code>&#34;named&#34;</code>, <code>&#34;keeps&#34;</code>, <code>&#34;follows&#34;</code>, <code>&#34;added&#34;</code>, <code>&#34;path&#34;</code>, <code>&#34;changed&#34;</code>, <code>&#34;takenback&#34;</code>, <code>&#34;given&#34;</code>, <code>&#34;givenon&#34;</code>, <code>&#34;moved&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;owns&#34;</code>, <code>&#34;starts&#34;</code>, <code>&#34;needdone&#34;</code>, <code>&#34;needdropped&#34;</code>, <code>&#34;finishes&#34;</code>, <code>&#34;opened&#34;</code>, <code>&#34;frees&#34;</code>, <code>&#34;unkept&#34;</code>, <code>&#34;asks&#34;</code>, <code>&#34;counted&#34;</code>, <code>&#34;allanswered&#34;</code>, <code>&#34;enoughanswered&#34;</code>, <code>&#34;ended&#34;</code>, <code>&#34;closed&#34;</code>, or a value a later version adds</p>
+<p>Type: one of <code>&#34;sent&#34;</code>, <code>&#34;answered&#34;</code>, <code>&#34;named&#34;</code>, <code>&#34;keeps&#34;</code>, <code>&#34;follows&#34;</code>, <code>&#34;added&#34;</code>, <code>&#34;path&#34;</code>, <code>&#34;changed&#34;</code>, <code>&#34;takenback&#34;</code>, <code>&#34;given&#34;</code>, <code>&#34;givenon&#34;</code>, <code>&#34;moved&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;owns&#34;</code>, <code>&#34;starts&#34;</code>, <code>&#34;needdone&#34;</code>, <code>&#34;needdropped&#34;</code>, <code>&#34;finishes&#34;</code>, <code>&#34;opened&#34;</code>, <code>&#34;made&#34;</code>, <code>&#34;frees&#34;</code>, <code>&#34;unkept&#34;</code>, <code>&#34;asks&#34;</code>, <code>&#34;counted&#34;</code>, <code>&#34;allanswered&#34;</code>, <code>&#34;enoughanswered&#34;</code>, <code>&#34;ended&#34;</code>, <code>&#34;closed&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeWithdraw">Shape <code>Withdraw</code></h3>
 <p>A member not listed here is refused.</p>
 <table>

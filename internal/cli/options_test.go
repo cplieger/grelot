@@ -21,11 +21,12 @@ func TestOptions_empty(t *testing.T) {
 		cmdTake: nil, cmdGive: nil, cmdDone: nil, "drop": nil, "follow": {"stop"}, "watch": {"door"}, "update": {"check", "downgrade"}, "version": nil,
 	}
 	known := map[string]bool{"hooks": true} // a hook of a tool never fails, whatever stands there
+	e, _, errs := env(t, "http://127.0.0.1:9")
 	for command, its := range options {
 		for _, option := range append(slices.Clone(everywhere), its...) {
 			known[option] = true
-			for _, empty := range []string{"", " "} {
-				e, _, errs := env(t, "http://127.0.0.1:9")
+			for _, empty := range []string{"", " ", "\u00a0"} {
+				errs.Reset()
 				args := []string{command, "--" + option + "=" + empty}
 				if command == "" {
 					args = args[1:]

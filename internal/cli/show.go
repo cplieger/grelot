@@ -247,9 +247,10 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	what, n, _ := strings.Cut(more, "-")
 	from, err := strconv.Atoi(cmp.Or(n, "0"))
-	if err != nil || more != "" && what != moreLine && what != moreItem {
+	if err != nil || from < 0 || more != "" && what != moreLine && what != moreItem {
 		return usagef("--more takes only what grelot has printed there")
 	}
+	r.asked.full = r.asked.full && what != moreLine // the rest of its own text is all there is then
 	then, err := r.then()
 	if err != nil {
 		return err

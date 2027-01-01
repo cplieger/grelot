@@ -211,7 +211,23 @@ func (w work) byItself(ctx context.Context, v *wave, id int64, what string, why 
 	if err == nil && (why == rule.Finishes || !v.posted.wakes(keeper)) {
 		_, err = w.hears(ctx, v, id, keeper, why)
 	}
+	if err == nil && why == rule.Finishes {
+		err = w.madeIt(ctx, v, id)
+	}
 	return err
+}
+
+// madeIt has the agent that wrote work find its end in the inbox, when somebody else has finished or dropped it. Where it has not read
+// yet why else it hears of it, that is enough: it sees the item as it is then.
+func (w work) madeIt(ctx context.Context, v *wave, id int64) error {
+	var author rule.Who
+	var known bool
+	_, err := scanned(ctx, w, []any{&author.Agent, &author.Helper, &known}, `select author, helper, exists(select 1 from news
+		where item = items.id and agent = items.author and printed_at is null) from items where id = ?`, id)
+	if err != nil || known || v.tree[id] || author.Agent == rule.User || v.by.Is(author) {
+		return err
+	}
+	return w.spread(ctx, v, id, []rule.News{{Agent: author.Agent, Why: rule.Made}})
 }
 
 // refresh works out anew whether these items and the work in them can start. Who hears of it is said at the end,

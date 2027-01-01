@@ -4793,6 +4793,7 @@ What is new for the agent that calls. `why` says what an item is to it\:
 - `starts`\: it is work of the agent, and can start now.
 - `needdone`, `needdropped`\: work of the agent needs it, and it is done or was dropped. Without an owner whoever keeps that work hears of the second.
 - `finishes`, `opened`\: it is work of the agent, or that it wrote, that was finished with the last work in it, or is open again.
+- `made`\: it is work that the agent wrote, and somebody else finished or dropped it. It does not wake.
 - `frees`\: nobody has it, and it could start for five minutes. There can be more like it at the same place.
 - `unkept`\: it is unfinished, and nobody has it or anything in it.
 - `asks`\: the agent is asked.
@@ -11744,7 +11745,7 @@ Members of WhichInput
 
 ### Shape `Why`
 
-Type\: one of `"sent"`, `"answered"`, `"named"`, `"keeps"`, `"follows"`, `"added"`, `"path"`, `"changed"`, `"takenback"`, `"given"`, `"givenon"`, `"moved"`, `"dropped"`, `"owns"`, `"starts"`, `"needdone"`, `"needdropped"`, `"finishes"`, `"opened"`, `"frees"`, `"unkept"`, `"asks"`, `"counted"`, `"allanswered"`, `"enoughanswered"`, `"ended"`, `"closed"`, or a value a later version adds
+Type\: one of `"sent"`, `"answered"`, `"named"`, `"keeps"`, `"follows"`, `"added"`, `"path"`, `"changed"`, `"takenback"`, `"given"`, `"givenon"`, `"moved"`, `"dropped"`, `"owns"`, `"starts"`, `"needdone"`, `"needdropped"`, `"finishes"`, `"opened"`, `"made"`, `"frees"`, `"unkept"`, `"asks"`, `"counted"`, `"allanswered"`, `"enoughanswered"`, `"ended"`, `"closed"`, or a value a later version adds
 
 ### Shape `Withdraw`
 

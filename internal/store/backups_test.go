@@ -320,6 +320,29 @@ func TestBackup_movedName(t *testing.T) {
 	}
 }
 
+// A key of then that is none any more keeps no machine for itself: the one of today with its label has the agents there.
+func TestBack_keyMadeAnew(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	ann := c.id["ann"]
+	other := newHome(t)
+	other.clock.forward(time.Hour)
+	_, err := other.Register(t.Context(), store.Session{Machine: other.machine("one"), Tool: "claude", ID: "foreign"}, store.Details{Name: "joe", Description: "works"})
+	ok(t, err)
+	name, file := other.backup(backup.ByHand)
+	backups := filepath.Join(c.dir, "backups")
+	ok(t, errors.Join(os.MkdirAll(backups, 0o700), os.WriteFile(filepath.Join(backups, name), file, 0o600)))
+	c.restore(name)
+	_, err = c.Machine(t.Context(), "key made anew", "one", keys())
+	ok(t, err)
+	c.stop()
+	ok(t, store.Back(t.Context(), store.Config{Dir: c.dir, Now: c.now, Version: "test"}))
+	c.open()
+	if a, err := c.Behind(t.Context(), nil, "key made anew", store.Session{Tool: "claude", ID: "ann"}); err != nil || a.ID != ann {
+		t.Errorf("behind the key made anew is agent %d, %v, want ann, %d", a.ID, err, ann)
+	}
+}
+
 // "`store back` takes a good earlier state": also when a key that it has came to the store of today since.
 func TestBack_sameKey(t *testing.T) {
 	t.Parallel()

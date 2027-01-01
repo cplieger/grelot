@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cplieger/grelot/internal/proctree"
 	"github.com/cplieger/grelot/internal/provider"
@@ -189,7 +190,7 @@ type given struct {
 
 // Set notes the option that has no value.
 func (g given) Set(v string) error {
-	if strings.Trim(v, ", \t\r\n") == "" {
+	if strings.TrimFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) == "" {
 		g.r.empty = g.name
 		return errors.New("no value")
 	}

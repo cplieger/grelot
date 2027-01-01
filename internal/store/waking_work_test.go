@@ -66,13 +66,19 @@ func TestWaking_work(t *testing.T) {
 			need := c.task("ann", at)
 			id := c.task("ann", at, need)
 			c.take("joe", id)
-			return finishes(c, need), map[string]string{"joe": fmt.Sprintf("needdone %d, starts %d", need, id)}
+			return finishes(c, need), map[string]string{"joe": fmt.Sprintf("needdone %d, starts %d", need, id), "ann": fmt.Sprintf("made %d quietly", need)}
+		}},
+		"who made it waits for it too, and hears once": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
+			need := c.task("ann", at)
+			id := c.task("ann", at, need)
+			c.take("ann", id)
+			return finishes(c, need), map[string]string{"ann": fmt.Sprintf("needdone %d, starts %d", need, id)}
 		}},
 		"what somebody waits for is done, and that waits for more": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			need, more := c.task("ann", at), c.task("ann", at)
 			id := c.task("ann", at, need, more)
 			c.take("joe", id)
-			return finishes(c, need), map[string]string{"joe": fmt.Sprint("needdone ", need)}
+			return finishes(c, need), map[string]string{"joe": fmt.Sprint("needdone ", need), "ann": fmt.Sprintf("made %d quietly", need)}
 		}},
 		"what a work item waits for is done: who has something in it can start": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			need := c.task("ann", at)
@@ -80,28 +86,28 @@ func TestWaking_work(t *testing.T) {
 			id := c.task("ann", in(w))
 			c.take("far", w)
 			c.take("joe", id)
-			return finishes(c, need), map[string]string{"joe": fmt.Sprint("starts ", id), "far": fmt.Sprintf("needdone %d, starts %d", need, w)}
+			return finishes(c, need), map[string]string{"joe": fmt.Sprint("starts ", id), "far": fmt.Sprintf("needdone %d, starts %d", need, w), "ann": fmt.Sprintf("made %d quietly", need)}
 		}},
-		"what nobody has waits for it: nobody hears": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
+		"what nobody has waits for it: only who made it hears": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			need := c.task("ann", at)
 			c.task("ann", at, need)
-			return finishes(c, need), nil
+			return finishes(c, need), map[string]string{"ann": fmt.Sprintf("made %d quietly", need)}
 		}},
 		"what somebody needs is dropped": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			need := c.task("ann", at)
 			c.take("joe", c.task("ann", at, need))
-			return drops(c, need), map[string]string{"joe": fmt.Sprint("needdropped ", need)}
+			return drops(c, need), map[string]string{"joe": fmt.Sprint("needdropped ", need), "ann": fmt.Sprintf("made %d quietly", need)}
 		}},
 		"what is needed by work that nobody has is dropped: who wrote that": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			need := c.task("far", at)
 			c.task("ann", at, need)
-			return drops(c, need), map[string]string{"ann": fmt.Sprint("needdropped ", need)}
+			return drops(c, need), map[string]string{"ann": fmt.Sprint("needdropped ", need), "far": fmt.Sprintf("made %d quietly", need)}
 		}},
 		"what is needed by work that nobody has is dropped: who has what that lies in": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			need, w := c.task("far", at), c.task("ann", at)
 			c.task("ann", in(c.post("ann", in(w), "").Item.ID), need)
 			c.take("joe", w)
-			return drops(c, need), map[string]string{"joe": fmt.Sprint("needdropped ", need)}
+			return drops(c, need), map[string]string{"joe": fmt.Sprint("needdropped ", need), "far": fmt.Sprintf("made %d quietly", need)}
 		}},
 		"the last work in it is done: who has it, and who waits for it": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			w := c.task("ann", at)
@@ -109,16 +115,18 @@ func TestWaking_work(t *testing.T) {
 			id := c.task("ann", at, w)
 			c.take("joe", w)
 			c.take("far", id)
-			return finishes(c, last), map[string]string{"joe": fmt.Sprint("finishes ", w), "far": fmt.Sprintf("needdone %d, starts %d", w, id)}
+			return finishes(c, last), map[string]string{"joe": fmt.Sprint("finishes ", w), "far": fmt.Sprintf("needdone %d, starts %d", w, id), "ann": fmt.Sprintf("made %d quietly, made %d quietly", w, last)}
 		}},
 		"the last work in it is done: who wrote it, when nobody has it": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			w := c.task("ann", at)
-			return finishes(c, c.task("ann", in(w))), map[string]string{"ann": fmt.Sprint("finishes ", w)}
+			last := c.task("ann", in(w))
+			return finishes(c, last), map[string]string{"ann": fmt.Sprintf("finishes %d, made %d quietly", w, last)}
 		}},
 		"not the last": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			w := c.task("ann", at)
 			c.task("ann", in(w))
-			return finishes(c, c.task("ann", in(w))), nil
+			one := c.task("ann", in(w))
+			return finishes(c, one), map[string]string{"ann": fmt.Sprintf("made %d quietly", one)}
 		}},
 		"new work in what was finished": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			w := c.task("ann", at)
@@ -140,11 +148,13 @@ func TestWaking_work(t *testing.T) {
 				return err
 			}, map[string]string{"joe": fmt.Sprint("opened ", w), "far": fmt.Sprint("opened ", id)}
 		}},
-		"a work item is dropped, with what somebody was given in it": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
-			w := c.task("eve", at)
+		"a work item is dropped, with what is unfinished in it": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
+			w := c.task("far", at)
 			id := c.task("ann", in(w))
 			c.hand("ann", id, "joe")
-			return drops(c, w), map[string]string{"joe": fmt.Sprint("dropped ", id)}
+			c.task("joe", in(w))
+			c.done("joe", c.task("ann", in(w)))
+			return drops(c, w), map[string]string{"joe": fmt.Sprintf("dropped %d, made %d quietly", id, id+1), "far": fmt.Sprintf("made %d quietly", w), "ann": fmt.Sprintf("made %d quietly", id)}
 		}},
 		"something is said to work": {func(c *cast, at store.Where) (func(rule.Who) error, map[string]string) {
 			id := c.task("ann", at)
@@ -210,7 +220,7 @@ func TestWaking_workOfOneself(t *testing.T) {
 	c.done("eve", id)
 	p, err := c.Done(t.Context(), store.Hand{By: rule.Who{Agent: c.id["eve"], Helper: "scout"}, Item: needs[1], Result: "so"})
 	ok(t, err)
-	if want := []string{fmt.Sprint("finishes ", w)}; !slices.Equal(c.news("eve"), want) || !slices.Equal(p.Finished, []int64{w}) {
+	if want := []string{fmt.Sprint("finishes ", w), fmt.Sprintf("made %d quietly", needs[1])}; !slices.Equal(c.news("eve"), want) || !slices.Equal(p.Finished, []int64{w}) {
 		t.Errorf("her helper finishes %v, and she has to hear %v", p.Finished, want)
 	}
 }

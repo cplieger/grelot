@@ -216,6 +216,11 @@ func (r *run) showInbox(in *wire.Inbox, again bool) {
 	r.ofOthers(myself(in.Status), items)
 	for i := range in.News {
 		n := &in.News[i]
+		if n.Why == "made" { // whoever wrote it knows its words
+			line, _ := inOneLine(&n.Item, whose(&n.Item)+" · "+reason(n), 300)
+			r.out.say("%s", line)
+			continue
+		}
 		room := r.room()
 		if again && len(in.News) > 1 { // a page of before, for a tool that takes less
 			room = max(room/len(in.News), 500)
@@ -233,7 +238,7 @@ var reasons = map[wire.Why]string{
 	"changed": "changed since you had it", "takenback": "taken back since you had it", "given": "yours now",
 	"givenon": "given on by somebody else", "moved": "put somewhere else by somebody", "dropped": "dropped since you had it",
 	"owns": "it has work of yours in it", "starts": "yours, and it can start now", "needdone": "what your work needed is done", "needdropped": "dropped, and your work needs it",
-	"finishes": "the last work in it is finished", "opened": "it was finished and is open again", "frees": "free, and nobody has taken it", "unkept": "unfinished, and nobody has it",
+	"finishes": "the last work in it is finished", "opened": "it was finished and is open again", "made": "you made it", "frees": "free, and nobody has taken it", "unkept": "unfinished, and nobody has it",
 	"asks": "you are asked", "counted": "one of the answers you wait for", "allanswered": "all have answered", "enoughanswered": "as many have answered as you wanted", "ended": "its time is over", "closed": "it is closed",
 }
 

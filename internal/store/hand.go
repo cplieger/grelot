@@ -305,6 +305,9 @@ func (w work) done(ctx context.Context, n *node, h Hand) (Posted, error) {
 	if err == nil && n.State != rule.StateDone { // else it was finished with the last work in it, and has its sentence now
 		err = w.finished(ctx, v, n.id, rule.StateDone, h.Result, w.now)
 		if err == nil {
+			err = w.madeIt(ctx, v, n.id)
+		}
+		if err == nil {
 			err = w.lookedAfter(ctx, n.root)
 		}
 	}
@@ -337,6 +340,9 @@ func (w work) dropWork(ctx context.Context, n node, by rule.Who, reason string) 
 		}
 		if err == nil {
 			err = w.turned(ctx, v, p.id)
+		}
+		if err == nil {
+			err = w.madeIt(ctx, v, p.id)
 		}
 	}
 	if err == nil {
