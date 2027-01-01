@@ -26,7 +26,7 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// keyWait is how long a start waits for the server before it to let go of the key.
+// keyWait is how long a start waits for the server before it to let go of the key, and then for the look at what is sealed with it.
 const keyWait = 10 * time.Second
 
 const stageStart = "start"
@@ -52,7 +52,7 @@ func serve(ctx context.Context, c config, level *slog.LevelVar, version string) 
 // open opens what the server needs, and puts into app what runs, and what ends with it.
 func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.LevelVar, version string, restart func()) error {
 	settings := people.NewSettings(nil)
-	files := store.Config{Dir: c.dir, Key: c.keyFile, Version: version, Beside: []sqlitestore.File{settings.File()}}
+	files := store.Config{Dir: c.dir, Key: c.keyFile, Place: store.Mounts, Version: version, Beside: []sqlitestore.File{settings.File()}}
 	d, err := openStore(ctx, files)
 	if d.files != nil {
 		app.Close = append(app.Close, d.files.Close)
@@ -160,17 +160,20 @@ type ownKey struct {
 // openKey opens the key, which the first start makes. One that is gone is made anew only while nothing is sealed with it: the disk
 // it lies on can come back, and only a person knows that it does not. That of another server opens nothing and seals nothing.
 func openKey(ctx context.Context, file string, files *store.Files) (*ownKey, error) {
-	ctx, cancel := context.WithTimeout(ctx, keyWait)
+	within, cancel := context.WithTimeout(ctx, keyWait)
 	defer cancel()
 	k := &ownKey{files: files}
 	var err error
-	if k.KeyFile, err = sealed.OpenKeyFile(ctx, file); err != nil {
+	if k.KeyFile, err = sealed.OpenKeyFile(within, file); err != nil {
 		return nil, fmt.Errorf("the key in %s cannot be used: %w", filepath.Dir(file), err)
 	}
 	there := k.Sealer().KeyIDs().Current != ""
 	fits, unsure := k.fits(ctx)
+	if unsure != nil {
+		slog.Warn("key.file.unchecked", "file", file, "error", unsure.Error())
+	}
 	switch {
-	case there && unsure == nil && fits.Foreign:
+	case there && fits.Foreign: // also where another file of the store cannot be read
 		k.wrong = health.KeyFileForeign().Name
 		slog.Error("key.file.foreign", "file", file, "sealed", fits.Sealed, "detail", "This is the key of another server. Put the right file in its place and start the server again. If that is lost for good, move this one away, start the server again, and then: grelotd admin new-key.")
 	case there:
@@ -193,6 +196,8 @@ func (k *ownKey) fits(ctx context.Context) (sqlitestore.Key, error) {
 	if k.files == nil {
 		return sqlitestore.Key{}, errors.New("the store is not open")
 	}
+	ctx, cancel := context.WithTimeout(ctx, keyWait)
+	defer cancel()
 	return k.files.CheckKey(ctx, k.Sealer())
 }
 

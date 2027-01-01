@@ -64,7 +64,7 @@ var helps = map[string]string{
 
 	condKey:              keyGone,
 	condForeign:          keyForeign,
-	settings.CondInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it. The id is its section, and GET /api/settings/sections has the way to it: saving that one puts it right",
+	settings.CondInvalid: "this version does not take a stored setting any more, so nothing is deleted or refused by it. The id is its section, which GET /api/settings/sections has, or GET /api/signin/sections for reach, address, stay and factors: saving it puts it right",
 
 	sqlitestore.CondGone:     "the store is no longer in its place, so nothing is saved: bring its disk or its folder back, and do not start the server again before that. If it is lost, stop the server and take a backup back with grelotd store restore <name>",
 	sqlitestore.CondUnknown:  "nobody knows whether the last save is on the disk: look at the disk, then start the server again",

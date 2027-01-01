@@ -55,7 +55,7 @@ func (r *running) numbers() map[string]float64 {
 func TestNumbers(t *testing.T) {
 	t.Parallel()
 	r := start(t, "")
-	for _, line := range []string{`store_saves_total{file="grelot",result="saved"} [1-9]`, `store_file_bytes{file="accounts"} [1-9]`, `store_max_bytes{file="grelot"} [1-9]`, `store_disk_free_bytes [1-9]`, `backup_enabled 1`, `backup_deadline_timestamp_seconds [1-9]`} {
+	for _, line := range []string{`store_saves_total{file="grelot",result="saved"} [1-9]`, `store_file_bytes{file="accounts"} [1-9]`, `store_max_bytes{file="grelot"} [1-9]`, `store_disk_free_bytes [1-9]`, `backup_enabled 1`, `condition{code="settings_invalid",id="keeping"} 0`, `condition{code="settings_invalid",id="reach"} 0`, `condition{code="settings_invalid",id="factors"} 0`, `backup_deadline_timestamp_seconds [1-9]`} {
 		if !regexp.MustCompile(`(?m)^grelot_` + line).MatchString(r.page()) {
 			t.Errorf("a new server has no %s", line)
 		}

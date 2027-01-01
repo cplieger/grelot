@@ -4,6 +4,7 @@ package store_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -507,13 +509,49 @@ func TestEmpty_random(t *testing.T) {
 	}
 }
 
-// A night that cannot read the time zone fails, and takes nothing else with it.
+// With a time zone that this version does not take no older version goes by a wrong day. What was taken back goes all the same.
 func TestNight_noZone(t *testing.T) {
 	t.Parallel()
-	c := newCast(t)
-	c.put("insert into settings_sections(name, body, at, who, tag, was, mark) values('general', 'no json', 1, 'user', 'x', '', '')")
-	if did, err := c.Night(t.Context()); did || err == nil {
-		t.Errorf("Night() = %t, %v, want an error", did, err)
+	for name, stored := range map[string]string{"nobody can read it": "no json", "nobody knows it": `{"time_zone":"Mars/Base"}`} {
+		t.Run(name, func(t *testing.T) {
+			c := newCast(t)
+			c.edit("ann", store.Edit{Item: c.document("ann", atX, "text").ID, Text: new("another text")})
+			c.forward(40 * day)
+			c.drop("ann", c.post("ann", atX, "taken back").Item.ID)
+			c.put("insert into settings_sections(name, body, at, who, tag, was, mark) values('general', ?, 1, 'user', 'x', '', '')", stored)
+			c.forward(day)
+			if did, err := c.Night(t.Context()); err != nil || !did {
+				t.Errorf("Night() = %t, %v, want the file written anew", did, err)
+			}
+			if n := get[int](c.home, "select count(*) from versions"); n != 1 {
+				t.Errorf("there are %d older versions, want 1", n)
+			}
+			c.put("delete from settings_sections")
+			_, err := c.Night(t.Context())
+			ok(t, err)
+			if n := get[int](c.home, "select count(*) from versions"); n != 0 {
+				t.Errorf("once the zone is known there are %d older versions, want none", n)
+			}
+		})
+	}
+}
+
+// "For a day after a save with fewer, all backups stay", also for the command that makes one.
+func TestKept_dayAfterFewer(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	ok(t, h.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := h.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand = 1; return nil })
+		return err
+	}))
+	for ago, all := range map[time.Duration]bool{time.Hour: true, 25 * time.Hour: false} { // by the clock of the library
+		h.put("insert or replace into settingsapi_shorter values('backups', ?, 1)", time.Now().Add(-ago).UnixMilli())
+		h.stop()
+		n := h.config().Kept(t.Context())[store.FileName].ByHand
+		if all && n < 1000 || !all && n != 1 {
+			t.Errorf("%v after the save %d made by hand stay", ago, n)
+		}
+		h.open()
 	}
 }
 

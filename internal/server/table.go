@@ -152,6 +152,11 @@ func tableOf(s *Server, c *Config, rate httpwire.KeyLimiter) (*httpwire.Table, *
 	if err != nil {
 		return nil, nil, err
 	}
+	for _, name := range namesOf(set) {
+		if section, is := strings.CutPrefix(name, "signin."); is && strings.HasSuffix(section, ".get") {
+			s.ofSignIn = append(s.ofSignIn, strings.TrimSuffix(section, ".get"))
+		}
+	}
 	backups := s.calls.Adapter()
 	if s.needs, err = s.newNeeds(); err != nil {
 		return nil, nil, err

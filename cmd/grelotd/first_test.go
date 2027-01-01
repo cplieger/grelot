@@ -319,6 +319,29 @@ func TestKeyFile_foreign(t *testing.T) {
 		t.Errorf("the file is another one now, %v", err)
 	}
 
+	store := filepath.Join(r.dir, "sqlite-live", "grelot.db")
+	whole, err := os.ReadFile(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store, []byte("sentinel: no database any more"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = start(t, r.dir)
+	if s := signIn(r); s.Code != "auth_second_factor_unavailable" {
+		t.Errorf("beside a damaged store a code with that key is answered %+v", s)
+	}
+	b.used--
+	for _, line := range []string{`"msg":"key.file.foreign"`, `"msg":"key.file.unchecked"`} {
+		if !strings.Contains(r.log.String(), line) {
+			t.Errorf("beside a damaged store the log has no %s: %s", line, r.log)
+		}
+	}
+	r.stop()
+	if err := os.WriteFile(store, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := os.WriteFile(file, own, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -458,6 +481,9 @@ func TestFirstStart_code(t *testing.T) {
 	b = r.browser()
 	if s := b.step("state", nil); !s.Setup || !s.Token {
 		t.Fatalf("after the reset it says %+v", s)
+	}
+	if !strings.Contains(said, "grelotd admin set-address") || !strings.Contains(said, "proxies") {
+		t.Errorf("it does not say that the way to the server is gone too: %s", said)
 	}
 	lines := strings.Split(strings.TrimSpace(said), "\n")
 	b.setUp(strings.TrimSpace(lines[len(lines)-1]))

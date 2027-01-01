@@ -5,7 +5,11 @@ package main_test
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -63,5 +67,81 @@ func TestReach(t *testing.T) {
 	r.stop()
 	if got := asks(start(t, r.dir)); got != http.StatusOK {
 		t.Errorf("by its name it answers %d after a start", got)
+	}
+}
+
+// "A person trusts a proxy, and who is the visitor": through it each visitor counts for themselves, so that whoever tries passwords
+// holds up nobody else, and a sign-in works on the port without encryption, since the proxy says how the visitor came.
+func TestReach_throughAProxy(t *testing.T) {
+	r := start(t, nobody(t))
+	b := r.browser()
+	b.setUp("")
+	_, got := b.call(http.MethodGet, "/api/signin/reach", nil)
+	var stored struct {
+		Tag string `json:"tag"`
+	}
+	if err := json.Unmarshal(got, &stored); err != nil {
+		t.Fatal(err)
+	}
+	value := json.RawMessage(`{"value":{"trusted_proxies":["127.0.0.2"],"certificate_path":"","key_path":"","monitoring_names":[]}}`)
+	if status, got := b.call(http.MethodPut, "/api/signin/reach", value, "If-Match", `"`+stored.Tag+`"`); status != http.StatusOK {
+		t.Fatalf("the proxy is not saved: %d %s", status, got)
+	}
+
+	key := b.key("laptop")
+
+	plain, err := url.Parse(r.plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+	proxy := httptest.NewServer(&httputil.ReverseProxy{
+		Transport: &http.Transport{DialContext: from.DialContext, DisableKeepAlives: true},
+		Rewrite: func(p *httputil.ProxyRequest) {
+			p.SetURL(plain)
+			p.Out.Header.Set("X-Forwarded-For", p.In.Header.Get("Visitor"))
+			p.Out.Header.Set("X-Forwarded-Proto", "https")
+			p.Out.Header.Del("Visitor")
+		},
+	})
+	defer proxy.Close()
+	b.url, b.client, b.who = proxy.URL, proxy.Client(), ""
+	asks := func(visitor, user, password string) (s signIn) {
+		t.Helper()
+		_, got := b.call(http.MethodPost, "/api/auth/login/password", map[string]string{"username": user, "password": password}, "Visitor", visitor)
+		if err := json.Unmarshal(got, &s); err != nil {
+			t.Fatalf("%v in %s", err, got)
+		}
+		return s
+	}
+	const tries, another = "203.0.113.7", "203.0.113.8"
+	for range 10 {
+		asks(tries, "nobody@home.example", "sentinel, not mine")
+	}
+	if s := asks(tries, me, password); s.Code != "auth_rate_limited" && s.Code != "rate_limited" {
+		t.Errorf("after ten wrong passwords of one visitor the next try is answered %+v", s)
+	}
+	first := asks(another, me, password)
+	if first.Pending == nil {
+		t.Fatalf("another visitor is held up: %+v", first)
+	}
+	_, got = b.call(http.MethodPost, "/api/auth/login/code", map[string]string{"ticket": first.Pending.Ticket, "code": b.code()}, "Visitor", another)
+	var in signIn
+	if err := json.Unmarshal(got, &in); err != nil || in.SignedIn == nil {
+		t.Errorf("the sign-in through the proxy is answered %s, %v", got, err)
+	}
+	if !strings.Contains(r.log.String(), `"client_ip":"`+another+`"`) {
+		t.Error("the log does not have the address of the visitor")
+	}
+
+	direct := r.web.Clone()
+	direct.DialContext = from.DialContext
+	b.client = &http.Client{Transport: direct}
+	agent := []string{"Authorization", "Bearer " + key, "Grelot-Session", "claude:ann"}
+	for _, at := range []string{r.plain, r.url} {
+		b.url = at
+		if status, got := b.call(http.MethodGet, "/api/agents", nil, agent...); !strings.Contains(string(got), "auth_https_required") {
+			t.Errorf("a call of the proxy's own machine to %s, which does not say how it came, is answered %d %s", at, status, got)
+		}
 	}
 }

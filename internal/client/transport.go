@@ -165,7 +165,7 @@ var failureText = [...]string{
 	failDeadline:     "timed out",
 	failTLS:          "TLS handshake failed",
 	failUntrusted:    "this machine does not trust its certificate. Add the file tls-public/bundle.pem of the server's data folder to the trusted certificates of this machine, or the authority of the proxy in front of the server",
-	failOtherName:    "its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one",
+	failOtherName:    "its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one. If it knew this name before, look first whether the server can read its accounts: without them it knows no name",
 	failNotHome:      "it is not in your home network, and the key would go there for everybody to read. Write its address with https:// into the config file",
 	failProxyCert:    "this machine does not trust the certificate of the HTTPS proxy" + ownAuthority,
 	failDNS:          "the host name did not resolve in time",

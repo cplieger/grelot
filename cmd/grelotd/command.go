@@ -30,7 +30,7 @@ func storeCommand(command string, args []string, version string, stdout, stderr 
 		fmt.Fprintf(stderr, "grelotd: %v\n", err)
 		return storecmd.Failed
 	}
-	c := store.Config{Dir: dir, Version: version, Old: true, Beside: []sqlitestore.File{people.NewSettings(nil).File()}}
+	c := store.Config{Dir: dir, Version: version, Place: store.Mounts, Old: true, Beside: []sqlitestore.File{people.NewSettings(nil).File()}}
 	if command == wordStore {
 		b := c.Backup(func() *sqlitestore.Set { return nil })
 		if len(args) > 0 && args[0] == "backup" {
@@ -109,7 +109,12 @@ func setupCode(ctx context.Context, c store.Config, out io.Writer) error {
 	defer func() { _ = who.Close(context.WithoutCancel(ctx)) }()
 	code, err := who.AccountsReset(ctx, account.OutOfBand("cli"), 0)
 	if err == nil {
-		fmt.Fprintf(out, "Nobody can sign in any more. Start the server and set it up again with this code, which works for a day:\n%s\n", code.Reveal())
+		fmt.Fprintf(out, `Nobody can sign in any more. The name of the server, the proxies it trusts, the certificate from outside and the names for monitoring
+are gone too. Start the server, and give it the name again with grelotd admin set-address https://<name>:29250. Once you have signed
+in, set the others as docs/settings.md shows under "How the server is reached".
+Set the server up again with this code, which works for a day:
+%s
+`, code.Reveal())
 	}
 	return err
 }

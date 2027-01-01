@@ -88,6 +88,7 @@ type Server struct {
 	backups  *backup.Backups
 	files    func() *sqlitestore.Set // as they are open now
 	calls    *backupapi.Calls
+	ofSignIn []string                                            // the sections of the settings that lie beside the accounts
 	nightly  func(context.Context, func() (int, *time.Location)) // makes the backups
 	needs    *needsapi.Needs[NeedCode]
 	beat     time.Duration // from one round of the clock to the next

@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/grelot/internal/rule"
@@ -59,15 +60,16 @@ func (s *Store) Full(ctx context.Context) (bool, error) {
 }
 
 // Kept is how many backups stay by the settings of a store that is closed, for a command that makes one. When nobody can read that,
-// all stay.
+// or for the day after somebody has chosen fewer, all stay.
 func (c Config) Kept(ctx context.Context) map[string]backup.Keep {
 	kept := KeepAll()
 	_ = c.look(ctx, func(ctx context.Context, sections *Settings, tx *sqlitestore.Tx) error {
-		keep, err := sections.backups(ctx, tx)
-		if err == nil {
+		keep, err1 := sections.backups(ctx, tx)
+		spared, err2 := settingsapi.SparedBefore(ctx, tx, sections.Backups.Name)
+		if err1 == nil && err2 == nil && spared.IsZero() {
 			kept = keep
 		}
-		return err
+		return errors.Join(err1, err2)
 	})
 	return kept
 }
@@ -147,7 +149,8 @@ func (s *Settings) backups(ctx context.Context, q sqlitestore.Queryer) (map[stri
 
 // Night does once a night what makes the file smaller and leaves no words in it that are gone: it thins out the older versions of
 // documents, and writes the file anew when a message was taken back since the last time, or versions were deleted by hand. Saves
-// wait for that, some seconds in a large store, and it waits for a backup under way, however long. It says whether it did.
+// wait for that, some seconds in a large store, and it waits for a backup under way, however long. It says whether it did. With a time
+// zone that this version does not take, no version goes by a wrong day, and the rest goes by the clock of the container.
 func (s *Store) Night(ctx context.Context) (bool, error) {
 	var now time.Time
 	due := func(last maybe) bool { return !now.Before(rule.Night(last.In(now.Location()))) }
@@ -159,10 +162,14 @@ func (s *Store) Night(ctx context.Context) (bool, error) {
 			return err
 		}
 		zone, err := w.zone(ctx)
+		unknown := errors.Is(err, settings.ErrInvalid)
+		if unknown {
+			zone, err = time.Local, nil
+		}
 		if err != nil {
 			return err
 		}
-		if now = w.time().In(zone); !due(thinned) {
+		if now = w.time().In(zone); unknown || !due(thinned) {
 			return nil
 		}
 		return w.thins(ctx, zone)

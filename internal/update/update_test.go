@@ -444,7 +444,7 @@ func TestDiscoverNamesAFailureByItsClass(t *testing.T) {
 	rt := ts.Client().Transport.(*http.Transport).Clone()
 	rt.TLSClientConfig.ServerName = "grelot.test"
 	_, err := Discover(t.Context(), rt, ts.URL)
-	if want := "the server " + ts.URL + " cannot be reached: its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one"; err == nil || err.Error() != want {
+	if want := "the server " + ts.URL + " cannot be reached: its certificate does not hold for this name. On the server, `docker exec grelot /grelotd admin set-address https://<name>:29250` adds one. If it knew this name before, look first whether the server can read its accounts: without them it knows no name"; err == nil || err.Error() != want {
 		t.Errorf("error %v, want %s", err, want)
 	}
 }

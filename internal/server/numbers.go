@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -140,7 +141,7 @@ func (s *Server) look(ctx context.Context) (all []health.Condition, ids map[stri
 	all, _ = s.Conditions(ctx) // what could not be asked is a condition itself, and the round of the clock logs it
 	ids = map[string][]string{"store_file": {store.FileName, store.PeopleName}}
 	if s.store != nil {
-		ids["settings_section"] = s.store.Settings().All.Names()
+		ids["settings_section"] = slices.Concat(s.store.Settings().All.Names(), s.ofSignIn)
 	}
 	return all, ids, nil
 }

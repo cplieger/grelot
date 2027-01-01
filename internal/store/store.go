@@ -127,12 +127,69 @@ type Config struct {
 	Dir string
 	// Key is where the server has its own key, in Dir when empty. It is in no backup.
 	Key string
+	// Place is where folders for the backups are mounted, [Mounts] for a server. Empty is nowhere.
+	Place string
 	// Version is the app's.
 	Version string
 	// Beside are the files of others that open and are backed up together with the store.
 	Beside []sqlitestore.File
 	// Old takes only a store that is there: a first start is not for a command to make.
 	Old bool
+}
+
+// Mounts is where the folders lie that the backups can go to, each a mount of its own.
+const Mounts = "/backups"
+
+// afar are the names of our backups where folders for them are mounted, in which other programs can have theirs.
+func (c Config) afar() (all []string) {
+	if c.Place == "" {
+		return nil
+	}
+	own := App + "-*.db"
+	all = []string{filepath.Join(c.Place, own)}
+	mounts, _ := os.ReadDir(c.Place) // where it cannot be read, the library says so of the name above
+	for _, m := range mounts {
+		if m.IsDir() && m.Name() != "lost+found" { // each new disk has that one, closed to everybody
+			all = append(all, filepath.Join(c.Place, m.Name(), own))
+		}
+	}
+	return all
+}
+
+// shareWait is how long a folder on a share has to say what is in it.
+const shareWait = 5 * time.Second
+
+// found are the backups that are there. With an error there can be more.
+func (c Config) found(ctx context.Context) ([]string, error) {
+	type look struct {
+		err error
+		all []string
+	}
+	done := make(chan look, 1)
+	go func() { // a share that is gone can hold up whoever asks it, for ever
+		var l look
+		for _, names := range append(c.afar(), filepath.Join(c.backups(), "*.db")) {
+			dir, pattern := filepath.Split(names)
+			there, err := os.ReadDir(dir)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				l.err = errors.Join(l.err, err)
+			}
+			for _, f := range there {
+				if is, _ := filepath.Match(pattern, f.Name()); is {
+					l.all = append(l.all, filepath.Join(dir, f.Name()))
+				}
+			}
+		}
+		done <- l
+	}()
+	ctx, cancel := context.WithTimeout(ctx, shareWait)
+	defer cancel()
+	select {
+	case l := <-done:
+		return l.all, l.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("a folder for the backups does not answer: %w", ctx.Err())
+	}
 }
 
 // KeyFile is the path of the server's own key.
@@ -150,7 +207,7 @@ func (c Config) with(s *Settings) sqlitestore.Config {
 	ours.Restored = func(ctx context.Context, today, tx *sqlitestore.Tx) error { return anew(ctx, today, tx, now()) }
 	ours.WentBack = ours.Restored
 	return sqlitestore.Config{
-		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger, Signs: []string{c.KeyFile()},
+		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger, Signs: append([]string{c.KeyFile()}, c.afar()...), // a share is asked last
 		Files: append([]sqlitestore.File{{Name: FileName, Parts: []sqlitestore.Part{answers, s.All.Part(), settingsapi.Part(), needsapi.Part(), ours}}}, c.Beside...),
 	}
 }
@@ -185,8 +242,10 @@ func OpenFiles(ctx context.Context, c Config) (*Files, error) {
 	set, err := sqlitestore.Open(ctx, config)
 	if errors.Is(err, sqlitestore.ErrMissing) && !c.Old {
 		missing := err
-		if set, err = sqlitestore.Create(ctx, config); errors.Is(err, sqlitestore.ErrLost) && c.keyless() {
-			set, err = sqlitestore.CreateAnew(ctx, config) // beside backups that somebody brings along: the first setup shows them
+		if set, err = sqlitestore.Create(ctx, config); err != nil && c.keyless() { // there are backups, or nobody can tell
+			if set, err = sqlitestore.CreateAnew(ctx, config); err == nil { // the first setup shows them
+				c.saysFound(ctx)
+			}
 		}
 		if errors.Is(err, sqlitestore.ErrExists) { // the other files are there
 			err = missing
@@ -247,8 +306,21 @@ func (f *Files) Store(ctx context.Context) (*Store, error) {
 // holds says that there is something that the settings could end or remove. When nobody can read that, there is.
 func (c Config) holds(ctx context.Context, tx *sqlitestore.Tx) bool {
 	is, _, err := sqlitestore.One(ctx, tx, value[bool], "select exists(select 1 from items) or exists(select 1 from agents where id > 1)")
-	backups, unread := filepath.Glob(filepath.Join(c.backups(), "*.db"))
+	backups, unread := c.found(ctx)
 	return is || len(backups) > 0 || errors.Join(err, unread) != nil
+}
+
+// saysFound says that a store begins empty where backups of one from before lie, or can lie.
+func (c Config) saysFound(ctx context.Context) {
+	log := c.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	all, err := c.found(ctx)
+	if err != nil {
+		log = log.With("error", err.Error())
+	}
+	log.Warn("store.backups.found", "count", len(all), "files", all[:min(len(all), 10)], "detail", "The store begins empty, and backups of an earlier one are there, or a folder for them cannot be read. To have one back, stop the server and run grelotd store restore <name>, with --from=<folder> when it lies in a folder below "+Mounts+". To begin empty, make your account: the backups stay where they are.")
 }
 
 // keyless says that there is no key of a server, which makes its own once there is a store. With one the store was here, and is lost.

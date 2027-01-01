@@ -26,13 +26,10 @@ var (
 	setsBackups = inPerson
 )
 
-// place is where the folders lie that the backups can go to, each a mount of its own.
-const place = "/backups"
-
 // backupCalls are the calls for the backups of this server. restart ends it so that its start runs again.
 func (s *Server) backupCalls(c *Config, section *settings.Section[backupapi.Settings]) (*backupapi.Calls, error) {
 	return backupapi.New(backupapi.Config{
-		Backups: c.Backups, Store: c.Data.Store, Open: c.Data.Open, Dir: c.Data.Dir, Place: place, Section: section, SettingsFile: store.FileName,
+		Backups: c.Backups, Store: c.Data.Store, Open: c.Data.Open, Dir: c.Data.Dir, Place: store.Mounts, Section: section, SettingsFile: store.FileName,
 		Read: anybody, Make: anybody, Settings: setsBackups, Restore: inPerson, Setup: accesswire.SetupAccess(),
 		Who: s.whoSaves, Restart: c.Restart, Before: s.logged, Logger: s.log,
 		Zone: func() *time.Location {
