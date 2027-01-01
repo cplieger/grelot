@@ -560,6 +560,8 @@ func TestCondition_nobodyCanTell(t *testing.T) {
 		}
 		if got := say[Status](l, "ann", "GET", "/api/status", nil); !slices.ContainsFunc(got.Conditions.Conditions, func(c httpwire.Condition[ConditionCode]) bool { return c.Code == "store_limit_near" }) {
 			t.Errorf("the status no longer says it: %+v", got.Conditions)
+		} else if got.DiskFreeBytes != nil {
+			t.Errorf("the status knows of %d bytes on a disk that is gone", *got.DiskFreeBytes)
 		}
 		if near, gone := l.figure(near), l.figure(`grelot_condition{code="store_gone",id="grelot"}`); near != "1" || gone != "1" {
 			t.Errorf("without its folder the store is near its limit: %s, and gone: %s", near, gone)

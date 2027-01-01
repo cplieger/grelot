@@ -177,11 +177,14 @@ func (s *Server) stands(ctx context.Context, _ httpwire.NoParts) (out Status, er
 		if err != nil {
 			continue
 		}
-		st, err := db.State(ctx) // what it could not read is a condition, and here it is left out
+		st, err := db.State(ctx)
+		if err != nil {
+			continue
+		}
 		if st.Bytes > 0 {
 			out.Files = append(out.Files, File{Name: name, Bytes: st.Bytes, UnusedBytes: st.FreeBytes, LogBytes: st.LogBytes})
 		}
-		if err == nil || st.DiskBytes > 0 {
+		if st.Why == nil || st.DiskBytes > 0 { // else nobody could tell
 			out.DiskFreeBytes = &st.DiskBytes
 		}
 	}

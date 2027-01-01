@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -51,7 +52,7 @@ func (s *Store) Limit(mb int64) { s.db.SoftLimit(mb << 20) }
 // Full says that the store has nine tenths of the size that it may have.
 func (s *Store) Full(ctx context.Context) (bool, error) {
 	st, err := s.db.State(ctx)
-	if st.Gone {
+	if err = cmp.Or(err, st.Why); st.Gone {
 		err = sqlitestore.ErrGone
 	}
 	return err == nil && st.MaxBytes != sqlitestore.NoLimit && st.Bytes-st.FreeBytes >= st.MaxBytes/10*9, err

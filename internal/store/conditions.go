@@ -20,7 +20,7 @@ func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked
 			continue // which is a condition of the server
 		}
 		st, failed := db.State(ctx)
-		all, unasked, err = append(all, st.Conditions...), append(unasked, st.Unasked...), errors.Join(err, failed)
+		all, unasked, err = append(all, st.Conditions...), append(unasked, st.Unasked...), errors.Join(err, failed, st.Why)
 	}
 	ours, failed := s.ofSettings(ctx)
 	if failed != nil {
