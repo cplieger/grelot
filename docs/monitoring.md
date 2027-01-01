@@ -78,7 +78,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `store.backups.found` | `WARN` | the store begins empty beside backups of an earlier one, or a folder for them cannot be read. `folders` are where they lie, and `detail` says how to see them, how to bring one back and how to begin empty |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
 | `store.reset.done`, `store.reset.failed` | `INFO`, `WARN` | how `grelotd reset messages` went while the server ran |
-| `store.start_fresh.failed` | `WARN` | the store could not note that you go on with the new one, and tries again in a minute | `error` |
+| `store.start_fresh.failed` | `WARN` | the store could not note that you go on with the new one, and tries again in a minute. `error` says why |
 | `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `WARN` | the file was written anew, so that no deleted text is left in it |
 | `store.trace.failed`, `session.save.failed`, `calls.end.failed` | `WARN` | the store did not take a sign of life or the state of a session, or a call did not end cleanly when the server stopped |
 | `status.read.failed`, `line.deadline.failed` | `WARN` | a call was answered without what the store or the connection should have given |

@@ -87,9 +87,6 @@ func doorOf(p *provider.Provider, name string) (*provider.Door, error) {
 	var known []string
 	for i := range p.Doors {
 		d := &p.Doors[i]
-		if d.Transport == provider.TransportHTTP {
-			continue
-		}
 		if name == "" || d.Name == name {
 			return d, nil
 		}

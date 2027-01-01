@@ -117,7 +117,7 @@ func refusals(code string) []*client.RefusedError {
 
 func TestStands(t *testing.T) {
 	since := time.Now().Add(-14 * time.Minute)
-	door := &provider.Provider{Name: "alpha", Doors: []provider.Door{{Transport: provider.TransportHTTP}, {Transport: provider.TransportExit, Start: "run `grelot watch`"}}}
+	door := &provider.Provider{Name: "alpha", Doors: []provider.Door{{Transport: provider.TransportExit, Start: "run `grelot watch`"}}}
 	for name, c := range map[string]struct {
 		status wire.Status
 		prov   *provider.Provider

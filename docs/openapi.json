@@ -36727,7 +36727,7 @@
     },
     "/api/connections/add": {
       "post": {
-        "description": "From then on the server wakes the agents that it serves, and they need no watcher.\n\n- `template`: one of connections.get.\n- `tool`, `key`: whose sessions it wakes: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.\n- `values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.\n- `active`: false for one that is switched off.",
+        "description": "From then on the server wakes the agents that it serves, and they need no watcher.\n\n- `template`: one of connections.get.\n- `tool`, `key`: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.\n- `values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.\n- `active`: false for one that is switched off.",
         "operationId": "connections.add",
         "parameters": [
           {
@@ -37162,7 +37162,7 @@
     },
     "/api/connections/test": {
       "post": {
-        "description": "Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen: look whether the line has come.\n\n- `template`: one of connections.get.\n- `tool`, `key`: whose sessions it wakes: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.\n- `values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.\n- `connection`: the one that is stored already. An empty field counts as it is stored there.\n- `agent`: the name of an agent that it serves.\n- `outcome`: `accepted`, `again` when the tool can take it later, or `never`. `reason` is a fixed word for what stood in the way, `cause` says it more exactly, and `status` is what the tool answered, left out without an answer.",
+        "description": "Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen: look whether the line has come.\n\n- `template`: one of connections.get.\n- `tool`, `key`: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.\n- `values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.\n- `connection`: the one that is stored already. An empty field counts as it is stored there.\n- `agent`: the name of an agent that it serves.\n- `outcome`: `accepted`, `again` when the tool can take it later, or `never`. `reason` is a fixed word for what stood in the way, `cause` says it more exactly, and `status` is what the tool answered, left out without an answer.",
         "operationId": "connections.test",
         "parameters": [
           {
@@ -37989,7 +37989,7 @@
         }
       },
       "put": {
-        "description": "If-Match says from which state, by its `tag`. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.\n\n- `template`: one of connections.get.\n- `tool`, `key`: whose sessions it wakes: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.\n- `values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.",
+        "description": "If-Match says from which state, by its `tag`. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.\n\n- `template`: one of connections.get.\n- `tool`, `key`: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.\n- `values`: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.",
         "operationId": "connections.save",
         "parameters": [
           {

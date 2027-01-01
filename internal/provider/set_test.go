@@ -140,7 +140,7 @@ func TestLoadSetLayers(t *testing.T) {
 }
 
 func TestLoadSetExtends(t *testing.T) {
-	child := `{"name": "child", "extends": "base", "evidence": "unverified", "doors": [{"name": "watch", "transport": "stdout"}, {"name": "push", "transport": "http", "url": "http://receiver/x", "body": "{}"}, {"name": "tail", "transport": "exit"}], "hooks": {"stop": {"event": "Halt"}}}`
+	child := `{"name": "child", "extends": "base", "evidence": "unverified", "doors": [{"name": "watch", "transport": "stdout"}, {"name": "push", "transport": "exec", "argv": ["x"]}, {"name": "tail", "transport": "exit"}], "hooks": {"stop": {"event": "Halt"}}}`
 	s := mustSet(t, files("base", parentFile, "child", child))
 	p, err := s.Get("child")
 	if err != nil {

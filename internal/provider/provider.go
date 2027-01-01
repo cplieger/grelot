@@ -12,10 +12,8 @@ import (
 // Transport is how a door delivers a wake.
 type Transport string
 
-// The four transports. An http door runs in the server; the others run in the
-// client's watcher.
+// The three transports, each of the client's watcher.
 const (
-	TransportHTTP   Transport = "http"
 	TransportExec   Transport = "exec"
 	TransportStdout Transport = "stdout"
 	TransportExit   Transport = "exit"
@@ -108,31 +106,18 @@ type Record struct {
 // Door is one way to wake a session. Which keys beyond the common ones a door may carry
 // depends on its transport (doorKeys).
 type Door struct {
-	tmpl         *doorTemplates
-	Headers      map[string]string `json:"headers"`
-	Match        Match             `json:"match"`
-	Name         string            `json:"name"`
-	Transport    Transport         `json:"transport"`
-	Start        string            `json:"start"`
-	Asset        string            `json:"asset"`
-	Notes        string            `json:"notes"`
-	URL          string            `json:"url"`
-	Body         string            `json:"body"`
-	Line         string            `json:"line"`
-	Idle         string            `json:"idle"`
-	End          string            `json:"end"`
-	Gone         []int             `json:"gone"`
-	Argv         []string          `json:"argv"`
-	DedupeWindow time.Duration     `json:"dedupe_window"`
-	Hold         time.Duration     `json:"hold"`
-	EndExit      int               `json:"end_exit"`
-}
-
-// Match picks the identities an http door serves: those of Provider (the
-// file's own name when left out) and, when Host is set, that host label.
-type Match struct {
-	Provider string `json:"provider"`
-	Host     string `json:"host"`
+	tmpl      *doorTemplates
+	Name      string        `json:"name"`
+	Transport Transport     `json:"transport"`
+	Start     string        `json:"start"`
+	Asset     string        `json:"asset"`
+	Notes     string        `json:"notes"`
+	Line      string        `json:"line"`
+	Idle      string        `json:"idle"`
+	End       string        `json:"end"`
+	Argv      []string      `json:"argv"`
+	Hold      time.Duration `json:"hold"`
+	EndExit   int           `json:"end_exit"`
 }
 
 // Hooks holds the hook roles a host offers. A role the file leaves out is nil.

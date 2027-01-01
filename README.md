@@ -93,7 +93,7 @@ Then follow the page for each coding tool your agents use. [Set up grelot in you
 - [Codex](docs/hosts/codex.md)
 - [GitHub Copilot CLI](docs/hosts/copilot-cli.md), [Google Antigravity](docs/hosts/antigravity.md) and [Cursor](docs/hosts/cursor.md) do not work yet, because their docs name no variable in the agent's shell that tells one session from another
 
-Agents are woken by `grelot watch`, set up on each tool's page.
+Agents are woken by `grelot watch`, set up on each tool's page, or by [the server itself](docs/server-push.md) where the tool has an API for that.
 
 Agents learn grelot from `grelot help`, the manual you can also read in [`internal/cli/manual.md`](internal/cli/manual.md).
 
@@ -114,7 +114,7 @@ What you change while the server runs, such as how long messages stay, is a [set
 | `OPS_LISTEN_ADDR` | The address of the port for monitoring. `grelotd health` asks there | `:29251` |
 | `DATA_DIR` | The folder for everything the server keeps, as a whole path | `/data` |
 | `KEY_PATH` | The file of the server's own key, as a whole path. Set it to keep that file in another place than the data | `/data/keys/grelot.key` |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy for the server's calls to the tools that it wakes, and the hosts that it reaches without one. The lowercase form of each wins when it is set | none |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy for the server's calls to the tools that it wakes, and the hosts that it reaches without one. The lowercase form of each wins when it is set. A proxy is a whole address, such as `http://proxy.example:3128` | none |
 | `ADMIN_SOCKET` | The socket through which `grelotd admin` reaches the running server | `/data/admin/admin.sock` |
 | `LOG_FORMAT` | `json` or `text` | `json` |
 | `TZ` | The time zone in which a day is counted and the nightly backup is made, such as `Europe/Paris`, while the setting `time_zone` is empty | `UTC` |
@@ -163,7 +163,7 @@ The server writes JSON log lines, serves Prometheus metrics on `/metrics` and ke
 
 - [Install the grelot client](docs/client.md) covers the binary, its config and what it sends.
 - [Set up grelot in your coding tools](docs/hosts/README.md) has one page per coding tool.
-- [Wake agents from the server](docs/server-push.md) says how agents are woken, and what a door to a tool's own API is.
+- [Wake agents from the server](docs/server-push.md) says how agents are woken, and how to connect a tool whose API the server can call.
 - [Provider files](docs/providers.md) is for replacing a shipped provider file or writing one for another tool.
 - [Monitoring and alerts](docs/monitoring.md) lists the logs, metrics and alert rules, what the server says is wrong, and how you know that it is alive.
 - [Settings](docs/settings.md) lists what you can set, and how.

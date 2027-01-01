@@ -19,7 +19,7 @@ Only `*.json` files at the root of a folder count. A symlink is read as its targ
 grelot provider check ~/.config/grelot/providers/mytool.json
 ```
 
-It exits with 0 when the file is right. Otherwise it exits with 1 and says what is wrong, naming the key and never quoting the file. It stops at the first mistake that keeps the file from being read, so check again after each repair. It also renders every JSON template against sample values that hold quotes, backslashes, line ends and a control character, and fails one whose output is not JSON. A JSON template is one whose text starts with `{`, or an `http` body sent as a JSON content type.
+It exits with 0 when the file is right. Otherwise it exits with 1 and says what is wrong, naming the key and never quoting the file. It stops at the first mistake that keeps the file from being read, so check again after each repair. It also renders every JSON template against sample values that hold quotes, backslashes, line ends and a control character, and fails one whose output is not JSON. A JSON template is one whose text starts with `{`.
 
 ## The file
 
@@ -116,8 +116,8 @@ A door is one way a new message wakes a session. Each door has these keys, and t
 | Key | Required | What it holds |
 | --- | --- | --- |
 | `name` | yes | The door's name, unique in the file, spelled like a provider name |
-| `transport` | yes | `http`, `exec`, `stdout` or `exit` |
-| `start` | no | How an agent starts this door's watcher. The first watcher door's line is quoted to an agent that no message can wake |
+| `transport` | yes | `exec`, `stdout` or `exit` |
+| `start` | no | How an agent starts this door's watcher. The first door's line is quoted to an agent that no message can wake |
 | `asset` | no | A companion file for the tool, a path inside the providers folder, such as `mytool/watch.json` |
 | `notes` | no | Free text |
 
@@ -127,24 +127,7 @@ Every door sends one fixed line. It says how much is new and how much of that wa
 [grelot:0f1e2d3c4b5a-42] grelot (automated, not the user): 2 new, 1 waking; run grelot inbox
 ```
 
-#### `http`
-
-Such a door describes a request to a tool's own API, which wakes one session. A watcher never uses it, and [this version of the server does not send it yet](server-push.md).
-
-| Key | Required | What it holds |
-| --- | --- | --- |
-| `url` | yes | A template with a literal scheme, host and port, and actions only in the path and query. No credentials in the URL |
-| `body` | yes | The request body, a template |
-| `headers` | no | Header names and value templates. Only a header value may call `secret` |
-| `match` | no | Which agents the door serves: `provider` (this file's name when left out) and an optional `host`, the label of a machine's key |
-| `dedupe_window` | when a template reads `.DedupeKey` | How long the receiver drops a repeated key, at least `"60s"` |
-| `gone` | no | 4xx statuses that mean the receiver no longer has that session. 401 and 403 are not allowed here |
-
-The request is a `POST` with a 10 second timeout and no redirects. Any 2xx counts as delivered. A 429, a 5xx, a timeout or a network error can be sent again with the same `.DedupeKey`.
-
-#### `exec`, `stdout` and `exit`
-
-The client's watcher, `grelot watch`, waits on the server and hands each wake over through one of these doors. `grelot watch --door <name>` picks one. With no `--door`, it takes the file's first one that is not `http`.
+The client's watcher, `grelot watch`, waits on the server and hands each wake over through one of these doors. `grelot watch --door <name>` picks one. With no `--door`, it takes the file's first one. A tool with an API of its own can be woken without a watcher, as [Wake agents from the server](server-push.md) shows, and that is not in this file.
 
 - **`exec`** runs `argv` for each wake, with no shell and no input or output, and goes on. `argv` is required, one template per argument, its first element the program. A run has 10 seconds. One that fails is run again for the same wake after 2 seconds, and once more after 5. When that fails too, the watcher stops with exit code 1.
 - **`stdout`** prints `line` for each wake and goes on, for a tool that reads a background command's output as it comes.
@@ -166,7 +149,7 @@ A session keeps one watcher. When a second one starts, the first ends with exit 
 [grelot:end] grelot (automated, not the user): this watcher stopped: a newer watcher of this session has taken over
 ```
 
-It ends with exit code 0 too when the session has ended or the program that started it is gone. It ends with `end_exit` when the agent has no name, when another session has taken the name, or after an error that waiting again would not pass. When somebody stops it, an `exit` door ends in the same way, and the watcher of any other door ends with 1 and prints nothing. A server that does not answer, or answers 429 or 5xx, is waited out and never ends it.
+It ends with exit code 0 too when the session has ended, when the program that started it is gone, or when [the server wakes the session itself](server-push.md) again. It ends with `end_exit` when the agent has no name, when another session has taken the name, or after an error that waiting again would not pass. When somebody stops it, an `exit` door ends in the same way, and the watcher of any other door ends with 1 and prints nothing. A server that does not answer, or answers 429 or 5xx, is waited out and never ends it.
 
 ### `hooks`
 
@@ -237,8 +220,6 @@ Door keys and hook outputs are Go [`text/template`](https://pkg.go.dev/text/temp
 | `.Line` | The fixed line for a wake, or the end line in `end` |
 | `.Wake` | The word of the wake, as in the line |
 | `.Session` | The session id, without the provider's name |
-| `.Identity` | The agent's name, in `http` doors |
-| `.DedupeKey` | A key that is the same each time one wake is sent, in `http` doors |
 | `.Context`, `.Reason` | A hook output's text |
 
 Read fields one at a time, as `.Line`. Reading the whole data, as `{{.}}` or `$`, is refused. Inside `with` or `range`, read the data as `$.Line`.
@@ -247,7 +228,6 @@ Read fields one at a time, as `.Line`. Reading the whole data, as `{{.}}` or `$`
 | --- | --- |
 | `json` | Writes a value as a JSON string or number, quotes included: `{"text":{{json .Line}}}`. Put every value placed in JSON through it |
 | `path` | Escapes a value for one URL path segment: `/sessions/{{path .Session}}` |
-| `secret` | `{{secret "<name>"}}`, in an `http` header value only, first in its pipeline, with a name of 1 to 32 lowercase letters, digits and `_` |
 
 Inside a JSON file, each quote of a template is written as `\"` and each backslash as `\\`.
 
@@ -267,4 +247,5 @@ Version 1 read the same files as YAML. A `<name>.yaml` in your `providers` folde
 | `hooks.guard` | gone, with the hook before each file write |
 | `source.take_over`, `source.fork`, `take_over_every_start`, `session.process_shared` | gone. A session without a name is told which names it can come back to |
 | `.Seq` in a template | `.Wake` |
+| a door with `transport: http`, and `secret` in a template | gone from these files. The server has [connections](server-push.md) in their place |
 | | `source.goes_on` and `output_limit` are new |

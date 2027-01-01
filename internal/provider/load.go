@@ -7,20 +7,17 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/cplieger/grelot/internal/jsonfile"
 )
 
 const (
-	minDedupeWindow = 60 * time.Second
-	defaultLine     = "{{.Line}}"
-	defaultEndExit  = 1
+	defaultLine    = "{{.Line}}"
+	defaultEndExit = 1
 
 	keyName    = "name"
 	keyExtends = "extends"
@@ -30,14 +27,10 @@ const (
 	keyEndExit = "end_exit"
 	keyHold    = "hold"
 	keyIdle    = "idle"
-	keyURL     = "url"
-	keyHeaders = "headers"
 	keyOneShot = "one_shot"
 
 	keyOutputLimit = "output_limit"
 	minOutput      = 2000
-
-	keyDedupeWindow = "dedupe_window"
 
 	problemRequired  = "required"
 	problemEnvName   = "not an environment variable name"
@@ -50,12 +43,10 @@ var (
 	envNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	stdinPathRE = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
 	envRE       = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
-	headerRE    = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
 // LoadError is a provider file refused at load. Key is where in the file the
-// problem is, empty for the whole file; Problem quotes no template or header
-// value, so the error is safe to log.
+// problem is, empty for the whole file; Problem quotes no template.
 type LoadError struct {
 	Provider string
 	Key      string
@@ -80,7 +71,6 @@ var commonDoorKeys = []string{keyName, "transport", "start", "asset", "notes"}
 // doorKeys is the one list of transport keys; a key of another transport is
 // refused like an unknown one.
 var doorKeys = map[Transport]doorKey{
-	TransportHTTP:   {required: []string{keyURL, "body"}, optional: []string{"match", keyHeaders, keyDedupeWindow, "gone"}},
 	TransportExec:   {required: []string{"argv"}},
 	TransportStdout: {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
 	TransportExit:   {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
@@ -306,7 +296,7 @@ func (d *Door) check(set map[string]bool) error {
 	}
 	keys, ok := doorKeys[d.Transport]
 	if !ok {
-		return &LoadError{Key: "transport", Problem: "must be http, exec, stdout or exit"}
+		return &LoadError{Key: "transport", Problem: "must be exec, stdout or exit"}
 	}
 	for k := range set {
 		if !slices.Contains(commonDoorKeys, k) && !slices.Contains(keys.required, k) && !slices.Contains(keys.optional, k) {
@@ -321,48 +311,10 @@ func (d *Door) check(set map[string]bool) error {
 	if d.Asset != "" && (!fs.ValidPath(d.Asset) || d.Asset == ".") {
 		return &LoadError{Key: "asset", Problem: "must be a relative path inside the providers folder"}
 	}
-	switch d.Transport {
-	case TransportHTTP:
-		return d.checkHTTP(set)
-	case TransportExec:
+	if d.Transport == TransportExec {
 		return d.checkExec()
-	default:
-		return d.checkLine(set)
 	}
-}
-
-func (d *Door) checkHTTP(set map[string]bool) error {
-	if d.URL == "" {
-		return &LoadError{Key: keyURL, Problem: problemNotEmpty}
-	}
-	if d.Body == "" {
-		return &LoadError{Key: "body", Problem: problemNotEmpty}
-	}
-	if d.Match.Provider != "" && !nameRE.MatchString(d.Match.Provider) {
-		return &LoadError{Key: "match.provider", Problem: "must match " + nameRE.String()}
-	}
-	seen := map[string]string{}
-	for _, h := range slices.Sorted(maps.Keys(d.Headers)) {
-		if !headerRE.MatchString(h) {
-			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q is not a header name", h)}
-		}
-		// RFC 9110 section 5.1: names are case-insensitive, so two spellings
-		// are one header whose value would depend on map order.
-		canon := http.CanonicalHeaderKey(h)
-		if other, ok := seen[canon]; ok {
-			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q and %q differ only in case and name one header", other, h)}
-		}
-		seen[canon] = h
-	}
-	if set[keyDedupeWindow] && d.DedupeWindow < minDedupeWindow {
-		return &LoadError{Key: keyDedupeWindow, Problem: "must be at least 60s, the longest gap between two tries of one key"}
-	}
-	for i, status := range d.Gone {
-		if status < 400 || status > 499 || status == 401 || status == 403 {
-			return &LoadError{Key: fmt.Sprintf("gone[%d]", i), Problem: "must be a 4xx other than 401 and 403, which mean the door's credential"}
-		}
-	}
-	return nil
+	return d.checkLine(set)
 }
 
 func (d *Door) checkExec() error {
@@ -540,7 +492,7 @@ func firstErr(errs ...error) error {
 
 func (p *Provider) applyDefaults(doorSets []map[string]bool) {
 	for i := range p.Doors {
-		p.Doors[i].applyDefaults(p.Name, doorSets[i])
+		p.Doors[i].applyDefaults(doorSets[i])
 	}
 	for _, o := range p.Hooks.outputs() {
 		if o.Stream == "" {
@@ -555,24 +507,19 @@ type roleOutput struct {
 	key string
 }
 
-func (d *Door) applyDefaults(provider string, set map[string]bool) {
-	switch d.Transport {
-	case TransportHTTP:
-		if d.Match.Provider == "" {
-			d.Match.Provider = provider
-		}
-	case TransportStdout, TransportExit:
-		if !set[keyLine] {
-			d.Line = defaultLine
-		}
-		if !set[keyEnd] {
-			d.End = d.Line
-		}
-		if !set[keyEndExit] {
-			d.EndExit = defaultEndExit
-		}
-	case TransportExec:
-		// An exec door has no defaulted key: argv is required.
+// applyDefaults leaves an exec door as it is: its argv is required.
+func (d *Door) applyDefaults(set map[string]bool) {
+	if d.Transport == TransportExec {
+		return
+	}
+	if !set[keyLine] {
+		d.Line = defaultLine
+	}
+	if !set[keyEnd] {
+		d.End = d.Line
+	}
+	if !set[keyEndExit] {
+		d.EndExit = defaultEndExit
 	}
 }
 

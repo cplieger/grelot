@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="18f588acb1726013">
+<meta name="document-digest" content="4ce306744252c54d">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5260,7 +5260,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>From then on the server wakes the agents that it serves, and they need no watcher.</p>
 <ul>
 <li><code>template</code>: one of connections.get.</li>
-<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as <code>kiro-cli</code>, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
+<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
 <li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
 <li><code>active</code>: false for one that is switched off.</li>
 </ul>
@@ -5413,7 +5413,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>If-Match says from which state, by its <code>tag</code>. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.</p>
 <ul>
 <li><code>template</code>: one of connections.get.</li>
-<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as <code>kiro-cli</code>, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
+<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
 <li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
 </ul>
 <dl>
@@ -5476,7 +5476,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen: look whether the line has come.</p>
 <ul>
 <li><code>template</code>: one of connections.get.</li>
-<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as <code>kiro-cli</code>, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
+<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
 <li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
 <li><code>connection</code>: the one that is stored already. An empty field counts as it is stored there.</li>
 <li><code>agent</code>: the name of an agent that it serves.</li>

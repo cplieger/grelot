@@ -4489,7 +4489,7 @@ Connect a tool
 From then on the server wakes the agents that it serves, and they need no watcher.
 
 - `template`\: one of connections.get.
-- `tool`, `key`\: whose sessions it wakes\: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
+- `tool`, `key`\: whose sessions it wakes\: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
 - `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
 - `active`\: false for one that is switched off.
 
@@ -4619,7 +4619,7 @@ Change a connection
 If-Match says from which state, by its `tag`. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.
 
 - `template`\: one of connections.get.
-- `tool`, `key`\: whose sessions it wakes\: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
+- `tool`, `key`\: whose sessions it wakes\: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
 - `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
 
 Access\: a signed-in session with scope `use`
@@ -4673,7 +4673,7 @@ Test a connection
 Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen\: look whether the line has come.
 
 - `template`\: one of connections.get.
-- `tool`, `key`\: whose sessions it wakes\: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
+- `tool`, `key`\: whose sessions it wakes\: those of this tool, as agents.list names it, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
 - `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
 - `connection`\: the one that is stored already. An empty field counts as it is stored there.
 - `agent`\: the name of an agent that it serves.

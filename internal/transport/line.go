@@ -1,4 +1,4 @@
-// Package transport holds the lines that wake an agent, and what became of one that was sent.
+// Package transport holds the lines that wake an agent.
 package transport
 
 import (
