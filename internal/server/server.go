@@ -96,7 +96,6 @@ type Server struct {
 	blinked   bool // the store has not taken what the last round saved
 	version   string
 	key       func() *health.Condition
-	shut      atomic.Pointer[time.Time]                  // when nobody could sign in, by the last look
 	private   map[string]string                          // the folders that the server alone should read, by the id of their condition
 	readers   atomic.Pointer[map[string]*filesafe.Reach] // who else can, by the last look
 
@@ -133,7 +132,6 @@ func New(c Config) (*Server, error) {
 	s.secrets, s.templates.dir, s.sender = c.Secrets, c.Webhooks, webhook.NewSender(webhook.Config{UserAgent: app, Proxy: c.Proxy})
 	s.tools.changed, s.tools.all = make(chan struct{}, 1), map[int64]*tool{}
 	s.templates.load(context.Background())
-	s.comesIn()
 	s.LookAtFolders()
 	s.nightly, s.beat = c.Backups.Nights, beat
 	var err error

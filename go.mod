@@ -3,7 +3,7 @@ module github.com/cplieger/grelot
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.107
+	github.com/cplieger/access v1.0.0-dev.110
 	github.com/cplieger/access/accessdb v1.0.0-dev.4
 	github.com/cplieger/access/accesswire v1.0.0-dev.9
 	github.com/cplieger/go/apptest v1.0.0-dev.34
@@ -12,11 +12,11 @@ require (
 	github.com/cplieger/go/health/v2 v2.1.0-dev.30
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100
-	github.com/cplieger/go/httpwire v1.0.0-dev.140
+	github.com/cplieger/go/httpwire v1.0.0-dev.145
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.62
-	github.com/cplieger/go/storewire v1.0.0-dev.35
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.69
+	github.com/cplieger/go/storewire v1.0.0-dev.38
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/webhook v1.0.0-dev.15.0.20270101140617-a243b28c50f6
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109

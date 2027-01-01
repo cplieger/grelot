@@ -695,23 +695,14 @@ func TestKeyFile_health(t *testing.T) {
 			if got := l.figure(`grelot_condition{code="` + code + `",id=""}`); got != "1" {
 				t.Errorf("the figure for %s is %s", code, got)
 			}
-			l.comesIn()
 			if l.KeepsBackups() != (want == 503) {
 				t.Errorf("with %s every backup stays: %t", code, l.KeepsBackups())
 			}
-			l.keyFile.Store(nil)
-			l.comesIn()
-			time.Sleep(rule.Regret - time.Second)
-			if l.KeepsBackups() != (want == 503) {
-				t.Errorf("a day after %s was over every backup stays: %t", code, l.KeepsBackups())
-			}
-			time.Sleep(time.Second)
-			if l.KeepsBackups() {
-				t.Errorf("more than a day after %s was over every backup stays", code)
+			if l.keyFile.Store(nil); l.KeepsBackups() {
+				t.Errorf("%s is over, and the server still says that nobody can sign in", code)
 			}
 		}
 		l.unread.Store(true)
-		l.comesIn()
 		if !l.KeepsBackups() {
 			t.Error("nobody can read the accounts, and backups go")
 		}

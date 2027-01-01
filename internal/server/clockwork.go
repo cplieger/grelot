@@ -42,19 +42,12 @@ func (s *Server) Healthz() http.Handler {
 // the server goes by the key that it has.
 var noSignIn = []string{health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileOlder().Name, health.KeyFileUnusable().Name}
 
-// comesIn notes when nobody can sign in, since the accounts or the key file are away.
-func (s *Server) comesIn() {
-	if c := s.key(); s.unread.Load() || c != nil && slices.Contains(noSignIn, c.Code) {
-		s.shut.Store(new(s.now()))
-	}
-}
-
-// KeepsBackups says that nobody can sign in, or could not less than a day ago: nobody could take back then what removes a backup. Names
-// and messages go by the accounts alone and end on such a day as on every other, since the agents go on without the key, and the work
-// of one that is gone has to become free.
+// KeepsBackups says that nobody can sign in now, so nobody could take back what removes a backup. The library keeps them all for a day
+// after that too, also over a start. Names and messages go by the accounts alone and end on such a day as on every other, since the agents
+// go on without the key, and the work of one that is gone has to become free.
 func (s *Server) KeepsBackups() bool {
-	at := s.shut.Load()
-	return at != nil && s.now().Sub(*at) < rule.Regret
+	c := s.key()
+	return s.unread.Load() || c != nil && slices.Contains(noSignIn, c.Code)
 }
 
 // late says that no round has ended without a fault for three beats, also while one hangs.
@@ -126,7 +119,6 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 		return false
 	}
 	s.unread.Store(err != nil)
-	s.comesIn()
 	tells, took := err == nil, true
 	if set := s.store.Files(); inhabited && set.Lost() { // whoever makes an account has chosen to begin with nothing
 		if lost := set.StartFresh(ctx); lost != nil && ctx.Err() == nil {

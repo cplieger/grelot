@@ -297,7 +297,7 @@ func (c Config) saysFound(ctx context.Context) {
 	if err != nil {
 		log = log.With("error", err.Error())
 	}
-	log.Warn("store.backups.found", "folders", all, "detail", "The store begins empty, and backups of an earlier one are there, or a folder for them cannot be read. grelotd store backups lists them, with --from=<folder> those in a folder below "+Mounts+". To have one back, stop the server and run grelotd store restore <name>, with the same --from. To begin empty, make your account: the backups stay where they are.")
+	log.Warn("store.backups.found", "folders", all, "detail", "The store begins empty, and backups of an earlier one are there, or a folder for them cannot be read. grelotd store backups lists them, wherever they lie. To have one back, stop the server and run grelotd store restore <name>, with the --from=<folder> that the list names, if it names one. To begin empty, make your account: the backups stay where they are.")
 }
 
 // keyless says that there is no key of a server, which makes its own once there is a store. With one the store was here, and is lost.
