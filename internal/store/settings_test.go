@@ -104,7 +104,7 @@ func TestKeeping(t *testing.T) {
 	}
 	for _, days := range []int64{30, 3650, 0} {
 		want := time.Duration(days) * day
-		k.RecordDays = days
+		k.RecordDays = store.RecordDays(days)
 		c.keeps(k)
 		if got := c.ends(work); want != 0 && !got.Equal(c.now().Add(want)) || want == 0 && !got.IsZero() {
 			t.Errorf("with %d days the line ends at %v", days, got)
@@ -123,7 +123,7 @@ func TestKeeping_names(t *testing.T) {
 		hours int64
 		want  time.Duration
 	}{{20, day}, {2, day}, {720, 720 * time.Hour}} {
-		k.NameHours = x.hours
+		k.NameHours = store.NameHours(x.hours)
 		c.keeps(k)
 		if got := c.who("eve").Ends.Sub(c.now()); got != x.want {
 			t.Errorf("%d hours: the name ends in %v, want %v", x.hours, got, x.want)
@@ -323,7 +323,7 @@ func TestKeeping_namesNeverLonger(t *testing.T) {
 	c := newCast(t)
 	k := store.NewSettings().Keeping.Default()
 	for _, hours := range []int64{720, 2, 720} {
-		k.NameHours = hours
+		k.NameHours = store.NameHours(hours)
 		c.keeps(k)
 	}
 	if got := c.who("eve").Ends.Sub(c.now()); got > 720*time.Hour {
@@ -426,7 +426,7 @@ func TestKeeping_randomNames(t *testing.T) {
 			switch random.IntN(6) {
 			case 0:
 				k := store.NewSettings().Keeping.Default()
-				k.NameHours = []int64{2, 3, 24, 48, 720, 2 + random.Int64N(100)}[random.IntN(6)]
+				k.NameHours = store.NameHours([]int64{2, 3, 24, 48, 720, 2 + random.Int64N(100)}[random.IntN(6)])
 				now := time.Duration(k.NameHours) * time.Hour
 				c.keeps(k)
 				for name := range sign {

@@ -229,6 +229,43 @@ func TestSettings_shorter(t *testing.T) {
 }
 
 // Two people have the same section open, and one answer is lost on its way.
+// Each number has its least and its most, two of them 0 as well, and the log its four levels.
+func TestSettings_limits(t *testing.T) {
+	l := newSettingsLab(t)
+	defer l.end()
+	takes := func(name, field string, v any) bool {
+		now := section[map[string]any](l, name)
+		now.Value[field] = v
+		w := save(l, "user", name, now.Tag, now.Value)
+		if w.Code == http.StatusOK {
+			return true
+		}
+		if got := at(t, w); len(got) != 1 || !strings.HasPrefix(got[0], "value."+field+" ") {
+			t.Errorf("%s with %v is refused with %v", field, v, got)
+		}
+		return false
+	}
+	for field, b := range map[string]struct {
+		section     string
+		least, most int
+		none        bool
+	}{
+		"message_days": {"keeping", 1, 365, false}, "everyone_days": {"keeping", 1, 365, false}, "work_days": {"keeping", 1, 365, false}, "record_days": {"keeping", 30, 3650, true},
+		"version_days": {"keeping", 1, 365, false}, "name_hours": {"keeping", 2, 720, false}, "name_waits_days": {"keeping", 1, 30, false}, "max_mb": {"store", 100, 1_000_000, true},
+	} {
+		for v, want := range map[int]bool{-1: false, 0: b.none, b.least - 1: b.least == 1 && b.none, b.least: true, b.most: true, b.most + 1: false} {
+			if got := takes(b.section, field, v); got != want {
+				t.Errorf("%s with %d is taken: %t", field, v, got)
+			}
+		}
+	}
+	for level, want := range map[string]bool{"debug": true, "info": true, "warn": true, "error": true, "trace": false, "": false} {
+		if got := takes("log", "level", level); got != want {
+			t.Errorf("the level %q is taken: %t", level, got)
+		}
+	}
+}
+
 func TestSettings_twoAtOnce(t *testing.T) {
 	l := newSettingsLab(t)
 	defer l.end()

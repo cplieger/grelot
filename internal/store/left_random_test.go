@@ -785,7 +785,7 @@ func (p *everybody) sets() string {
 	for _, x := range []struct {
 		is     *int64
 		lo, hi int64
-	}{{&k.MessageDays, 1, 365}, {&k.EveryoneDays, 1, 365}, {&k.WorkDays, 1, 365}, {&k.RecordDays, 30, 3650}, {&k.VersionDays, 1, 365}, {&k.NameHours, 2, 720}} {
+	}{{(*int64)(&k.MessageDays), 1, 365}, {(*int64)(&k.EveryoneDays), 1, 365}, {(*int64)(&k.WorkDays), 1, 365}, {(*int64)(&k.RecordDays), 30, 3650}, {(*int64)(&k.VersionDays), 1, 365}, {(*int64)(&k.NameHours), 2, 720}} {
 		*x.is = []int64{x.lo, x.hi, *x.is, x.lo + p.Int64N(20)}[p.IntN(4)]
 	}
 	if p.IntN(4) == 0 {
