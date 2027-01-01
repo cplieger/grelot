@@ -52,7 +52,7 @@ func openCommands(path string, s *store.Store, who *people.People, srv *server.S
 	}
 	mux := http.NewServeMux()
 	mux.Handle(accessadmin.Path, accessadmin.Handler(accessadmin.Config{
-		Program: program, Accounts: who.Accounts, SetAddress: who.SetAddress, NewKey: newKey,
+		Program: program, Accounts: who.Accounts, SetAddress: who.SetAddress, AddProxy: who.AddProxy, ResetReach: who.ResetReach, NewKey: newKey,
 	}))
 	mux.HandleFunc("POST "+pathReset, func(w http.ResponseWriter, r *http.Request) {
 		uid, ours := ownersock.Peer(r.Context())

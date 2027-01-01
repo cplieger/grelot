@@ -49,6 +49,7 @@ These commands work on the Docker host while the server runs. `docker exec grelo
 | The password is lost, and you have the authenticator app | `admin temporary-password <address> --keep-keys` |
 | The phone and the recovery code are lost, or all three | `admin temporary-password <address> --reset-second-factor --keep-keys` |
 | The key file of the server is lost | `admin new-key`, see [below](#when-the-key-file-is-lost) |
+| A proxy that the server trusts, or a certificate from outside, shuts everybody out | `admin reset-reach`. It forgets every proxy, that certificate and the names for monitoring. The name of the server stays. Then give it the right proxy, as [Settings](settings.md#put-a-reverse-proxy-in-front) shows |
 | Nothing of this helps | Stop the server, and run `docker compose run --rm grelot store reset accounts`. It prints a code with which you make your account anew. Messages and work stay, and every machine needs a new key. Give each one the label that it had, and its agents go on. The name of the server, the trusted proxies, the certificate from outside and the names for monitoring are gone too. Give the name again with `admin set-address`, and the others as [Settings](settings.md#how-the-server-is-reached) shows |
 
 A temporary password works once within a day. If somebody else may know your password, leave `--keep-keys` out. Then all keys end, and new keys with the same labels give the agents back what is theirs.

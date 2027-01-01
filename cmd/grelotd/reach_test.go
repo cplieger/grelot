@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/grelot/internal/wire"
 )
 
 // The monitoring asks by a name once the person has saved it, at once and after a start too, and no key of a machine saves one. The
@@ -144,4 +146,19 @@ func TestReach_throughAProxy(t *testing.T) {
 			t.Errorf("a call of the proxy's own machine to %s, which does not say how it came, is answered %d %s", at, status, got)
 		}
 	}
+}
+
+// "For the day when nobody can open the app": one command on the server gives it its name and the proxy in front, without a sign-in. A wrong
+// proxy, here the address that everybody comes from, shuts all of them out, and a second command lets them in again.
+func TestReach_byCommand(t *testing.T) {
+	t.Parallel()
+	r := start(t, "")
+	ann := r.register("ann")
+	if said := done(t, r.dir, "admin", "set-address", "https://grelot.example.com", "--proxy", "127.0.0.1"); !strings.Contains(said, "127.0.0.1") {
+		t.Errorf("it does not name the proxy: %s", said)
+	}
+	ask[wire.Me](ann, "GET", "/api/me", nil, header{"X-Forwarded-For", "203.0.113.9"}, header{"X-Forwarded-Proto", "https"})
+	ann.refused("auth_https_required", "GET", "/api/me", nil)
+	done(t, r.dir, "admin", "reset-reach")
+	ask[wire.Me](ann, "GET", "/api/me", nil)
 }

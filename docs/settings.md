@@ -90,9 +90,13 @@ ask -H "Account-Expect: $me" -X PUT -H 'If-Match: "<tag>"' \
 
 A proxy with a certificate that your machines already trust saves you the step with the server's own certificate. Send its calls to port 29252 of the server.
 
-1. Give the server the address that your machines will use: `docker exec grelot /grelotd admin set-address https://grelot.example.com`.
-2. Save the address of the proxy in `trusted_proxies`, as the server sees it. The way through the proxy does not work before that, so [sign in](#sign-in-from-a-terminal) on the Docker host, with `url=https://localhost:29250`.
-3. See that the proxy passes on `Host`, and sends the address of the visitor in `X-Forwarded-For` and one single `X-Forwarded-Proto: https`. It has to replace what a visitor sends in that header. Without it the server takes every call for one without encryption, and answers each agent with `auth_https_required`.
+1. Give the server the address that your machines will use, and the address of the proxy as the server sees it. This needs no sign-in. The command warns you when others than the proxy come from that address too.
+
+   ```sh
+   docker exec grelot /grelotd admin set-address https://grelot.example.com --proxy 192.0.2.5
+   ```
+
+2. See that the proxy passes on `Host`, and sends the address of the visitor in `X-Forwarded-For` and one single `X-Forwarded-Proto: https`. It has to replace what a visitor sends in that header. Without it the server takes every call for one without encryption, and answers each agent with `auth_https_required`.
 
 | Proxy | What to write |
 | --- | --- |
@@ -110,6 +114,8 @@ location / {
 ```
 
 Agents that run on the machine of the proxy use the address of the proxy as well. A call from there that comes to the server directly does not say how it came, so the server refuses it.
+
+If you named a wrong address, the server may refuse everybody. `docker exec grelot /grelotd admin reset-reach` forgets every proxy, the certificate from outside and the names for monitoring. The server then answers at port 29250 as before, and you begin again at step 1.
 
 ### What a save refuses
 

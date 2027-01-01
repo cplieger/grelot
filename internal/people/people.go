@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
@@ -207,6 +208,14 @@ func (p *People) Accounts() *account.Service {
 func (p *People) SetAddress(ctx context.Context, address string) (account.RulesImpact, error) {
 	return p.set.SetAddress(ctx, p.Service, address)
 }
+
+// AddProxy trusts one more proxy in front, for a command on the server. It answers the codes of what comes with that.
+func (p *People) AddProxy(ctx context.Context, proxy string) (warns []errcode.Code, err error) {
+	return p.reach.AddProxy(ctx, proxy)
+}
+
+// ResetReach forgets every proxy, the certificate from outside and the names for monitoring, for a person whom one of them shuts out.
+func (p *People) ResetReach(ctx context.Context) error { return p.reach.Reset(ctx) }
 
 // Inhabited says that somebody has an account.
 func (p *People) Inhabited(ctx context.Context) (bool, error) {
