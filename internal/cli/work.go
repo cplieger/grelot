@@ -92,7 +92,7 @@ func (r *run) takeFree(ctx context.Context, rest []string) error {
 	id := got.Item.ID
 	r.out.say("%s", r.tookWork(got.Item))
 	r.atWork(got.AtWork)
-	look := get(itemPath(int64(id)))
+	look := get(itemPath(int64(id)), "inside", r.only(""))
 	var shown wire.Shown
 	if _, err := r.ask(ctx, look, &shown); err != nil {
 		return fmt.Errorf("%d is yours, and cannot be shown now: %s shows it (%w)", id, r.toRun("", "show", digits(int64(id))), err)
@@ -119,11 +119,17 @@ func (r *run) nothingFree(below string, got *wire.Taken) {
 }
 
 func (r *run) atWork(all []wire.Worker) {
-	words := make([]string, len(all))
-	for i, o := range all {
-		words[i] = fmt.Sprintf("@%s (%d)", o.Name, o.Item)
+	var who []string
+	on := map[string][]string{}
+	for _, o := range all {
+		if on[o.Name] == nil {
+			who = append(who, o.Name)
+		}
+		on[o.Name] = append(on[o.Name], digits(int64(o.Item)))
 	}
-	r.sayAll("Also at work there: %s.", words)
+	r.sayAll("Also at work there: %s.", each(who, func(name string) string {
+		return fmt.Sprintf("@%s (%s)", name, few(on[name]))
+	}))
 }
 
 // tookWork says of work what it is now that one has it.
@@ -182,8 +188,29 @@ func workSays(i *wire.Item) string {
 	return " It is work" + strings.Replace(standing(i), " · ", ", ", 1) + "."
 }
 
-// standing says how work stands, empty for all else.
+// few are three of them, and how many more there are.
+func few(all []string) string {
+	if n := len(all) - 3; n > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(all[:3], ", "), n)
+	}
+	return strings.Join(all, ", ")
+}
+
+// standing says how work stands, empty for all else, with since when, or the command that takes it.
 func standing(i *wire.Item) string {
+	said := inShort(i)
+	switch i.State {
+	case wire.StateFree:
+		said += fmt.Sprintf(": `grelot take %d`", i.ID)
+	case wire.StateTaken:
+		said += " since " + at(i.OwnedSince)
+	case wire.StateDone, wire.StateDropped:
+		said += ", " + at(i.FinishedAt)
+	}
+	return said
+}
+
+func inShort(i *wire.Item) string {
 	switch i.State {
 	case "":
 		return ""
@@ -192,17 +219,17 @@ func standing(i *wire.Item) string {
 	case wire.StateWaiting:
 		return " · " + waitsFor(i) + whoHas(i)
 	case wire.StateFree:
-		return fmt.Sprintf(" · free: `grelot take %d`", i.ID)
+		return " · free"
 	case wire.StateGiven:
 		return " · given to @" + i.Owner + ", not begun"
 	case wire.StateTaken:
-		return " · taken by @" + i.Owner + " since " + at(i.OwnedSince)
+		return " · taken by @" + i.Owner
 	}
 	by := ", with the last work in it"
 	if i.FinishedBy != "" {
 		by = " by @" + i.FinishedBy
 	}
-	return " · " + string(i.State) + by + ", " + at(i.FinishedAt)
+	return " · " + string(i.State) + by
 }
 
 func whoHas(i *wire.Item) string {

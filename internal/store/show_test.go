@@ -256,6 +256,78 @@ func TestList_within(t *testing.T) {
 	}
 }
 
+// "What an agent wrote and has": the unfinished work comes before the documents, also what lies in others, and nothing that is finished.
+func TestList_has(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	w := c.task("ann", atX)
+	doc := func(where store.Where) int64 {
+		p, err := c.Post(t.Context(), store.New{By: c.by("eve"), Where: where, Title: "a plan", Text: "text", Document: true})
+		ok(t, err)
+		return p.Item.ID
+	}
+	plan, part, over, given := doc(atX), c.task("ann", store.Where{Inside: w}), c.task("ann", store.Where{Inside: w}), c.task("joe", store.Where{To: []string{"eve"}})
+	c.take("eve", over)
+	c.done("eve", over)
+	c.take("eve", part)
+	c.take("eve", given)
+	c.post("eve", atX, "only said")
+	for name, b := range map[string]struct {
+		reader string
+		which  store.Which
+		want   []int64
+	}{
+		"all that it has":           {"eve", store.Which{Has: "eve"}, []int64{given, part, plan}},
+		"as far as one can read it": {"ann", store.Which{Has: "eve"}, []int64{part, plan}},
+		"found":                     {"ann", store.Which{Has: "eve", Find: []string{"plan"}}, []int64{plan}},
+		"that somebody else wrote":  {"ann", store.Which{Has: "eve", By: "ann"}, []int64{part}},
+		"begun":                     {"ann", store.Which{Has: "eve", State: []rule.State{rule.StateTaken}}, []int64{part}},
+		"of one that has nothing":   {"ann", store.Which{Has: "joe"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, err := c.List(t.Context(), c.id[b.reader], b.which, store.Page{})
+			ok(t, err)
+			if !slices.Equal(ids(l.Items), b.want) || l.Total != len(b.want) {
+				t.Errorf("%v, %d in all, want %v", ids(l.Items), l.Total, b.want)
+			}
+		})
+	}
+}
+
+// What is finished can be left out of what lies in an item, with all that lies in it, and is given by itself.
+func TestShow_only(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	w := c.task("ann", atX)
+	part, open := c.task("ann", store.Where{Inside: w}), c.task("ann", store.Where{Inside: w})
+	over := c.task("ann", store.Where{Inside: part})
+	said := c.reply("eve", over, "how is it?").Item.ID
+	left, word := c.task("ann", store.Where{Inside: part}), c.reply("eve", w, "good luck").Item.ID
+	c.done("ann", over)
+	look := func(id int64, p store.Part, finished int, want ...int64) {
+		t.Helper()
+		s, err := c.Show(t.Context(), c.by("eve"), id, p)
+		ok(t, err)
+		if !slices.Equal(ids(s.Inside), want) || s.Finished != finished {
+			t.Errorf("in %d with %+v lie %v and %d that are finished, want %v and %d", id, p, ids(s.Inside), s.Finished, want, finished)
+		}
+	}
+	look(w, store.Part{}, 0, part, open, over, said, left, word)
+	look(w, store.Part{Only: store.InsideUnfinished}, 1, part, open, left, word)
+	look(w, store.Part{Only: store.InsideUnfinished, After: part, Limit: 1}, 1, open)
+	look(w, store.Part{Only: store.InsideFinished}, 0, over, said)
+	look(part, store.Part{Only: store.InsideUnfinished}, 1, left)
+	look(part, store.Part{Only: store.InsideFinished, After: over}, 0, said)
+	c.done("ann", left)
+	look(part, store.Part{Only: store.InsideUnfinished}, 0, over, said, left) // it is finished with the last in it
+	look(part, store.Part{Only: store.InsideFinished}, 0, over, said, left)
+	talk := c.post("eve", store.Where{Inside: said}, "well").Item.ID
+	look(said, store.Part{Only: store.InsideUnfinished}, 0, talk) // that it lies in finished work itself hides nothing in it
+	last := c.reply("eve", part, "the end").Item.ID
+	look(part, store.Part{Only: store.InsideFinished}, 0, over, said, left, talk)
+	look(part, store.Part{Only: store.InsideUnfinished}, 0, over, said, left, talk, last)
+}
+
 func TestShow_whoIsGone(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)

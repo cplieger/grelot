@@ -375,5 +375,5 @@ const (
 	waitingWork   = "select i.id from items i indexed by items_unbegun cross join items r on r.id = i.root where " + mineOrNobodys + noWorkIn + " and " + readable + " order by i.id limit 20"
 	waitingWorkAt = "select i.id from " + rootsIn + " cross join items i indexed by items_work on i.root = r.id where " + mineOrNobodys + noWorkIn + " and " + readable + " order by i.id limit 20"
 	workersAt     = `select a.name, i.id from items i indexed by items_begun cross join items r on r.id = i.root cross join agents a on a.id = i.owner
-		where i.state = 'open' and i.begun_at is not null and i.owner <> ?1 and (?5 = 0 or r.id = ?5) and (?2 = '' or r.path = ?2 or r.path >= ?3 and r.path < ?4) and ` + readable + ` order by i.begun_at desc, i.id limit 20`
+		where i.state = 'open' and i.begun_at is not null and i.owner <> ?1 and (?5 = 0 or r.id = ?5) and (?2 = '' or r.path = ?2 or r.path >= ?3 and r.path < ?4) and ` + readable + ` order by i.begun_at desc, i.id limit 1000`
 )

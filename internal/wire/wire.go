@@ -544,12 +544,14 @@ type ItemRef struct {
 }
 
 // ItemsQuery says which items one asks for: those at a path and below it, those that
-// were sent to an agent or to everyone, those an agent wrote, or one's own. Just one of
-// these is given.
+// were sent to an agent or to everyone, those an agent wrote or has, or one's own. Just one
+// of these is given.
 type ItemsQuery struct {
-	At       Path `json:"at,omitempty"`
-	With     Name `json:"with,omitempty"`
-	By       Name `json:"by,omitempty"`
+	At   Path `json:"at,omitempty"`
+	With Name `json:"with,omitempty"`
+	By   Name `json:"by,omitempty"`
+	// Has gives the unfinished work and the documents that an agent has.
+	Has      Name `json:"has,omitempty"`
 	Everyone bool `json:"everyone,omitempty"`
 	// Mine gives the questions that wait for one's answer, the work and the documents that one has, and then what
 	// one has written.
@@ -764,7 +766,24 @@ type ItemQuery struct {
 	Limit Limit `json:"limit,omitempty"`
 	// At asks of a document or work what it said at that time.
 	At time.Time `json:"at,omitzero"`
+	// Inside asks for what is unfinished or finished alone.
+	Inside Inside `json:"inside,omitempty"`
 }
+
+// Inside says which of the items in an item one asks for.
+type Inside string
+
+// What it can be.
+const (
+	InsideUnfinished Inside = "unfinished"
+	InsideFinished   Inside = "finished"
+)
+
+// Values lists them.
+func (Inside) Values() []string { return []string{string(InsideUnfinished), string(InsideFinished)} }
+
+// Bytes is the length of one.
+func (Inside) Bytes() (lo, hi int) { return 1, 16 }
 
 // SavedVersion is a document or work as somebody has saved it.
 type SavedVersion struct {
@@ -785,8 +804,10 @@ type Shown struct {
 	Tag    string `json:"tag"`
 	Inside []Item `json:"inside,omitempty"`
 	// Next is what to ask for After to go on, left out at the end.
-	Next    Number   `json:"next,omitempty"`
-	Readers []Reader `json:"readers,omitempty"`
+	Next Number `json:"next,omitempty"`
+	// Finished is how much finished and dropped work Inside leaves out, when only the unfinished was asked for.
+	Finished Count    `json:"finished,omitempty"`
+	Readers  []Reader `json:"readers,omitempty"`
 	// NeededBy is the unfinished work that needs it.
 	NeededBy []Number `json:"needed_by,omitempty"`
 	// Version is what was asked for with At. Its title and text stand in Item.

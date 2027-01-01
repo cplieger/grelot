@@ -217,7 +217,7 @@ func (r *run) showInbox(in *wire.Inbox, again bool) {
 	for i := range in.News {
 		n := &in.News[i]
 		if n.Why == "made" { // whoever wrote it knows its words
-			line, _ := inOneLine(&n.Item, whose(&n.Item)+" · "+reason(n), 300)
+			line, _ := inOneLine(&n.Item, wrote(&n.Item), whose(&n.Item)+" · "+reason(n), 300)
 			r.out.say("%s", line)
 			continue
 		}

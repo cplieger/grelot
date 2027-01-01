@@ -81,11 +81,11 @@ type Log struct {
 // LogLevel is how much it says.
 type LogLevel string
 
-// LevelInfo is that of the start.
-const LevelInfo LogLevel = "info"
+// levelInfo is that of the start.
+const levelInfo LogLevel = "info"
 
 // Values lists them.
-func (LogLevel) Values() []string { return []string{"debug", string(LevelInfo), "warn", "error"} }
+func (LogLevel) Values() []string { return []string{"debug", string(levelInfo), "warn", "error"} }
 
 // Bytes is the length of one.
 func (LogLevel) Bytes() (lo, hi int) { return 1, 16 }
@@ -177,7 +177,7 @@ func NewSettings() *Settings {
 			},
 		},
 		Log: &settings.Section[Log]{
-			Name: "log", Local: true, Default: func() Log { return Log{Level: LevelInfo} },
+			Name: "log", Local: true, Default: func() Log { return Log{Level: levelInfo} },
 		},
 	}
 	var err error

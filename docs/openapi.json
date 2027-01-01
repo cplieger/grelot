@@ -4111,6 +4111,13 @@
         ],
         "type": "object"
       },
+      "Inside": {
+        "enum": [
+          "unfinished",
+          "finished"
+        ],
+        "type": "string"
+      },
       "Item": {
         "additionalProperties": true,
         "properties": {
@@ -4269,38 +4276,38 @@
         "additionalProperties": true,
         "properties": {
           "everyone_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "message_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "name_hours": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 720,
+            "minimum": 2,
             "type": "integer"
           },
           "name_waits_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 30,
+            "minimum": 1,
             "type": "integer"
           },
           "record_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 3650,
+            "minimum": 0,
             "type": "integer"
           },
           "version_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "work_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           }
         },
@@ -4319,38 +4326,38 @@
         "additionalProperties": false,
         "properties": {
           "everyone_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "message_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "name_hours": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 720,
+            "minimum": 2,
             "type": "integer"
           },
           "name_waits_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 30,
+            "minimum": 1,
             "type": "integer"
           },
           "record_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 3650,
+            "minimum": 0,
             "type": "integer"
           },
           "version_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "work_days": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           }
         },
@@ -4552,7 +4559,7 @@
         "additionalProperties": true,
         "properties": {
           "level": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
@@ -4726,13 +4733,22 @@
         "additionalProperties": false,
         "properties": {
           "level": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
           "level"
         ],
         "type": "object"
+      },
+      "LogLevel": {
+        "enum": [
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ],
+        "type": "string"
       },
       "LogOrder": {
         "enum": [
@@ -7512,8 +7528,8 @@
         "additionalProperties": true,
         "properties": {
           "max_mb": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 1000000,
+            "minimum": 0,
             "type": "integer"
           }
         },
@@ -7526,8 +7542,8 @@
         "additionalProperties": false,
         "properties": {
           "max_mb": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 1000000,
+            "minimum": 0,
             "type": "integer"
           }
         },
@@ -9097,6 +9113,11 @@
       "shown": {
         "additionalProperties": true,
         "properties": {
+          "finished": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "inside": {
             "items": {
               "$ref": "#/components/schemas/Item"
@@ -38735,7 +38756,7 @@
     },
     "/api/items": {
       "get": {
-        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote and with one's own.\n\n- `at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.\n- `q`: only what has each of these words in its title or text, also what lies in other items.\n- `sort`: `-first`, the order above, or `-said`, what was said something in last before all else. Without the dash it is the other way round.\n- `counts`: `state` has the work that stands in each of these ways, also what lies in other items.\n- `by` beside another list: only what this one wrote there, also what lies in other items.\n- `state`: only work that stands in one of these ways, also what lies in other items.\n- `said_from`: only what was said from then on, or had something said to it.\n- `created_to`: only what was written until then.\n- `left`: true for what is left of work that has ended, for as long as the settings say: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.\n- `offers`: true for what the agent can do with each of them now.",
+        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote or has, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote or has and with one's own.\n\n- `at`, `with`, `by`, `has`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, the name of who has it, for its unfinished work and then its documents, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.\n- `q`: only what has each of these words in its title or text, also what lies in other items.\n- `sort`: `-first`, the order above, or `-said`, what was said something in last before all else. Without the dash it is the other way round.\n- `counts`: `state` has the work that stands in each of these ways, also what lies in other items.\n- `by` beside another list: only what this one wrote there, also what lies in other items.\n- `state`: only work that stands in one of these ways, also what lies in other items.\n- `said_from`: only what was said from then on, or had something said to it.\n- `created_to`: only what was written until then.\n- `left`: true for what is left of work that has ended, for as long as the settings say: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `q`, and its `left` says how many of them there are.\n- `offers`: true for what the agent can do with each of them now.",
         "operationId": "items.list",
         "parameters": [
           {
@@ -38799,6 +38820,17 @@
           {
             "in": "query",
             "name": "by",
+            "required": false,
+            "schema": {
+              "maxLength": 48,
+              "type": "string",
+              "x-max-bytes": 48,
+              "x-min-bytes": 2
+            }
+          },
+          {
+            "in": "query",
+            "name": "has",
             "required": false,
             "schema": {
               "maxLength": 48,
@@ -40824,7 +40856,7 @@
         }
       },
       "get": {
-        "description": "Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.\n\n- `offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.\n- `at`: a time, for what a document or work said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.\n- `user_title_at`, `user_text_at`: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.\n- `inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.\n- `next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.\n- `readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread. `gone` is true for one whose name has ended and that can no longer come back.\n- `unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.\n- `needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
+        "description": "Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.\n\n- `offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.\n- `at`: a time, for what a document or work said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.\n- `user_title_at`, `user_text_at`: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.\n- `inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.\n- `inside` in the query: `unfinished` leaves out the finished and dropped work, with what lies in it, and `finished` gives nothing else. An item that is finished itself has all of it with `unfinished` too.\n- `finished`: how much finished and dropped work `unfinished` leaves out.\n- `next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.\n- `readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread. `gone` is true for one whose name has ended and that can no longer come back.\n- `unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.\n- `needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
         "operationId": "items.get",
         "parameters": [
           {
@@ -40866,6 +40898,14 @@
               "maxLength": 35,
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inside",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Inside"
             }
           },
           {

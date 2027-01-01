@@ -71,7 +71,7 @@ func (r *run) moment(option, since string) (string, error) {
 	return r.Now().Add(-time.Duration(ago)).UTC().Format(time.RFC3339), nil
 }
 
-// showList shows what lies at a place, what was sent to everyone, or what an agent wrote and
+// showList shows what lies at a place, what was sent to everyone, or what an agent has, wrote and
 // was sent.
 func (r *run) showList(ctx context.Context, at spot, l listing) error {
 	r.asked.by = l.by
@@ -92,7 +92,7 @@ func (r *run) showList(ctx context.Context, at spot, l listing) error {
 	if l.by != "" {
 		return r.list(ctx, l.of("with", who, "sent to @"+who))
 	}
-	return r.list(ctx, l.of("by", who, "written by @"+who), l.of("with", who, "sent to @"+who))
+	return r.list(ctx, l.of("has", who, "in the hands of @"+who), l.of("by", who, "written by @"+who), l.of("with", who, "sent to @"+who))
 }
 
 type listing struct {
@@ -123,8 +123,8 @@ func before(until string) string {
 
 // list shows lists of items, a line for each. With more only the one that it belongs to.
 func (r *run) list(ctx context.Context, all ...listing) error {
-	bodies := map[string]json.RawMessage{}
-	for _, l := range all {
+	bodies, used := map[string]json.RawMessage{}, 0
+	for i, l := range all {
 		which, cursor, going := strings.Cut(l.more, ".")
 		if going && which != l.which {
 			continue
@@ -133,7 +133,7 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 		c := get("/api/items", l.which, l.what, "q", l.find, "said_from", l.since, "created_to", before(l.until), "by", l.by, "cursor", cursor, "limit", strconv.Itoa(l.limit))
 		body, err := r.ask(ctx, c, &got)
 		if err == nil && l.full {
-			l.room = r.room() / len(all) // only now it is known which tool this is
+			l.room = (r.room() - used) / (len(all) - i) // only now it is known which tool this is
 			body, err = r.inFull(ctx, c, &got, l.room)
 		}
 		if err != nil {
@@ -141,6 +141,7 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 		}
 		if bodies[l.which] = body; !r.asJSON {
 			r.status(got.Status)
+			used += r.length(func(r *run) { r.listed(l, &got) })
 			r.listed(l, &got)
 		}
 	}
@@ -199,6 +200,19 @@ func (r *run) pageJSON(p *page[wire.Item], room int) ([]byte, error) {
 	return nil, fmt.Errorf("this is longer than your tool takes as JSON, so nothing is printed. Look with %s", r.toRun("", "show", digits(int64(p.Items[0].ID))))
 }
 
+// first says what comes before all else in a list.
+func (l listing) first(items []wire.Item) string {
+	switch {
+	case l.which == wordMine:
+		return "what waits for your answer, your work, your documents and then what you have posted, "
+	case l.which == "has":
+		return "its unfinished work and then its documents, "
+	case l.which == "at" && l.find+l.by == "" && slices.ContainsFunc(items, func(i wire.Item) bool { return i.State != "" && !i.State.Finished() }):
+		return "what is unfinished work, and then all else, "
+	}
+	return ""
+}
+
 func (r *run) listed(l listing, p *page[wire.Item]) {
 	is := l.is
 	if l.find != "" {
@@ -215,21 +229,14 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 		return
 	}
 	r.ofOthers(myself(p.Status), p.Items)
-	order := "the newest first"
-	switch {
-	case l.which == wordMine:
-		order = "what waits for your answer, your work, your documents and then what you have posted, " + order
-	case l.which == "at" && l.find+l.by == "" && slices.ContainsFunc(p.Items, func(i wire.Item) bool { return i.State != "" && !i.State.Finished() }):
-		order = "what is unfinished work, and then all else, " + order
-	}
-	r.out.say("%d %s, %s:", p.Total, is, order)
+	r.out.say("%d %s, %sthe newest first:", p.Total, is, l.first(p.Items))
 	for i := range p.Items {
 		r.oneLine(&p.Items[i], map[bool]string{true: l.what}[l.which == "at"], l.room)
 	}
 	if p.NextCursor == "" {
 		return
 	}
-	place := map[string]string{"at": l.what, "by": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone, wordMine: wordMine}[l.which]
+	place := map[string]string{"at": l.what, "by": "@" + l.what, "has": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone, wordMine: wordMine}[l.which]
 	by, limit, full := "", "", map[bool]string{true: "--full"}[l.room > 0]
 	if l.by != "" {
 		by = opt("by", "@"+l.by)
@@ -242,22 +249,42 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, until, by, limit, full, more))
 }
 
+// goesOn reads what --more goes on with, and from which line or behind which item.
+func goesOn(more string) (what string, from int, err error) {
+	what, n, _ := strings.Cut(more, "-")
+	from, err = strconv.Atoi(cmp.Or(n, "0"))
+	if err != nil || from < 0 || more != "" && what != moreLine && what != moreItem && what != moreFinished {
+		err = usagef("--more takes only what grelot has printed there")
+	}
+	return what, from, err
+}
+
+// only is which of what lies in an item the server gives: as JSON all of it, as long as nobody asks for what is finished.
+func (r *run) only(what string) string {
+	switch {
+	case what == moreFinished:
+		return string(wire.InsideFinished)
+	case r.asJSON:
+		return ""
+	}
+	return string(wire.InsideUnfinished)
+}
+
 // showItem shows an item, what lies in it and who has read it. more is where to go on: at a
 // line of its text, or behind an item in it.
 func (r *run) showItem(ctx context.Context, id int64, more string) error {
-	what, n, _ := strings.Cut(more, "-")
-	from, err := strconv.Atoi(cmp.Or(n, "0"))
-	if err != nil || from < 0 || more != "" && what != moreLine && what != moreItem {
-		return usagef("--more takes only what grelot has printed there")
+	what, from, err := goesOn(more)
+	if err != nil {
+		return err
 	}
 	r.asked.full = r.asked.full && what != moreLine // the rest of its own text is all there is then
 	then, err := r.then()
 	if err != nil {
 		return err
 	}
-	c := get(itemPath(id), "at", then)
-	if what == moreItem {
-		c.Query.Set("after", n)
+	c := get(itemPath(id), "at", then, "inside", r.only(what))
+	if what != moreLine && from > 0 {
+		c.Query.Set("after", strconv.Itoa(from))
 	}
 	var got wire.Shown
 	if r.asked.full {
@@ -304,7 +331,7 @@ func (r *run) insideInFull(ctx context.Context, got *wire.Shown, what string) er
 		head := *got
 		head.Inside = nil
 		room -= r.length(func(r *run) { _ = r.outJSON(&head) })
-	case what != moreItem: // as shows has it
+	case what == "": // as shows has it
 		room /= 2
 	}
 	for n := range got.Inside {
@@ -405,37 +432,43 @@ func (r *run) asItWas(ctx context.Context, got *wire.Shown) error {
 	return nil
 }
 
+// itself prints an opened item without what lies in it, from a line of its text on, and says how much room is left.
+func (r *run) itself(got *wire.Shown, from, room int) int {
+	why := ""
+	if e := got.Item.EndsAt; e != nil {
+		why = "goes " + stamp(*e)
+	}
+	if got.Item.Left {
+		why = strings.TrimSuffix("all that is left of it, "+why, ", ")
+	}
+	if len(got.Inside) > 0 {
+		room /= 2
+	}
+	r.whole(&got.Item.Item, why, from, room)
+	title, text := got.UserTitleAt, got.UserTextAt
+	if title != nil && text != nil && title.Equal(*text) {
+		r.ofUser(got, "words", title)
+		title, text = nil, nil
+	}
+	r.ofUser(got, "title", title)
+	r.ofUser(got, "text", text)
+	for _, s := range got.UserSaid {
+		r.out.say("%s", theirs("The user said of it on "+stamp(s.At), s.Line))
+	}
+	return room
+}
+
 // shows prints an opened item, or what of it is asked for.
 func (r *run) shows(got *wire.Shown, what string, from int) {
 	r.ofOthers(myself(got.Status), append([]wire.Item{got.Item.Item}, got.Inside...))
 	room := r.room()
-	if what != moreItem {
-		why := ""
-		if e := got.Item.EndsAt; e != nil {
-			why = "goes " + stamp(*e)
-		}
-		if got.Item.Left {
-			why = strings.TrimSuffix("all that is left of it, "+why, ", ")
-		}
-		if len(got.Inside) > 0 {
-			room /= 2
-		}
-		r.whole(&got.Item.Item, why, from, room)
-		title, text := got.UserTitleAt, got.UserTextAt
-		if title != nil && text != nil && title.Equal(*text) {
-			r.ofUser(got, "words", title)
-			title, text = nil, nil
-		}
-		r.ofUser(got, "title", title)
-		r.ofUser(got, "text", text)
-		for _, s := range got.UserSaid {
-			r.out.say("%s", theirs("The user said of it on "+stamp(s.At), s.Line))
-		}
+	if what == "" || what == moreLine {
+		room = r.itself(got, from, room)
 	}
 	if what == moreLine {
 		return
 	}
-	r.inside(got, room)
+	r.inside(got, what, room)
 	r.sayAll("Needed by %s.", each(got.NeededBy, func(n wire.Number) string { return digits(int64(n)) }))
 	r.readers(got.Readers)
 	if got.Unheard && hook.NewMarks(r.ConfigDir, r.Now).First(hook.MarkFollow, r.session+" "+digits(int64(got.Item.ID))) {
@@ -450,11 +483,24 @@ func (r *run) ofUser(got *wire.Shown, what string, at *time.Time) {
 	}
 }
 
-func (r *run) inside(got *wire.Shown, room int) {
-	if len(got.Inside) == 0 {
-		return
+// handful is how many items in another stand there with all that is known of them. Of more the line is brief.
+const handful = 5
+
+// inside shows what lies in an item, what is unfinished before the number of what is not.
+func (r *run) inside(got *wire.Shown, what string, room int) {
+	brief := got.Item.Count > handful && !r.asked.full
+	more := func(what string) string {
+		return r.toRun("", "show", digits(int64(got.Item.ID)), map[bool]string{true: "--full"}[r.asked.full], opt("at", r.asked.then), "--more="+what)
 	}
-	r.out.say("In it:")
+	switch {
+	case len(got.Inside) == 0:
+	case brief && what == moreFinished:
+		r.out.say("In it, each whole with `grelot show <number>`:")
+	case brief:
+		r.out.say("In it, each whole with `grelot show <number>`, and what is free is yours with `grelot take <number>`:")
+	default:
+		r.out.say("In it:")
+	}
 	next := got.Next
 	for i := range got.Inside {
 		in := &got.Inside[i]
@@ -463,16 +509,7 @@ func (r *run) inside(got *wire.Shown, room int) {
 			r.whole(in, "", 0, room)
 			continue
 		}
-		known := ""
-		if in.Answers != 0 && in.Answers != got.Item.ID {
-			known = fmt.Sprintf(", answers %d", in.Answers)
-		}
-		known += whose(in)
-		in.RootTitle, in.LastWord = "", nil
-		words, all := inOneLine(in, known, 300)
-		if !all {
-			words, _ = inOneLine(in, known+fmt.Sprintf(" · whole: `grelot show %d`", in.ID), 300)
-		}
+		words := insideLine(in, &got.Item.Item, brief)
 		if room -= len([]rune(words)); room < 0 && i > 0 {
 			next = got.Inside[i-1].ID
 			break
@@ -480,8 +517,34 @@ func (r *run) inside(got *wire.Shown, room int) {
 		r.out.say("  %s", words)
 	}
 	if next != 0 {
-		r.out.say("  The next ones: %s", r.toRun("", "show", digits(int64(got.Item.ID)), map[bool]string{true: "--full"}[r.asked.full], opt("at", r.asked.then), fmt.Sprintf("--more=%s-%d", moreItem, next)))
+		r.out.say("  The next ones: %s", more(fmt.Sprintf("%s-%d", cmp.Or(what, moreItem), next)))
 	}
+	if n := int(got.Finished); n > 0 {
+		r.out.say("Finished or dropped in it: %d. %s lists them.", n, more(moreFinished))
+	}
+}
+
+// insideLine is an item in the list of what lies in another. A brief one leaves out what stands above the list, who wrote it and when
+// where that is as of the item it lies in, and since when it stands so.
+func insideLine(in, above *wire.Item, brief bool) string {
+	who, known, stands := wrote(in), "", whose(in)
+	if in.Answers != 0 && in.Answers != above.ID {
+		known = fmt.Sprintf(", answers %d", in.Answers)
+	}
+	if brief {
+		if who == wrote(above) {
+			who = ""
+		}
+		if in.State != "" && !in.Document {
+			stands = inShort(in) + asks(in)
+		}
+	}
+	in.RootTitle, in.LastWord = "", nil
+	words, all := inOneLine(in, who, known+stands, 300)
+	if !all && !brief {
+		words, _ = inOneLine(in, who, known+stands+fmt.Sprintf(" · whole: `grelot show %d`", in.ID), 300)
+	}
+	return words
 }
 
 func (r *run) readers(all []wire.Reader) {

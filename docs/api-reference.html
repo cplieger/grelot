@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="449eef52ccefb282">
+<meta name="document-digest" content="565658693d08f79e">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -403,6 +403,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeIdle">Shape <code>Idle</code></a></li>
 <li><a href="#shapeImported">Shape <code>Imported</code></a></li>
 <li><a href="#shapeInbox">Shape <code>Inbox</code></a></li>
+<li><a href="#shapeInside">Shape <code>Inside</code></a></li>
 <li><a href="#shapeItem">Shape <code>Item</code></a></li>
 <li><a href="#shapeItemSort">Shape <code>ItemSort</code></a></li>
 <li><a href="#shapeKeeping">Shape <code>Keeping</code></a></li>
@@ -418,6 +419,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLogClassView">Shape <code>LogClassView</code></a></li>
 <li><a href="#shapeLogEntryView">Shape <code>LogEntryView</code></a></li>
 <li><a href="#shapeLogInput">Shape <code>LogInput</code></a></li>
+<li><a href="#shapeLogLevel">Shape <code>LogLevel</code></a></li>
 <li><a href="#shapeLogOrder">Shape <code>LogOrder</code></a></li>
 <li><a href="#shapeLoginRequest">Shape <code>LoginRequest</code></a></li>
 <li><a href="#shapeMarked">Shape <code>Marked</code></a></li>
@@ -6113,6 +6115,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>at</code>: a time, for what a document or work said then. <code>version</code> says which one that is: <code>saved_at</code> and <code>saved_by</code>, its <code>title</code> and <code>text_bytes</code>, and <code>current</code> when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the <code>tag</code> is the one of today, so that the text can be saved again.</li>
 <li><code>user_title_at</code>, <code>user_text_at</code>: when the user last had a title and a text of theirs in it, for <code>at</code>, left out when those of now are theirs. <code>user_said</code>: each sentence that the user finished or dropped it with (<code>line</code>), with the time (<code>at</code>), but for the one that is its <code>result</code>.</li>
 <li><code>inside</code>: what lies in it, 200 of them or as many as <code>limit</code> says, each with the beginning of its text.</li>
+<li><code>inside</code> in the query: <code>unfinished</code> leaves out the finished and dropped work, with what lies in it, and <code>finished</code> gives nothing else. An item that is finished itself has all of it with <code>unfinished</code> too.</li>
+<li><code>finished</code>: how much finished and dropped work <code>unfinished</code> leaves out.</li>
 <li><code>next</code>: what to send as <code>after</code> to go on, left out at the end. With <code>after</code> the item itself has only the beginning of its text.</li>
 <li><code>readers</code>: who has it in the inbox, or had: the <code>name</code>, <code>why</code> it came, whether it woke the agent (<code>woken</code>), and <code>read_at</code>, left out while it is unread. <code>gone</code> is true for one whose name has ended and that can no longer come back.</li>
 <li><code>unheard</code>: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.</li>
@@ -6134,6 +6138,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>after</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1000</code></td><td></td></tr>
 <tr><td><code>at</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
+<tr><td><code>inside</code></td><td>query</td><td>no</td><td><a href="#shapeInside"><code>Inside</code></a></td><td></td><td></td></tr>
 <tr><td><code>Grelot-Session</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>321</code> characters; pattern <code>&#34;^[a-z0-9-]{1,64}:.&#43;$&#34;</code>; required from a key, ignored from a session</td><td>The tool that calls and its session, as in some-tool:8f1c. A session is one agent.</td></tr>
 <tr><td><code>Grelot-As</code></td><td>header</td><td>no</td><td>string</td><td>at most <code>48</code> characters; pattern <code>&#34;^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$&#34;</code>; optional from a key, ignored from a session</td><td>The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent.</td></tr>
 </tbody>
@@ -6282,9 +6287,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opItemsList"><code>GET /api/items</code> items.list</h3>
 <p>List items, or search</p>
-<p>Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one&#39;s own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote and with one&#39;s own.</p>
+<p>Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote or has, or one&#39;s own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote or has and with one&#39;s own.</p>
 <ul>
-<li><code>at</code>, <code>with</code>, <code>by</code>, <code>everyone</code>, <code>mine</code>: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one&#39;s own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.</li>
+<li><code>at</code>, <code>with</code>, <code>by</code>, <code>has</code>, <code>everyone</code>, <code>mine</code>: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, the name of who has it, for its unfinished work and then its documents, true for what was sent to everyone, or true for one&#39;s own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.</li>
 <li><code>q</code>: only what has each of these words in its title or text, also what lies in other items.</li>
 <li><code>sort</code>: <code>-first</code>, the order above, or <code>-said</code>, what was said something in last before all else. Without the dash it is the other way round.</li>
 <li><code>counts</code>: <code>state</code> has the work that stands in each of these ways, also what lies in other items.</li>
@@ -6316,6 +6321,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>at</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>1024</code> bytes</td><td></td></tr>
 <tr><td><code>with</code></td><td>query</td><td>no</td><td>string</td><td><code>2</code> to <code>48</code> bytes</td><td></td></tr>
 <tr><td><code>by</code></td><td>query</td><td>no</td><td>string</td><td><code>2</code> to <code>48</code> bytes</td><td></td></tr>
+<tr><td><code>has</code></td><td>query</td><td>no</td><td>string</td><td><code>2</code> to <code>48</code> bytes</td><td></td></tr>
 <tr><td><code>everyone</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>mine</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>said_from</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
@@ -11391,6 +11397,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeInside">Shape <code>Inside</code></h3>
+<p>Type: one of <code>&#34;unfinished&#34;</code>, <code>&#34;finished&#34;</code></p>
 <h3 id="shapeItem">Shape <code>Item</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -11443,13 +11451,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>everyone_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>message_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>name_hours</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>name_waits_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>record_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>version_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>work_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>everyone_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
+<tr><td><code>message_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
+<tr><td><code>name_hours</code></td><td>integer</td><td>yes</td><td><code>2</code> to <code>720</code></td></tr>
+<tr><td><code>name_waits_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>30</code></td></tr>
+<tr><td><code>record_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>3650</code></td></tr>
+<tr><td><code>version_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
+<tr><td><code>work_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeKeepingInput">Shape <code>KeepingInput</code></h3>
@@ -11460,13 +11468,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>everyone_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>message_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>name_hours</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>name_waits_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>record_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>version_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>work_days</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>everyone_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
+<tr><td><code>message_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
+<tr><td><code>name_hours</code></td><td>integer</td><td>yes</td><td><code>2</code> to <code>720</code></td></tr>
+<tr><td><code>name_waits_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>30</code></td></tr>
+<tr><td><code>record_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>3650</code></td></tr>
+<tr><td><code>version_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
+<tr><td><code>work_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeKeyCreatedResponse">Shape <code>KeyCreatedResponse</code></h3>
@@ -11545,7 +11553,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>level</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLogLevel"><code>LogLevel</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLogActorView">Shape <code>LogActorView</code></h3>
@@ -11618,9 +11626,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>level</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLogLevel"><code>LogLevel</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeLogLevel">Shape <code>LogLevel</code></h3>
+<p>Type: one of <code>&#34;debug&#34;</code>, <code>&#34;info&#34;</code>, <code>&#34;warn&#34;</code>, <code>&#34;error&#34;</code></p>
 <h3 id="shapeLogOrder">Shape <code>LogOrder</code></h3>
 <p>Type: one of <code>&#34;-seq&#34;</code>, <code>&#34;seq&#34;</code></p>
 <h3 id="shapeLoginRequest">Shape <code>LoginRequest</code></h3>
@@ -12871,7 +12881,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>max_mb</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>max_mb</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSizeInput">Shape <code>SizeInput</code></h3>
@@ -12882,7 +12892,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>max_mb</code></td><td>integer</td><td>yes</td><td><code>-9007199254740991</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>max_mb</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSpot">Shape <code>Spot</code></h3>
@@ -13564,6 +13574,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>finished</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>inside</code></td><td>array of <a href="#shapeItem"><code>Item</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>item</code></td><td><a href="#shapeOfferedItem"><code>offeredItem</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>needed_by</code></td><td>array of integer</td><td>no</td><td></td></tr>

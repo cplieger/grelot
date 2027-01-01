@@ -169,6 +169,8 @@ func whose(i *wire.Item) string {
 const (
 	moreLine = "line"
 	moreItem = "item"
+	// What is finished or dropped in an item, also with the one it goes on behind.
+	moreFinished = "finished"
 )
 
 // more is the command that shows what an answer had no room for.
@@ -197,9 +199,12 @@ func lies(i *wire.Item) string {
 	return in + "to " + someNames(i.To)
 }
 
-// inOneLine is an item in a line: with something that grelot knows of it, and as much of its
+// wrote says who wrote an item, and when.
+func wrote(i *wire.Item) string { return " @" + i.Author + sat(i) + ", " + stamp(i.CreatedAt) }
+
+// inOneLine is an item in a line: with who wrote it, something that grelot knows of it, and as much of its
 // words as the line has room for. all says that there is no more.
-func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
+func inOneLine(i *wire.Item, who, known string, most int) (line string, all bool) {
 	first, last := cmp.Or(i.Title, firstLine(i.Text)), ""
 	all = i.Title == "" && int(i.TextBytes) <= len(first)+1 && short(first, most) == first // 1 is its end of line
 	switch {
@@ -212,7 +217,7 @@ func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
 		known += fmt.Sprintf(", last @%s, %s", w.Who, stamp(w.At))
 		last = short(w.Line, 100)
 	}
-	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author+sat(i), stamp(i.CreatedAt), known), short(first, most), i.Result, last, short(i.RootTitle, 80)), all
+	return theirs(digits(int64(i.ID))+who+known, short(first, most), i.Result, last, short(i.RootTitle, 80)), all
 }
 
 // within says how much lies in an item.
@@ -240,7 +245,7 @@ func (r *run) oneLine(i *wire.Item, path string, room int) {
 	if i.Left {
 		known += " · all that is left of it"
 	}
-	line, _ := inOneLine(i, known, 200)
+	line, _ := inOneLine(i, wrote(i), known, 200)
 	r.out.say("%s", line)
 }
 

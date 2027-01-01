@@ -87,7 +87,7 @@ func generate(ctx context.Context, root string) error {
 	r := wiregen.Registry{
 		Table: derived,
 		Enums: []wiregen.EnumRef{
-			wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState](), wiregen.StringEnum[wire.Kind](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[settingsapi.Effect](), wiregen.StringEnum[server.ConditionCode](), wiregen.StringEnum[server.NeedCode](), wiregen.StringEnum[needsapi.Level](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](), wiregen.StringEnum[server.ItemSort](), wiregen.StringEnum[accesswire.LogOrder](),
+			wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState](), wiregen.StringEnum[wire.Kind](), wiregen.StringEnum[wire.Inside](), wiregen.StringEnum[store.LogLevel](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[settingsapi.Effect](), wiregen.StringEnum[server.ConditionCode](), wiregen.StringEnum[server.NeedCode](), wiregen.StringEnum[needsapi.Level](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](), wiregen.StringEnum[server.ItemSort](), wiregen.StringEnum[accesswire.LogOrder](),
 			wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Why](), wiregen.StringEnum[backupapi.Condition](),
 		},
 		TSNames: map[wiregen.Type]string{

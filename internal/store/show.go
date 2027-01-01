@@ -19,13 +19,14 @@ import (
 )
 
 // Which says what a list holds: the roots at one path and below it, those that were sent
-// to an agent or to everyone, or all that an agent wrote. Just one of these is given.
+// to an agent or to everyone, all that an agent wrote, or what it has. Just one of these is given.
 type Which struct {
 	Since    time.Time // only what was said, or had something said to it, since then
 	Until    time.Time // only what was written until then
 	At       string
 	With     string   // an agent or the user, by name
 	By       string   // the same. At another place only what this one wrote there, also inside the roots
+	Has      string   // an agent or the user: the unfinished work that it has, and then its documents
 	Find     []string // only what has each of these in its title or text, also inside the roots. They are as [textfold.Fold] writes them
 	Said     bool     // what was said something in last comes first, and not the newest
 	Up       bool     // the other way round
@@ -58,9 +59,20 @@ type List struct {
 type Part struct {
 	After int64 // the last number of the part before, 0 for the first part
 	Limit int   // 200 when 0, at most 1,000
+	// Only asks for the unfinished or the finished ones alone.
+	Only Inside
 	// Then asks of a document what it said at that time, zero for what it says now.
 	Then time.Time
 }
+
+// Inside says which of the items in an opened one one wants: all when it is empty. What lies in finished work goes with that.
+type Inside string
+
+// What [Part.Only] can be. Of an item that is finished itself the first one leaves nothing out.
+const (
+	InsideUnfinished Inside = "unfinished"
+	InsideFinished   Inside = "finished"
+)
 
 // How much of a list one call gives.
 const (
@@ -116,6 +128,9 @@ const (
 	listEveryone = "with" + hits + "select " + said + "id), id from " + forAll + " and said_at >= ?8 and left_over = 0 and id <= ?12" + tail
 	findEveryone = "with" + hits + "select " + saidI + "i.id), i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
 	listBy       = "with" + hits + "select " + saidI + "i.id), i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12 and " + readable + tail
+	hasOne       = "select " + saidI + "i.id + iif(i.document = 1, 0, 1 << 52)), i.id from items i indexed by items_owner join items r on r.id = i.root where i.owner = ?5 and (i.state in ('idea', 'open') or i.state is null) and " + readable
+	listHas      = "with" + hits + hasOne + " and i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12" + tail
+	findHas      = "with" + hits + hasOne + found + tail
 	listMine     = "with" + hits + mine + "where i.said_at >= ?8 and i.left_over = 0 and i.id <= ?12" + tail
 	findMine     = "with" + hits + mine + "where true" + found + tail
 	findBy       = "with" + hits + "select " + saidI + "i.id), i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
@@ -132,9 +147,13 @@ const (
 	lines      = itemFields + itemTables + "where "
 	theseItems = "select " + lines + "i.id in (select value from json_each(?1)) order by i.id desc"
 	oneItem    = "select " + lines + readable + " and i.id = ?3"
-	insideRoot = "select " + itemFields + " from items i indexed by items_root" + itemJoins + "where " + readable + " and i.root = ?3 and i.id <> ?3 and i.id > ?5 order by i.id limit ?4"
-	insideItem = "with recursive lies(id) as (select id from items where parent = ?3 union all select c.id from lies cross join items c on c.parent = lies.id) select " +
-		lines + readable + " and i.id in (select id from lies) and +i.id > ?5 order by i.id limit ?4"
+	liesIn     = "lies(id) as (select id from items where parent = ?3 union all select c.id from lies cross join items c on c.parent = lies.id)"
+	over       = "over(id) as (select id from items indexed by items_work where root = ?6 and state in ('done', 'dropped') and ?7 <> '' and "
+	andBelow   = " union select c.id from over cross join items c on c.parent = over.id)"
+	chosen     = " and (?7 = '' or (i.id in (select id from over)) = (?7 = '" + string(InsideFinished) + "')) order by i.id limit ?4"
+	insideRoot = "with recursive " + over + "id <> ?3" + andBelow + " select " + itemFields + " from items i indexed by items_root" + itemJoins + "where " + readable + " and i.root = ?3 and i.id <> ?3 and i.id > ?5" + chosen
+	insideItem = "with recursive " + liesIn + ", " + over + "id in (select id from lies)" + andBelow + " select " + lines + readable + " and i.id in (select id from lies) and +i.id > ?5" + chosen
+	finishedIn = "with recursive lies(id) as (select id from items where parent = ?1 union all select c.id from lies cross join items c on c.parent = lies.id) select count(*) from lies cross join items i on i.id = lies.id where i.state in ('done', 'dropped')"
 )
 
 // searchLasts is after how long a search is ended. A test shortens it.
@@ -172,7 +191,7 @@ func (s *Store) list(ctx context.Context, reader int64, which Which, p Page) (Li
 		if err == nil && p.Back && len(keys) < p.Limit { // fewer come before it than a page holds
 			l, keys, err = w.numbers(ctx, q.list, reader, Page{From: math.MaxInt64, Limit: p.Limit}, args)
 		}
-		if err == nil && which.left() == without {
+		if err == nil && which.left() == without && q.left != "" {
 			l.Left, _, err = one[int](ctx, w, q.left, append([]any{reader, nil, nil, nil}, args[:9]...)...)
 		}
 		if err == nil && p.Count {
@@ -227,7 +246,7 @@ func (which *Which) looks() bool {
 
 // within says whether it asks what one wrote at a place.
 func (which *Which) within() bool {
-	return which.By != "" && (which.At != "" || which.With != "" || which.Everyone)
+	return which.By != "" && (which.At != "" || which.With != "" || which.Has != "" || which.Everyone)
 }
 
 // left says whether it has what is left of ended roots.
@@ -246,7 +265,7 @@ func (which Which) check() error {
 	for _, p := range []struct {
 		name  string
 		given bool
-	}{{"at", which.At != ""}, {listOf, which.With != ""}, {"by", which.By != "" && !which.within()}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
+	}{{"at", which.At != ""}, {listOf, which.With != ""}, {"has", which.Has != ""}, {"by", which.By != "" && !which.within()}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
 		switch {
 		case !p.given:
 		case place != "":
@@ -300,8 +319,11 @@ func (w work) listing(ctx context.Context, which Which) (q queries, args []any, 
 	default:
 		q = queries{listBy, findBy, leftBy}
 		name, field := which.By, "by"
-		if which.With != "" {
+		switch {
+		case which.With != "":
 			q, name, field = queries{listWith, findWith, leftWith}, which.With, listOf
+		case which.Has != "":
+			q, name, field = queries{list: listHas, find: findHas}, which.Has, "has"
 		}
 		if args[0], err = w.oneNamed(ctx, name, field); err != nil {
 			return q, nil, err
@@ -391,6 +413,7 @@ type Shown struct {
 	NeededBy []int64
 	Item     Item
 	More     bool     // more follows after Inside
+	Finished int      // how much finished and dropped work Inside leaves out
 	Version  *Version // when it was asked for what the item said at some time
 	// UserTitle and UserText are when the user last had a title and a text of theirs in it, zero where those of now are
 	// theirs or there were none.
@@ -487,8 +510,16 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 		inside = insideRoot
 	}
 	limit := min(cmp.Or(max(p.Limit, 0), partLimit), partMost)
-	if items, err = w.items(ctx, inside, reader, partText, n.id, limit+1, p.After); err != nil {
+	if p.Only == InsideUnfinished && n.State.Finished() {
+		p.Only = ""
+	}
+	if items, err = w.items(ctx, inside, reader, partText, n.id, limit+1, p.After, n.root, p.Only); err != nil {
 		return s, err
+	}
+	if p.Only == InsideUnfinished {
+		if s.Finished, _, err = one[int](ctx, w, finishedIn, n.id); err != nil {
+			return s, err
+		}
 	}
 	s.Inside, s.More = items[:min(len(items), limit)], len(items) > limit
 	if s.NeededBy, err = each[int64](ctx, w, neededBy, reader, n.id); err != nil {

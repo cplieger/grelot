@@ -293,6 +293,7 @@ Version\: `1.0`
   - [Shape `Idle`](#shape-idle)
   - [Shape `Imported`](#shape-imported)
   - [Shape `Inbox`](#shape-inbox)
+  - [Shape `Inside`](#shape-inside)
   - [Shape `Item`](#shape-item)
   - [Shape `ItemSort`](#shape-itemsort)
   - [Shape `Keeping`](#shape-keeping)
@@ -308,6 +309,7 @@ Version\: `1.0`
   - [Shape `LogClassView`](#shape-logclassview)
   - [Shape `LogEntryView`](#shape-logentryview)
   - [Shape `LogInput`](#shape-loginput)
+  - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LoginRequest`](#shape-loginrequest)
   - [Shape `Marked`](#shape-marked)
@@ -5225,6 +5227,8 @@ Gives the item, all that lies in it, the oldest first, and who has read it. It c
 - `at`\: a time, for what a document or work said then. `version` says which one that is\: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.
 - `user_title_at`, `user_text_at`\: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`\: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.
 - `inside`\: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.
+- `inside` in the query\: `unfinished` leaves out the finished and dropped work, with what lies in it, and `finished` gives nothing else. An item that is finished itself has all of it with `unfinished` too.
+- `finished`\: how much finished and dropped work `unfinished` leaves out.
 - `next`\: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.
 - `readers`\: who has it in the inbox, or had\: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread. `gone` is true for one whose name has ended and that can no longer come back.
 - `unheard`\: true when others have said something in it, and what they say next does not reach the agent\: it neither follows it nor has written, has or was asked anything in it.
@@ -5242,6 +5246,7 @@ Parameters of items.get
 | `after` | query | no | integer | `1` to `9007199254740991` | |
 | `limit` | query | no | integer | `1` to `1000` | |
 | `at` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
+| `inside` | query | no | [`Inside`](#shape-inside) | | |
 | `Grelot-Session` | header | no | string | at most `321` characters; pattern `"^[a-z0-9-]{1,64}:.+$"`; required from a key, ignored from a session | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"`; optional from a key, ignored from a session | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 
@@ -5368,9 +5373,9 @@ Errors of items.keep
 
 List items, or search
 
-Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote and with one's own.
+Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote or has, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote or has and with one's own.
 
-- `at`, `with`, `by`, `everyone`, `mine`\: which list. Just one is given\: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own\: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.
+- `at`, `with`, `by`, `has`, `everyone`, `mine`\: which list. Just one is given\: a path, the name of the agent something was sent to, the name of who wrote it, the name of who has it, for its unfinished work and then its documents, true for what was sent to everyone, or true for one's own\: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.
 - `q`\: only what has each of these words in its title or text, also what lies in other items.
 - `sort`\: `-first`, the order above, or `-said`, what was said something in last before all else. Without the dash it is the other way round.
 - `counts`\: `state` has the work that stands in each of these ways, also what lies in other items.
@@ -5398,6 +5403,7 @@ Parameters of items.list
 | `at` | query | no | string | `1` to `1024` bytes | |
 | `with` | query | no | string | `2` to `48` bytes | |
 | `by` | query | no | string | `2` to `48` bytes | |
+| `has` | query | no | string | `2` to `48` bytes | |
 | `everyone` | query | no | boolean | | |
 | `mine` | query | no | boolean | | |
 | `said_from` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
@@ -9909,6 +9915,10 @@ Members of Inbox
 | `page` | string | no | |
 | `status` | [`Status`](#shape-status) | no | |
 
+### Shape `Inside`
+
+Type\: one of `"unfinished"`, `"finished"`
+
 ### Shape `Item`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9962,13 +9972,13 @@ Members of Keeping
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `everyone_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `message_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `name_hours` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `name_waits_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `record_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `version_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `work_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `everyone_days` | integer | yes | `1` to `365` |
+| `message_days` | integer | yes | `1` to `365` |
+| `name_hours` | integer | yes | `2` to `720` |
+| `name_waits_days` | integer | yes | `1` to `30` |
+| `record_days` | integer | yes | `0` to `3650` |
+| `version_days` | integer | yes | `1` to `365` |
+| `work_days` | integer | yes | `1` to `365` |
 
 ### Shape `KeepingInput`
 
@@ -9978,13 +9988,13 @@ Members of KeepingInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `everyone_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `message_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `name_hours` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `name_waits_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `record_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `version_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
-| `work_days` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `everyone_days` | integer | yes | `1` to `365` |
+| `message_days` | integer | yes | `1` to `365` |
+| `name_hours` | integer | yes | `2` to `720` |
+| `name_waits_days` | integer | yes | `1` to `30` |
+| `record_days` | integer | yes | `0` to `3650` |
+| `version_days` | integer | yes | `1` to `365` |
+| `work_days` | integer | yes | `1` to `365` |
 
 ### Shape `KeyCreatedResponse`
 
@@ -10062,7 +10072,7 @@ Members of Log
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `level` | string | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogActorView`
 
@@ -10131,7 +10141,11 @@ Members of LogInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `level` | string | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
+
+### Shape `LogLevel`
+
+Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
 
 ### Shape `LogOrder`
 
@@ -11317,7 +11331,7 @@ Members of Size
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `max_mb` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `max_mb` | integer | yes | `0` to `1000000` |
 
 ### Shape `SizeInput`
 
@@ -11327,7 +11341,7 @@ Members of SizeInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `max_mb` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `max_mb` | integer | yes | `0` to `1000000` |
 
 ### Shape `Spot`
 
@@ -11971,6 +11985,7 @@ Members of shown
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `finished` | integer | no | `0` to `9007199254740991` |
 | `inside` | array of [`Item`](#shape-item) | no | |
 | `item` | [`offeredItem`](#shape-offereditem) | yes | |
 | `needed_by` | array of integer | no | |

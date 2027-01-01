@@ -61,8 +61,8 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: pathItems, List: true, Searches: []string{"title", "text"}, Summary: "List items, or search",
-			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote and with one's own.",
-				"`at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.",
+			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote or has, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with q or state, with what an agent wrote or has and with one's own.",
+				"`at`, `with`, `by`, `has`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, the name of who has it, for its unfinished work and then its documents, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.",
 				"`q`: only what has each of these words in its title or text, also what lies in other items.",
 				"`sort`: `-first`, the order above, or `-said`, what was said something in last before all else. Without the dash it is the other way round.",
 				"`counts`: `state` has the work that stands in each of these ways, also what lies in other items.",
@@ -83,6 +83,8 @@ func itemRows() []row {
 				"`at`: a time, for what a document or work said then. `version` says which one that is: `saved_at` and `saved_by`, its `title` and `text_bytes`, and `current` when it is the one of today. When nothing is left from before that time, it is the oldest one there is. Title and text stand in the item, and the `tag` is the one of today, so that the text can be saved again.",
 				"`user_title_at`, `user_text_at`: when the user last had a title and a text of theirs in it, for `at`, left out when those of now are theirs. `user_said`: each sentence that the user finished or dropped it with (`line`), with the time (`at`), but for the one that is its `result`.",
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
+				"`inside` in the query: `unfinished` leaves out the finished and dropped work, with what lies in it, and `finished` gives nothing else. An item that is finished itself has all of it with `unfinished` too.",
+				"`finished`: how much finished and dropped work `unfinished` leaves out.",
 				"`next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.",
 				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread. `gone` is true for one whose name has ended and that can no longer come back.",
 				"`unheard`: true when others have said something in it, and what they say next does not reach the agent: it neither follows it nor has written, has or was asked anything in it.",
@@ -373,11 +375,12 @@ type (
 	// shown is a [wire.Shown] whose offers the library makes.
 	shown struct {
 		wire.Answer
-		Item    offeredItem   `json:"item"`
-		Tag     string        `json:"tag"`
-		Inside  []wire.Item   `json:"inside,omitempty"`
-		Next    wire.Number   `json:"next,omitempty"`
-		Readers []wire.Reader `json:"readers,omitempty"`
+		Item     offeredItem   `json:"item"`
+		Tag      string        `json:"tag"`
+		Inside   []wire.Item   `json:"inside,omitempty"`
+		Next     wire.Number   `json:"next,omitempty"`
+		Finished wire.Count    `json:"finished,omitempty"`
+		Readers  []wire.Reader `json:"readers,omitempty"`
 
 		NeededBy []wire.Number      `json:"needed_by,omitempty"`
 		Version  *wire.SavedVersion `json:"version,omitempty"`
@@ -417,7 +420,7 @@ func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery,
 		states[i] = rule.State(is)
 	}
 	by, down := httpwire.OrderOf(q.Sort, q.Q)
-	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Mine: q.Mine, Left: q.Left, Find: q.Q.Pieces(), Said: by == lastSaid, Up: !down, Since: q.SaidFrom, Until: q.CreatedTo, State: states}, p)
+	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Has: string(q.Has), Everyone: q.Everyone, Mine: q.Mine, Left: q.Left, Find: q.Q.Pieces(), Said: by == lastSaid, Up: !down, Since: q.SaidFrom, Until: q.CreatedTo, State: states}, p)
 	if err != nil {
 		return itemsPage{}, err
 	}
@@ -446,11 +449,11 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if me.passive {
 		show = s.store.Look
 	}
-	got, err := show(ctx, me.who(), int64(c.Params.ID), store.Part{After: int64(c.Query.After), Limit: int(c.Query.Limit), Then: c.Query.At})
+	got, err := show(ctx, me.who(), int64(c.Params.ID), store.Part{After: int64(c.Query.After), Limit: int(c.Query.Limit), Then: c.Query.At, Only: store.Inside(c.Query.Inside)})
 	if err != nil {
 		return shown{}, err
 	}
-	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy), Unheard: got.Unheard, UserTitleAt: moment(got.UserTitle), UserTextAt: moment(got.UserText)}
+	out := shown{Tag: got.Item.Tag, Finished: wire.Count(got.Finished), Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy), Unheard: got.Unheard, UserTitleAt: moment(got.UserTitle), UserTextAt: moment(got.UserText)}
 	out.Item.Item = itemOf(&got.Item)
 	if out.Item.Offers, err = s.offers(ctx, me, &got.Item); err != nil {
 		return shown{}, err

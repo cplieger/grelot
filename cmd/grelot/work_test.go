@@ -66,6 +66,38 @@ func TestTake(t *testing.T) {
 	ann.run("", "take", w).ends(0) // it comes back with what was dropped last
 }
 
+// "An item with all that lies in it": what is unfinished comes first, and of more than a handful each line has only what the line above
+// the list does not say. "What an agent wrote and has."
+func TestShow_largeWork(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, joe, _ := cast(t)
+	w := ann.task("/workspace/x", "the release")
+	first, last := ann.task(w, "the first"), ann.task(w, "the last")
+	eve.ok("", "take", first)
+	joe.ok("", "done", last, "it was easy")
+	joe.ok("", "show", w).says("In it:\n  "+first+" @ann, 20", "taken by @eve since 20", "whole: `grelot show "+first+"`", "Finished or dropped in it: 1. `grelot show "+w+" --more=finished` lists them.").silent(last + " @ann")
+	joe.ok("", "show", w, "--more=finished").says("In it:\n  "+last+" @ann, 20", "done by @joe, 20", "| the last | it was easy").silent("the first", "# the release")
+
+	var own []string
+	for i := range 4 {
+		own = append(own, ann.task(w, fmt.Sprintf("part %d", i)))
+	}
+	eve.ok("", "take", own[0])
+	eve.ok("", "take", own[1])
+	eve.ok("", "take", own[2])
+	word := joe.reply(w, "good luck")
+	free, all := own[3], joe.ok("", "show", w)
+	all.says("In it, each whole with `grelot show <number>`, and what is free is yours with `grelot take <number>`:", " · taken by @eve | the first\n", " · free | part 3\n", "  "+word+" @joe, 20", "| good luck", "Finished or dropped in it: 1.").silent("whole:", "taken by @eve since", "grelot take "+free)
+	joe.ok("", "show", w, "--full").says("In it:", "| Done when: it works", "Finished or dropped in it: 1. `grelot show "+w+" --full --more=finished` lists them.")
+	if got := joe.ok("", "show", w, "--json").out; !strings.Contains(got, "it was easy") || strings.Contains(got, `"finished":`) {
+		t.Errorf("as JSON something is left out:\n%s", got)
+	}
+
+	joe.ok("", "take", free).says("Also at work there: @eve (" + own[2] + ", " + own[1] + ", " + own[0] + " and 1 more).")
+	joe.ok("", "show", "@eve").says("4 in the hands of @eve, its unfinished work and then its documents, the newest first:", own[2]+" @ann", "Nothing is written by @eve.", "Nothing is sent to @eve.")
+	joe.ok("", "show", "@eve", "--limit=1").says("Older ones: `grelot show '@eve' --limit=1 --more=has.")
+}
+
 // "It can start when those are done. Also a day or words, until somebody takes them out with `change`." "A circle is
 // refused with the numbers along it." "An option given again replaces what it said before."
 func TestNeeds(t *testing.T) {
