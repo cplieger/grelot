@@ -678,7 +678,8 @@ func TestStore_keepsAsManyAsSet(t *testing.T) {
 }
 
 // "For a day after a save with fewer, all backups stay": the command does not know when a start of the server has given that day, so it
-// removes none, however long ago the save was. Nor does the server while nobody can sign in, as without its key file.
+// removes none, however long ago the save was. Nor does the server while nobody can sign in, as without its key file, and for a day after
+// that, over a start too, since most often a start ends it.
 func TestBackups_stay(t *testing.T) {
 	t.Parallel()
 	r := start(t, "", plainly)
@@ -733,5 +734,15 @@ func TestBackups_stay(t *testing.T) {
 	time.Sleep(time.Second)
 	r = start(t, r.dir, plainly)
 	makes(r)
-	until(t, "with the key the older ones go by the number", func() bool { return kept(t, r.dir, "by_hand") == 1 })
+	time.Sleep(time.Second)
+	makes(r) // once the one before is over, and with it what that one removes
+	until(t, "the key is back, and all of them stay for a day", func() bool { return kept(t, r.dir, "by_hand") == 6 })
+	r.stop()
+	ago := time.Now().Add(-25 * time.Hour).UTC().Format(time.RFC3339)
+	if err := os.WriteFile(filepath.Join(r.dir, "sqlite-live", "keep-all.json"), []byte(`{"over":"`+ago+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = start(t, r.dir, plainly)
+	makes(r)
+	until(t, "after that day the older ones go by the number", func() bool { return kept(t, r.dir, "by_hand") == 1 })
 }
