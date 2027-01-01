@@ -655,7 +655,8 @@ func TestKeyFile_health(t *testing.T) {
 		}
 		for code, want := range map[string]int{"key_file_missing": 503, "key_file_foreign": 503, "key_file_older": 503, "key_file_unusable": 503, "key_file_gone": 200} {
 			l.keyFile.Store(new(condition(code)))
-			_ = l.notice(t.Context()) // as the next round does
+			time.Sleep(slow) // the next round
+			synctest.Wait()
 			if got, says := l.health(); got != want {
 				t.Errorf("with %s its health is %d %s, want %d", code, got, says, want)
 			}
