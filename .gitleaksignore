@@ -1,0 +1,4 @@
+# "smoke-token-not-a-secret" is a made-up word in a test of the image, in two
+# commits of a branch. The test no longer has it.
+a370de16cf84eda0028d09c555e081f99071cef9:tests/image-test.sh:curl-auth-header:66
+6ad079b83ced4bc6e4283550a5c6400c2f5c1ad2:tests/image-test.sh:curl-auth-header:69
