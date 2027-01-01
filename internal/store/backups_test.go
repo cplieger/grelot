@@ -84,6 +84,7 @@ func TestBackup_tables(t *testing.T) {
 		freed_by = 2, freed_helper = 'h', told_at = ?1, user_at = ?1, taken_back_at = ?1, changed_at = ?1, changed_by = 2, changed_from = 'open', attempt = 'a', saved_at = ?1, saved_by = 2, title_by = 2, text_by = 2, result = 'r'`, at)
 	h.put(`insert into items(id, root, parent, depth, author, document, keep, title, text, said_at, created_at) values(2, 1, 1, 1, 2, 1, null, 't', 'text', ?1, ?1), (3, 1, 1, 1, 2, 0, 5, 't', 'text', ?1, ?1)`, at)
 	h.put("insert into receivers values(1, 2)")
+	h.put("insert into connections values(1, 'marotte', 'marotte', 'claude', 1, 1, 'tool:1', '{}', '[\"key\"]', 'sealed', 1, ?1, 401, 'mark', 1, ?1)", at)
 	h.put("insert into asked(item, who, answered_at, choice) values(1, 2, ?, '[]')", at)
 	h.put("insert into needs(item, needed, met_at, dropped_at) values(1, 2, ?1, ?1)", at)
 	h.put("insert into needs(item, day_at) values(1, ?1)", at)

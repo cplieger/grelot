@@ -112,7 +112,7 @@ func TestServed(t *testing.T) {
 	ok(t, err)
 	want := map[store.Session]int64{}
 	for name, id := range c.id {
-		if a := c.who(name); a.Machine == "one" {
+		if name != "user" && c.who(name).Machine == "one" {
 			want[c.on("one", name)] = id
 		}
 	}
