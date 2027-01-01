@@ -31,6 +31,7 @@ import (
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/needsapi"
+	"github.com/cplieger/go/webhook"
 	"github.com/cplieger/grelot/docs"
 	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/store"
@@ -63,30 +64,38 @@ type Config struct {
 	Key func() *health.Condition
 	// KeyFile is where that has to be.
 	KeyFile string
+	// Secrets seals what a person types for a connection, nil while the server has no key of its own.
+	Secrets *sealed.Sealer
+	// Webhooks is the folder with the files of whoever runs the server that say how to reach a tool.
+	Webhooks string
 	// Version is the app's.
 	Version string
 }
 
 // Server answers the calls. Build it with New, and have Run running while it serves.
 type Server struct {
-	store    *store.Store
-	now      func() time.Time
-	log      *slog.Logger
-	sessions *sessions
-	posts    posts
-	numbers  *numbers
-	api      *httpwire.API
-	stopped  atomic.Bool
-	endNews  func()
-	people   *people.People
-	machines sync.Map // each [machine] by the number of its key
-	clock    *health.Status
-	blinked  bool // the store has not taken what the last round saved
-	version  string
-	key      func() *health.Condition
-	shut     atomic.Pointer[time.Time]                  // when nobody could sign in, by the last look
-	private  map[string]string                          // the folders that the server alone should read, by the id of their condition
-	readers  atomic.Pointer[map[string]*filesafe.Reach] // who else can, by the last look
+	store     *store.Store
+	now       func() time.Time
+	log       *slog.Logger
+	sessions  *sessions
+	posts     posts
+	numbers   *numbers
+	api       *httpwire.API
+	stopped   atomic.Bool
+	endNews   func()
+	people    *people.People
+	machines  sync.Map // each [machine] by the number of its key
+	clock     *health.Status
+	secrets   *sealed.Sealer
+	templates templates
+	sender    *webhook.Sender
+	reach     webhook.Reach // how far a connection may go
+	blinked   bool          // the store has not taken what the last round saved
+	version   string
+	key       func() *health.Condition
+	shut      atomic.Pointer[time.Time]                  // when nobody could sign in, by the last look
+	private   map[string]string                          // the folders that the server alone should read, by the id of their condition
+	readers   atomic.Pointer[map[string]*filesafe.Reach] // who else can, by the last look
 
 	set      atomic.Pointer[store.Set] // the settings as they are now
 	logLevel *slog.LevelVar
@@ -118,6 +127,9 @@ func New(c Config) (*Server, error) {
 	if s.key == nil {
 		s.key = func() *health.Condition { return nil }
 	}
+	s.secrets, s.templates.dir, s.sender = c.Secrets, c.Webhooks, webhook.NewSender(webhook.Config{UserAgent: app})
+	s.reach.Home = true // only whoever sets the server up says where
+	s.templates.load(context.Background())
 	s.comesIn()
 	s.LookAtFolders()
 	s.nightly, s.beat = c.Backups.Nights, beat

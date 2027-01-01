@@ -35,3 +35,6 @@ func WakeOf(line string) string {
 	}
 	return m[1]
 }
+
+// TestLine is what a person sends to see whether a connection works.
+const TestLine = "[grelot:test] " + from + "a person tests the connection of the server to this tool. There is nothing to do"

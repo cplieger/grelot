@@ -5,7 +5,9 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -49,25 +51,30 @@ func (s *Server) deleteItem(ctx context.Context, _ *caller, c call[wire.ItemRef,
 }
 
 func (s *Server) moveAgent(ctx context.Context, _ *caller, c call[none, none, wire.MoveAgent]) (wire.Said, error) {
-	p, _ := accesswire.Principal(ctx)
-	keys, err := s.people.APIKeys(ctx, p)
+	on, err := s.machineOf(ctx, c.Body.Key)
 	if err != nil {
 		return wire.Said{}, err
 	}
-	for i := range keys {
-		if keys[i].ID != int64(c.Body.Key) {
-			continue
-		}
-		on, err := s.machine(ctx, keys[i].ID, keys[i].Label)
-		if err != nil {
-			return wire.Said{}, err
-		}
-		a, err := s.store.MoveAgent(ctx, string(c.Body.Name), on)
-		if err == nil {
-			s.sessions.news(a.ID) // whoever waits for it has it no longer
-			s.log.InfoContext(ctx, "agents.agent.moved", "agent", a.Name, "machine", keys[i].Label)
-		}
-		return wire.Said{}, err
+	a, err := s.store.MoveAgent(ctx, string(c.Body.Name), on.id)
+	if err == nil {
+		s.sessions.news(a.ID) // whoever waits for it has it no longer
+		s.log.InfoContext(ctx, "agents.agent.moved", "agent", a.Name, "machine", on.name)
 	}
-	return wire.Said{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: []errcode.Field{{Path: "key", Code: errcode.FieldUnknown}}}
+	return wire.Said{}, err
+}
+
+// machineOf is the machine with a key of the person who calls.
+func (s *Server) machineOf(ctx context.Context, key wire.Number) (on machine, err error) {
+	p, _ := accesswire.Principal(ctx)
+	keys, err := s.people.APIKeys(ctx, p)
+	if err != nil {
+		return on, err
+	}
+	i := slices.IndexFunc(keys, func(k access.Key) bool { return k.ID == int64(key) })
+	if i < 0 {
+		return on, wrongField("key", errcode.FieldUnknown)
+	}
+	on.name = keys[i].Label
+	on.id, err = s.machine(ctx, keys[i].ID, on.name)
+	return on, err
 }

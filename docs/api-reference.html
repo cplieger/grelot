@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8e65729123d775be">
+<meta name="document-digest" content="e35795a60f88b3e7">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -170,6 +170,15 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opBackupsWithdraw"><code>POST /api/backups/withdraw</code> backups.withdraw</a> - Take back what waits for the restart</li>
 </ul>
 </li>
+<li><a href="#areaConnections">Area <code>connections</code></a>
+<ul>
+<li><a href="#opConnectionsAdd"><code>POST /api/connections/add</code> connections.add</a> - Connect a tool</li>
+<li><a href="#opConnectionsDelete"><code>DELETE /api/connections/{id}</code> connections.delete</a> - Take a connection away</li>
+<li><a href="#opConnectionsGet"><code>GET /api/connections</code> connections.get</a> - Read the connections</li>
+<li><a href="#opConnectionsSave"><code>PUT /api/connections/{id}</code> connections.save</a> - Change a connection</li>
+<li><a href="#opConnectionsTest"><code>POST /api/connections/test</code> connections.test</a> - Test a connection</li>
+</ul>
+</li>
 <li><a href="#areaDocument">Area <code>document</code></a>
 <ul>
 <li><a href="#opDocumentApiCatalog"><code>GET /.well-known/api-catalog</code> document.api_catalog</a> - Read the API catalog</li>
@@ -322,6 +331,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
 <li><a href="#shapeConditionCode">Shape <code>ConditionCode</code></a></li>
 <li><a href="#shapeConditionFacts">Shape <code>ConditionFacts</code></a></li>
+<li><a href="#shapeConnection">Shape <code>Connection</code></a></li>
+<li><a href="#shapeConnections">Shape <code>Connections</code></a></li>
 <li><a href="#shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
 <li><a href="#shapeDeleted">Shape <code>Deleted</code></a></li>
@@ -338,6 +349,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeAuthForbidden">Shape <code>Envelope.auth_forbidden</code></a></li>
 <li><a href="#shapeEnvelopeAuthHttpsRequired">Shape <code>Envelope.auth_https_required</code></a></li>
 <li><a href="#shapeEnvelopeAuthKeyRequired">Shape <code>Envelope.auth_key_required</code></a></li>
+<li><a href="#shapeEnvelopeAuthRecentAuthRequired">Shape <code>Envelope.auth_recent_auth_required</code></a></li>
 <li><a href="#shapeEnvelopeAuthRightRequired">Shape <code>Envelope.auth_right_required</code></a></li>
 <li><a href="#shapeEnvelopeBegun">Shape <code>Envelope.begun</code></a></li>
 <li><a href="#shapeEnvelopeCannotRead">Shape <code>Envelope.cannot_read</code></a></li>
@@ -485,6 +497,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRun">Shape <code>Run</code></a></li>
 <li><a href="#shapeRuns">Shape <code>Runs</code></a></li>
 <li><a href="#shapeSaid">Shape <code>Said</code></a></li>
+<li><a href="#shapeSaveConnection">Shape <code>SaveConnection</code></a></li>
 <li><a href="#shapeSaveAddressNoSecrets">Shape <code>Save_Address_NoSecrets</code></a></li>
 <li><a href="#shapeSaveFactorsNoSecrets">Shape <code>Save_Factors_NoSecrets</code></a></li>
 <li><a href="#shapeSaveGeneralSettingsNoSecrets">Shape <code>Save_GeneralSettings_NoSecrets</code></a></li>
@@ -533,8 +546,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTOTPView">Shape <code>TOTPView</code></a></li>
 <li><a href="#shapeTakeFree">Shape <code>TakeFree</code></a></li>
 <li><a href="#shapeTaken">Shape <code>Taken</code></a></li>
+<li><a href="#shapeTemplate">Shape <code>Template</code></a></li>
+<li><a href="#shapeTemplateField">Shape <code>TemplateField</code></a></li>
+<li><a href="#shapeTestConnection">Shape <code>TestConnection</code></a></li>
+<li><a href="#shapeTested">Shape <code>Tested</code></a></li>
 <li><a href="#shapeTicketRequest">Shape <code>TicketRequest</code></a></li>
 <li><a href="#shapeTrouble">Shape <code>Trouble</code></a></li>
+<li><a href="#shapeTypedValues">Shape <code>TypedValues</code></a></li>
 <li><a href="#shapeUpstream">Shape <code>Upstream</code></a></li>
 <li><a href="#shapeVersionAnswer">Shape <code>VersionAnswer</code></a></li>
 <li><a href="#shapeViewAddress">Shape <code>View_Address</code></a></li>
@@ -5226,6 +5244,296 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaConnections">
+<h2 id="areaConnections">Area <code>connections</code></h2>
+<p>The tools that the server wakes itself, by their own API, so that their agents need no watcher. Only a person sets them. A connection has:</p>
+<ul>
+<li><code>id</code>, <code>name</code>, <code>tag</code>: its number, what a person calls it, in small letters, digits and dashes, and the state it is in, for If-Match.</li>
+<li><code>template</code>, <code>tool</code>, <code>machine</code>, <code>key</code>: how the tool is reached, and whose sessions it wakes: those of the tool on the machine with that key. <code>key</code> is left out when the key is one of another server.</li>
+<li><code>server</code>, <code>values</code>, <code>secrets</code>: the server in its address, what was typed and is no secret, and the names of the fields that are stored sealed.</li>
+<li><code>again</code>: true when those have to be typed once more, as after a restore: no backup has them.</li>
+<li><code>active</code>: false while it is switched off.</li>
+<li><code>off_at</code>, <code>off_status</code>: since when it waits for a person, and what the tool answered, because its key was refused three times in a row. Saving it lets the key go again.</li>
+</ul>
+<h3 id="opConnectionsAdd"><code>POST /api/connections/add</code> connections.add</h3>
+<p>Connect a tool</p>
+<p>From then on the server wakes the agents that it serves, and they need no watcher.</p>
+<ul>
+<li><code>template</code>: one of connections.get.</li>
+<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as <code>kiro-cli</code>, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
+<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
+<li><code>active</code>: false for one that is switched off.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code>, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveConnection"><code>SaveConnection</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of connections.add</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.add</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeConnection"><code>Connection</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.add</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>caller_unclear</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>key_file_away</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_not_open</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsDelete"><code>DELETE /api/connections/{id}</code> connections.delete</h3>
+<p>Take a connection away</p>
+<p>Its agents need a watcher again. What was typed is gone for good.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code>, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of connections.delete</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSaid"><code>Said</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>caller_unclear</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>no_connection</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_not_open</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsGet"><code>GET /api/connections</code> connections.get</h3>
+<p>Read the connections</p>
+<p>The tools that the server wakes itself, each for its sessions on one machine, and what can be connected. That comes from files. Whoever runs the server can add some in the folder <code>webhooks</code> of its data, and one there counts in place of one of the same name.</p>
+<ul>
+<li><code>connections</code>: those that there are, by name.</li>
+<li><code>templates</code>: what can be connected. <code>fields</code> are what a person fills in, each with its <code>kind</code>: line, text, number, address, secret or choice. <code>value</code> is what it holds until somebody types something else, <code>needed</code> is true where it cannot stay empty. <code>own</code> is true for a file from that folder.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code>, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+</dl>
+<table>
+<caption>Answers of connections.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeConnections"><code>Connections</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>caller_unclear</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_not_open</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsSave"><code>PUT /api/connections/{id}</code> connections.save</h3>
+<p>Change a connection</p>
+<p>If-Match says from which state, by its <code>tag</code>. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.</p>
+<ul>
+<li><code>template</code>: one of connections.get.</li>
+<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as <code>kiro-cli</code>, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
+<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveConnection"><code>SaveConnection</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of connections.save</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeConnection"><code>Connection</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>caller_unclear</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>no_connection</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>key_file_away</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_not_open</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsTest"><code>POST /api/connections/test</code> connections.test</h3>
+<p>Test a connection</p>
+<p>Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen: look whether the line has come.</p>
+<ul>
+<li><code>template</code>: one of connections.get.</li>
+<li><code>tool</code>, <code>key</code>: whose sessions it wakes: those of this tool, as <code>kiro-cli</code>, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.</li>
+<li><code>values</code>: what was typed, by the <code>id</code> of the field in connections.get. A field of the kind <code>address</code> or <code>secret</code> is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.</li>
+<li><code>connection</code>: the one that is stored already. An empty field counts as it is stored there.</li>
+<li><code>agent</code>: the name of an agent that it serves.</li>
+<li><code>outcome</code>: <code>accepted</code>, <code>again</code> when the tool can take it later, or <code>never</code>. <code>reason</code> is a fixed word for what stood in the way, <code>cause</code> says it more exactly, and <code>status</code> is what the tool answered, left out without an answer.</li>
+</ul>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>use</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-grelot_session</code>) with scope <code>use</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeTestConnection"><code>TestConnection</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of connections.test</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeTested"><code>Tested</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>caller_unclear</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>no_connection</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>key_file_away</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_not_open</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaDocument">
 <h2 id="areaDocument">Area <code>document</code></h2>
 <p>The API&#39;s own description: its version, its OpenAPI document, its reference page and its API catalog.</p>
@@ -9562,12 +9870,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>internal_not_run</code></td><td>500</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>
 <tr><td><code>invalid_body</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
 <tr><td><code>invalid_path</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
+<tr><td><code>key_file_away</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server does not have its own key file, and that seals what a connection keeps. Whoever runs it finds at /api/status what helps.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>name_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeNameTaken"><code>Envelope.name_taken</code></a></td><td>The agent that the detail names has this name, or had it a short while ago. Choose another one, or wait until free_at if it is given.</td></tr>
 <tr><td><code>name_waits</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeNameWaits"><code>Envelope.name_waits</code></a></td><td>The name waits for its agent until the time in the detail. Choose another one.</td></tr>
 <tr><td><code>no_agent</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Nobody that the field names is there. List the agents.</td></tr>
 <tr><td><code>no_choice</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeNoChoice"><code>Envelope.no_choice</code></a></td><td>Choose one of the choices in the detail, for all rows or as &#34;1 yes, 2 no&#34; for each row that you name, each once and at most as many as rows says.</td></tr>
+<tr><td><code>no_connection</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>There is no such connection. List them.</td></tr>
 <tr><td><code>no_document</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This is a message, and only work or a document belongs to somebody.</td></tr>
 <tr><td><code>no_item</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>There is no such item, or none that you can read.</td></tr>
 <tr><td><code>no_message</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This is work, a document or a question, and stays that. Only a message becomes something else.</td></tr>
@@ -10076,9 +10386,46 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h3 id="shapeCondition">Shape <code>Condition</code></h3>
 <p>Type: one of <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
 <h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
-<p>Type: one of <code>&#34;store_not_open&#34;</code>, <code>&#34;accounts_not_open&#34;</code>, <code>&#34;clock_failing&#34;</code>, <code>&#34;store_takes_nothing_new&#34;</code>, <code>&#34;store_words_stay&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;key_file_foreign&#34;</code>, <code>&#34;key_file_older&#34;</code>, <code>&#34;key_file_unusable&#34;</code>, <code>&#34;key_file_gone&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;store_lost&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_invalid&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;login_service_silent&#34;</code>, <code>&#34;login_service_not_asked&#34;</code>, or a value a later version adds</p>
+<p>Type: one of <code>&#34;store_not_open&#34;</code>, <code>&#34;accounts_not_open&#34;</code>, <code>&#34;clock_failing&#34;</code>, <code>&#34;store_takes_nothing_new&#34;</code>, <code>&#34;store_words_stay&#34;</code>, <code>&#34;connection_key_missing&#34;</code>, <code>&#34;connection_file_invalid&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;key_file_foreign&#34;</code>, <code>&#34;key_file_older&#34;</code>, <code>&#34;key_file_unusable&#34;</code>, <code>&#34;key_file_gone&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;store_lost&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_invalid&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;login_service_silent&#34;</code>, <code>&#34;login_service_not_asked&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeConditionFacts">Shape <code>ConditionFacts</code></h3>
 <p>Type: map of string to any JSON value</p>
+<h3 id="shapeConnection">Shape <code>Connection</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Connection</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>active</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>again</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>changed_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>key</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>machine</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>off_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>off_status</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>secrets</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>server</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>template</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>tool</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>values</code></td><td>map of string to string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeConnections">Shape <code>Connections</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Connections</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connections</code></td><td>array of <a href="#shapeConnection"><code>Connection</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>templates</code></td><td>array of <a href="#shapeTemplate"><code>Template</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10304,6 +10651,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;auth_key_required&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeAuthRecentAuthRequired">Shape <code>Envelope.auth_recent_auth_required</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.auth_recent_auth_required</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;auth_recent_auth_required&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -11770,7 +12136,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeNeedCode">Shape <code>NeedCode</code></h3>
-<p>Type: one of <code>&#34;store_not_open&#34;</code>, <code>&#34;accounts_not_open&#34;</code>, <code>&#34;clock_failing&#34;</code>, <code>&#34;store_takes_nothing_new&#34;</code>, <code>&#34;store_words_stay&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;key_file_foreign&#34;</code>, <code>&#34;key_file_older&#34;</code>, <code>&#34;key_file_unusable&#34;</code>, <code>&#34;key_file_gone&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;store_lost&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_invalid&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;login_service_silent&#34;</code>, <code>&#34;login_service_not_asked&#34;</code>, <code>&#34;question&#34;</code>, or a value a later version adds</p>
+<p>Type: one of <code>&#34;store_not_open&#34;</code>, <code>&#34;accounts_not_open&#34;</code>, <code>&#34;clock_failing&#34;</code>, <code>&#34;store_takes_nothing_new&#34;</code>, <code>&#34;store_words_stay&#34;</code>, <code>&#34;connection_key_missing&#34;</code>, <code>&#34;connection_file_invalid&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;key_file_foreign&#34;</code>, <code>&#34;key_file_older&#34;</code>, <code>&#34;key_file_unusable&#34;</code>, <code>&#34;key_file_gone&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;store_lost&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_invalid&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;login_service_silent&#34;</code>, <code>&#34;login_service_not_asked&#34;</code>, <code>&#34;question&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeNeedLevel">Shape <code>NeedLevel</code></h3>
 <p>Type: one of <code>&#34;broken&#34;</code>, <code>&#34;decide&#34;</code>, <code>&#34;stale&#34;</code></p>
 <h3 id="shapeNeedRow">Shape <code>NeedRow</code></h3>
@@ -12456,6 +12822,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSaveConnection">Shape <code>SaveConnection</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SaveConnection</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>active</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>key</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>2</code> to <code>48</code> bytes</td></tr>
+<tr><td><code>template</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>69</code> bytes</td></tr>
+<tr><td><code>tool</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>values</code></td><td><a href="#shapeTypedValues"><code>TypedValues</code></a> or null</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSaveAddressNoSecrets">Shape <code>Save_Address_NoSecrets</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -13089,6 +13471,70 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>waiting</code></td><td>array of <a href="#shapeItem"><code>Item</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeTemplate">Shape <code>Template</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Template</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeTemplateField"><code>TemplateField</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>help</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>own</code></td><td>boolean</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTemplateField">Shape <code>TemplateField</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of TemplateField</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>choices</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>example</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>help</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>kind</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>needed</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>value</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTestConnection">Shape <code>TestConnection</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of TestConnection</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>agent</code></td><td>string</td><td>yes</td><td><code>2</code> to <code>48</code> bytes</td></tr>
+<tr><td><code>connection</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>key</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>template</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>69</code> bytes</td></tr>
+<tr><td><code>tool</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>values</code></td><td><a href="#shapeTypedValues"><code>TypedValues</code></a> or null</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTested">Shape <code>Tested</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Tested</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cause</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>outcome</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>status</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeTicketRequest">Shape <code>TicketRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -13102,6 +13548,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeTrouble">Shape <code>Trouble</code></h3>
 <p>Type: one of <code>&#34;running&#34;</code>, <code>&#34;not_kept&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;failed&#34;</code></p>
+<h3 id="shapeTypedValues">Shape <code>TypedValues</code></h3>
+<p>Type: map of string to string</p>
 <h3 id="shapeUpstream">Shape <code>Upstream</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>

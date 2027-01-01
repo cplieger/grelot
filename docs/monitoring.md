@@ -43,6 +43,9 @@ Each of these is one line at `INFO`. A call that only reads something has none o
 | `agents.name.moved` | another session took over a name | `agent` |
 | `agents.name.changed` | an agent took another name | `agent`, `was` |
 | `agents.name.ended` | a name ended, by itself or by `grelot bye` | `agent`, `freed_ids`, the work and documents nobody has now |
+| `connections.connection.saved` | you connected a tool, or changed that | `connection`, `server`, the one in its address, `tool`, `machine`, `active` |
+| `connections.connection.deleted` | you took a connection away | `connection` |
+| `connections.connection.tested` | you sent a line to test a connection | `server`, `outcome`, `reason`, `status`, what the tool answered |
 | `agents.agent.moved` | you gave a name to another machine | `agent`, `machine`, the label of its new key |
 | `items.item.deleted` | you deleted an item for good | `item_id`, `items`, how many went with it |
 | `calls.call.refused` | a call was refused because there were too many, or because the store takes nothing new, or a post because its author or somebody named in it cannot read there | `code`, `call`, `agent` and `machine`, or `key` for a machine that calls too often |
@@ -72,6 +75,7 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `store.backups.found` | `WARN` | the store begins empty beside backups of an earlier one, or a folder for them cannot be read. `files` names up to ten of them, and `detail` says how to bring one back and how to begin empty |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
 | `store.reset.done`, `store.reset.failed` | `INFO`, `WARN` | how `grelotd reset messages` went while the server ran |
+| `store.start_fresh.failed` | `WARN` | the store could not note that you go on with the new one, and tries again in a minute | `error` |
 | `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `WARN` | the file was written anew, so that no deleted text is left in it |
 | `store.trace.failed`, `session.save.failed`, `calls.end.failed` | `WARN` | the store did not take a sign of life or the state of a session, or a call did not end cleanly when the server stopped |
 | `status.read.failed`, `line.deadline.failed` | `WARN` | a call was answered without what the store or the connection should have given |
@@ -128,6 +132,8 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `store_disk_low` | warning | The disk has too little room for a backup or an update |
 | `store_log_long` | warning | The log of the store does not get shorter, as on a slow disk |
 | `backup_old_stay` | warning | A backup that is too old cannot be removed, so the folder grows |
+| `connection_key_missing` | problem | A connection came back with a backup, and no backup has its address and its key. The server does not wake its agents until you save it again with both |
+| `connection_file_invalid` | problem | The server cannot use a file in the folder `webhooks` of its data, and sends nothing by it. `reason` says what is wrong, and `place` where. Put it right, or take it away |
 | `data_reach_wide` | warning | Others than the server can read the folder of the store, of its key or of the backups. If that is what you want, mute it |
 | `tls_root_expiring` | warning | The root certificate of the server ends in some months. When it has made the next one, give each machine `tls-public/bundle.pem` once more |
 | `tls_leaf_file_unwritten` | warning | The certificate of the server is in use, and could not be written to the disk |
@@ -194,7 +200,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotCertificateFailing` | a certificate of the server fails or ends soon | warning |
 | `GrelotKeyFileMissing` | the server has started without the right key file, so nobody can sign in with an authenticator app | warning |
 | `GrelotKeyFileGone` | the key file has gone while the server runs, so the next start would be without it | warning |
-| `GrelotNeedsYou` | for an hour, the server goes on without something in its settings that it cannot use: a stored value, a trusted proxy or every one of its names | warning |
+| `GrelotNeedsYou` | for an hour, the server goes on without something in its settings that it cannot use: a stored value, a trusted proxy or every one of its names. Or a connection came back with a backup and has no key | warning |
+| `GrelotProviderInvalid` | for 5 minutes, the server cannot use a file that says how to reach a tool | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotErrorsLogged` | the server has written a line at `ERROR` in the last 15 minutes. The alert names it. The lines about what is wrong and lasts are left out, because other alerts cover each of them | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |

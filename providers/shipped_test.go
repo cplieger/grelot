@@ -94,7 +94,7 @@ func TestShipped_checkNotesAndAssets(t *testing.T) {
 
 // A file that spells hook roles ships a hook file wiring exactly those
 // roles, and only such a file does; every install folder belongs to a
-// shipped file.
+// shipped file, but webhooks, which has the files for the server's own calls.
 func TestShipped_hookFilesWireEveryRole(t *testing.T) {
 	names := shippedNames(t)
 	for _, name := range names {
@@ -119,7 +119,7 @@ func TestShipped_hookFilesWireEveryRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.IsDir() && e.Name() != "testdata" && !slices.Contains(names, e.Name()) {
+		if e.IsDir() && e.Name() != "testdata" && e.Name() != "webhooks" && !slices.Contains(names, e.Name()) {
 			t.Errorf("folder %s names no shipped provider file", e.Name())
 		}
 	}

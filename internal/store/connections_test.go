@@ -108,8 +108,15 @@ func TestServed(t *testing.T) {
 	n.Tool = "claude"
 	made, err := c.Connect(t.Context(), 0, 0, n)
 	ok(t, err)
-	got, err := c.Served(t.Context(), &made)
+	served, err := c.Served(t.Context(), made.Tool, made.MachineID)
 	ok(t, err)
+	got := map[store.Session]int64{}
+	for _, a := range served {
+		got[a.On] = a.Agent
+		if c.who(a.Name).ID != a.Agent {
+			t.Errorf("%+v has another name", a)
+		}
+	}
 	want := map[store.Session]int64{}
 	for name, id := range c.id {
 		if name != "user" && c.who(name).Machine == "one" {

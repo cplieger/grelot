@@ -36,6 +36,8 @@ func TestContract(t *testing.T) {
 	wait := wire.Wait{WaitMS: 1}
 	change := l.request("ann", "PUT", "/api/items/1", wire.ChangeItem{Title: new(wire.Line("new"))})
 	change.Header.Set("If-Match", `"`+one.Tag+`"`)
+	save := l.request("user", "PUT", "/api/connections/1", l.saving("", ""))
+	save.Header.Set("If-Match", `"1"`)
 	seen := map[string]bool{}
 	for _, c := range []struct {
 		row string
@@ -108,6 +110,11 @@ func TestContract(t *testing.T) {
 		{"needs.unmute", l.request("ann", "POST", "/api/needs/unmute", map[string]any{"needs": []any{map[string]any{"code": "question", "id": "1"}}})},
 		{"needs.seen", l.request("user", "POST", "/api/needs/seen", map[string]any{"at": time.Now()})},
 		{"agents.move", l.request("user", "POST", "/api/agents/move", wire.MoveAgent{Name: "ann", Key: wire.Number(l.numberOf("two"))})},
+		{"connections.add", l.request("user", "POST", "/api/connections/add", l.saving("https://marotte.example", "sentinel"))},
+		{"connections.get", l.request("user", "GET", "/api/connections", nil)},
+		{"connections.save", save},
+		{"connections.test", l.request("user", "POST", "/api/connections/test", map[string]any{"connection": 1, "template": "marotte", "tool": "claude", "agent": "nobody", "key": l.numberOf("one")})},
+		{"connections.delete", l.request("user", "DELETE", "/api/connections/1", nil)},
 		{"document.version", l.request("ann", "GET", "/api/version", nil)},
 		{"document.get", l.request("ann", "GET", "/api/openapi.json", nil)},
 		{"document.reference", l.request("ann", "GET", "/api/reference", nil)},

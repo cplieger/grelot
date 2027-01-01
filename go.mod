@@ -17,6 +17,7 @@ require (
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.61
 	github.com/cplieger/go/storewire v1.0.0-dev.35
 	github.com/cplieger/go/textfold v1.0.0-dev.2
+	github.com/cplieger/go/webhook v1.0.0-dev.15.0.20270101140617-a243b28c50f6
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109
 )
 

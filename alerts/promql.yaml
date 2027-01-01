@@ -151,7 +151,7 @@ groups:
             condition.state.began line says where it has to be.
 
       - alert: GrelotNeedsYou
-        expr: grelot_condition{code=~"settings_invalid|trusted_proxies_refused|trusted_proxies_unverifiable|host_list_empty"} == 1
+        expr: grelot_condition{code=~"settings_invalid|trusted_proxies_refused|trusted_proxies_unverifiable|host_list_empty|connection_key_missing"} == 1
         for: 1h
         labels:
           severity: warning
@@ -161,6 +161,18 @@ groups:
             {{ $labels.code }}{{ with $labels.id }} in {{ . }}{{ end }}. grelot
             goes on without it until you put it right. GET /api/status and
             the condition.state.began line in the log say what helps.
+
+      - alert: GrelotProviderInvalid
+        expr: grelot_condition{code="connection_file_invalid"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot cannot use a file for a connection"
+          description: >
+            The file {{ $labels.id }} in the folder webhooks is broken, and
+            nothing is sent by it. The condition.state.began line in the log
+            says where and why.
 
       - alert: GrelotClockFailing
         expr: grelot_condition{code="clock_failing"} == 1

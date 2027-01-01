@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -151,6 +152,7 @@ func newLabIn(t *testing.T, dir string, backups bool, beats ...time.Duration) *l
 	l := &lab{on: d, t: t, log: log, over: make(chan struct{}), began: time.Now()}
 	l.got.Store("")
 	conf.Sealer, conf.Key = sealed.NewEphemeral(), l.keyFile.Load
+	conf.Secrets, conf.Webhooks = conf.Sealer, filepath.Join(dir, "webhooks")
 	var err error
 	if l.Server, err = New(conf); err != nil {
 		t.Fatal(err)

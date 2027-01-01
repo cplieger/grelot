@@ -402,6 +402,26 @@ tests:
                 nobody can sign in with an authenticator app. The
                 condition.state.began line says where it has to be.
 
+  - name: GrelotProviderInvalid names the file
+    interval: 1m
+    input_series:
+      - series: 'grelot_condition{job="grelot",code="connection_file_invalid",id="marotte"}'
+        values: "0x1 1x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: GrelotProviderInvalid
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: GrelotProviderInvalid
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, code: connection_file_invalid, id: marotte}
+            exp_annotations:
+              summary: "grelot cannot use a file for a connection"
+              description: >
+                The file marotte in the folder webhooks is broken, and
+                nothing is sent by it. The condition.state.began line in the log
+                says where and why.
+
   - name: GrelotNeedsYou names what is not used, and the section where there is one
     interval: 1m
     input_series:
@@ -413,6 +433,8 @@ tests:
         values: "0x1 1x70"
       - series: 'grelot_condition{job="grelot",code="host_list_empty",id=""}'
         values: "0x1 1x70"
+      - series: 'grelot_condition{job="grelot",code="connection_key_missing",id="chats"}'
+        values: "0x1 1x70"
     alert_rule_test:
       - eval_time: 61m
         alertname: GrelotNeedsYou
@@ -420,6 +442,13 @@ tests:
       - eval_time: 62m
         alertname: GrelotNeedsYou
         exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, code: connection_key_missing, id: chats}
+            exp_annotations:
+              summary: "grelot cannot use something in its settings"
+              description: >
+                connection_key_missing in chats. grelot
+                goes on without it until you put it right. GET /api/status and
+                the condition.state.began line in the log say what helps.
           - exp_labels: {severity: warning, job: grelot, code: settings_invalid, id: keeping}
             exp_annotations:
               summary: "grelot cannot use something in its settings"

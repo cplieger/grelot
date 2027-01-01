@@ -26,31 +26,31 @@ var connections string
 
 // Connection is a tool that the server wakes itself, for its sessions on one machine.
 type Connection struct {
-	Changed  time.Time
-	Off      time.Time // when its key was refused for good, zero while it goes
-	Shown    map[string]string
-	Name     string
-	Template string
-	Tool     string
-	Machine  string // what the key of the machine is called
-	Key      string // the number of that key, empty when it is one of another server
-	Server   string
-	sealed   string
-	mark     string
-	Secrets  []string // the fields that have a secret
-	ID       int64
-	Revision int64
-	machine  int64
-	binding  int64
-	Status   int // what the tool answered when it was off
-	Active   bool
+	Changed   time.Time
+	Off       time.Time // when its key was refused for good, zero while it goes
+	Shown     map[string]string
+	Name      string
+	Template  string
+	Tool      string
+	Machine   string // what the key of the machine is called
+	Key       string // the number of that key, empty when it is one of another server
+	Server    string
+	sealed    string
+	mark      string
+	Secrets   []string // the fields that have a secret
+	ID        int64
+	Revision  int64
+	MachineID int64
+	binding   int64
+	Status    int // what the tool answered when it was off
+	Active    bool
 }
 
 // Again says that its secrets have to be typed once more: it came with a backup, which has none.
 func (c *Connection) Again() bool { return c.sealed == "" && len(c.Secrets) > 0 }
 
 // Serves says whether it wakes a session.
-func (c *Connection) Serves(on Session) bool { return c.Tool == on.Tool && c.machine == on.Machine }
+func (c *Connection) Serves(on Session) bool { return c.Tool == on.Tool && c.MachineID == on.Machine }
 
 // RefusedKey is the mark of the key that was refused for good, empty while none was.
 func (c *Connection) RefusedKey() string { return c.mark }
@@ -185,23 +185,28 @@ func (s *Store) RefuseKey(ctx context.Context, id int64, mark string, at time.Ti
 	})
 }
 
-// Served are the agents that a connection wakes, by their sessions.
-func (s *Store) Served(ctx context.Context, c *Connection) (map[Session]int64, error) {
-	return seen(ctx, s, func(ctx context.Context, w work) (map[Session]int64, error) {
-		all := map[Session]int64{}
-		return all, sqlitestore.Each(ctx, w, func(r *sql.Rows) error {
-			on, agent := Session{Tool: c.Tool, Machine: c.machine}, int64(0)
-			err := r.Scan(&on.ID, &agent)
-			all[on] = agent
-			return err
-		}, servedBy, c.machine, c.Tool)
+// Serving is an agent that a connection wakes.
+type Serving struct {
+	Name  string
+	On    Session
+	Agent int64
+}
+
+// Served are the agents that are there in a tool on a machine.
+func (s *Store) Served(ctx context.Context, tool string, machine int64) ([]Serving, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) ([]Serving, error) {
+		return sqlitestore.All(ctx, w, func(r *sql.Rows) (a Serving, err error) {
+			a.On = Session{Tool: tool, Machine: machine}
+			err = r.Scan(&a.On.ID, &a.Agent, &a.Name)
+			return a, err
+		}, servedBy, machine, tool)
 	})
 }
 
 func scanConnection(r *sql.Rows) (c Connection, err error) {
 	var off, changed maybe
 	var shown, secrets []byte
-	err = r.Scan(&c.ID, &c.Name, &c.Template, &c.Tool, &c.machine, &c.Machine, &c.Key, &c.Active, &c.Server, &shown, &secrets, &c.sealed, &c.binding, &off, &c.Status, &c.mark, &c.Revision, &changed)
+	err = r.Scan(&c.ID, &c.Name, &c.Template, &c.Tool, &c.MachineID, &c.Machine, &c.Key, &c.Active, &c.Server, &shown, &secrets, &c.sealed, &c.binding, &off, &c.Status, &c.mark, &c.Revision, &changed)
 	if err == nil {
 		err = cmp.Or(json.Unmarshal(shown, &c.Shown), json.Unmarshal(secrets, &c.Secrets))
 	}
@@ -218,5 +223,5 @@ const (
 		on conflict(id) do update set name = excluded.name, template = excluded.template, tool = excluded.tool, machine = excluded.machine, active = excluded.active, server = excluded.server,
 			shown = excluded.shown, secrets = excluded.secrets, sealed = excluded.sealed, binding = excluded.binding, revision = excluded.revision, changed_at = excluded.changed_at,
 			off_at = null, off_status = null, off_mark = null`
-	servedBy = "select session, id from agents where machine = ? and tool = ? and session is not null and ended_at is null"
+	servedBy = "select session, id, name from agents where machine = ? and tool = ? and session is not null and ended_at is null"
 )

@@ -143,6 +143,12 @@ func (s *Server) look(ctx context.Context) (all []health.Condition, ids map[stri
 	ids["settings_section"] = slices.Clone(s.ofSignIn)
 	if s.store != nil {
 		ids["settings_section"] = append(ids["settings_section"], s.store.Settings().All.Names()...)
+		_, ids["connection"], _ = s.ofConnections(ctx)
+	}
+	for i := range all {
+		if of := all[i].Code; of == condTemplate {
+			ids["connection_file"] = append(ids["connection_file"], all[i].ID)
+		}
 	}
 	return all, ids, nil
 }

@@ -94,6 +94,12 @@ Version\: `1.0`
   - [`GET /api/backups/setup/state` backups.setup.state](#get-apibackupssetupstate-backupssetupstate) - Read how the backups stand during the setup
   - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate) - Read how the backups stand
   - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw) - Take back what waits for the restart
+- [Area `connections`](#area-connections)
+  - [`POST /api/connections/add` connections.add](#post-apiconnectionsadd-connectionsadd) - Connect a tool
+  - [`DELETE /api/connections/{id}` connections.delete](#delete-apiconnectionsid-connectionsdelete) - Take a connection away
+  - [`GET /api/connections` connections.get](#get-apiconnections-connectionsget) - Read the connections
+  - [`PUT /api/connections/{id}` connections.save](#put-apiconnectionsid-connectionssave) - Change a connection
+  - [`POST /api/connections/test` connections.test](#post-apiconnectionstest-connectionstest) - Test a connection
 - [Area `document`](#area-document)
   - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog) - Read the API catalog
   - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
@@ -212,6 +218,8 @@ Version\: `1.0`
   - [Shape `Condition`](#shape-condition)
   - [Shape `ConditionCode`](#shape-conditioncode)
   - [Shape `ConditionFacts`](#shape-conditionfacts)
+  - [Shape `Connection`](#shape-connection)
+  - [Shape `Connections`](#shape-connections)
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
   - [Shape `Deleted`](#shape-deleted)
@@ -228,6 +236,7 @@ Version\: `1.0`
   - [Shape `Envelope.auth_forbidden`](#shape-envelopeauth_forbidden)
   - [Shape `Envelope.auth_https_required`](#shape-envelopeauth_https_required)
   - [Shape `Envelope.auth_key_required`](#shape-envelopeauth_key_required)
+  - [Shape `Envelope.auth_recent_auth_required`](#shape-envelopeauth_recent_auth_required)
   - [Shape `Envelope.auth_right_required`](#shape-envelopeauth_right_required)
   - [Shape `Envelope.begun`](#shape-envelopebegun)
   - [Shape `Envelope.cannot_read`](#shape-envelopecannot_read)
@@ -375,6 +384,7 @@ Version\: `1.0`
   - [Shape `Run`](#shape-run)
   - [Shape `Runs`](#shape-runs)
   - [Shape `Said`](#shape-said)
+  - [Shape `SaveConnection`](#shape-saveconnection)
   - [Shape `Save_Address_NoSecrets`](#shape-save_address_nosecrets)
   - [Shape `Save_Factors_NoSecrets`](#shape-save_factors_nosecrets)
   - [Shape `Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
@@ -423,8 +433,13 @@ Version\: `1.0`
   - [Shape `TOTPView`](#shape-totpview)
   - [Shape `TakeFree`](#shape-takefree)
   - [Shape `Taken`](#shape-taken)
+  - [Shape `Template`](#shape-template)
+  - [Shape `TemplateField`](#shape-templatefield)
+  - [Shape `TestConnection`](#shape-testconnection)
+  - [Shape `Tested`](#shape-tested)
   - [Shape `TicketRequest`](#shape-ticketrequest)
   - [Shape `Trouble`](#shape-trouble)
+  - [Shape `TypedValues`](#shape-typedvalues)
   - [Shape `Upstream`](#shape-upstream)
   - [Shape `VersionAnswer`](#shape-versionanswer)
   - [Shape `View_Address`](#shape-view_address)
@@ -4456,6 +4471,254 @@ Errors of backups.withdraw
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `connections`
+
+The tools that the server wakes itself, by their own API, so that their agents need no watcher. Only a person sets them. A connection has\:
+
+- `id`, `name`, `tag`\: its number, what a person calls it, in small letters, digits and dashes, and the state it is in, for If-Match.
+- `template`, `tool`, `machine`, `key`\: how the tool is reached, and whose sessions it wakes\: those of the tool on the machine with that key. `key` is left out when the key is one of another server.
+- `server`, `values`, `secrets`\: the server in its address, what was typed and is no secret, and the names of the fields that are stored sealed.
+- `again`\: true when those have to be typed once more, as after a restore\: no backup has them.
+- `active`\: false while it is switched off.
+- `off_at`, `off_status`\: since when it waits for a person, and what the tool answered, because its key was refused three times in a row. Saving it lets the key go again.
+
+### `POST /api/connections/add` connections.add
+
+Connect a tool
+
+From then on the server wakes the agents that it serves, and they need no watcher.
+
+- `template`\: one of connections.get.
+- `tool`, `key`\: whose sessions it wakes\: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
+- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
+- `active`\: false for one that is switched off.
+
+Access\: a signed-in session with scope `use`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`SaveConnection`](#shape-saveconnection)
+
+Parameters of connections.add
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.add
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Connection`](#shape-connection) |
+
+Errors of connections.add
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`caller_unclear`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`key_file_away`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_not_open`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `DELETE /api/connections/{id}` connections.delete
+
+Take a connection away
+
+Its agents need a watcher again. What was typed is gone for good.
+
+Access\: a signed-in session with scope `use`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of connections.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.delete
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Said`](#shape-said) |
+
+Errors of connections.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`caller_unclear`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`no_connection`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_not_open`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/connections` connections.get
+
+Read the connections
+
+The tools that the server wakes itself, each for its sessions on one machine, and what can be connected. That comes from files. Whoever runs the server can add some in the folder `webhooks` of its data, and one there counts in place of one of the same name.
+
+- `connections`\: those that there are, by name.
+- `templates`\: what can be connected. `fields` are what a person fills in, each with its `kind`\: line, text, number, address, secret or choice. `value` is what it holds until somebody types something else, `needed` is true where it cannot stay empty. `own` is true for a file from that folder.
+
+Access\: a signed-in session with scope `use`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Answers of connections.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Connections`](#shape-connections) |
+
+Errors of connections.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`caller_unclear`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_not_open`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/connections/{id}` connections.save
+
+Change a connection
+
+If-Match says from which state, by its `tag`. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.
+
+- `template`\: one of connections.get.
+- `tool`, `key`\: whose sessions it wakes\: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
+- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
+
+Access\: a signed-in session with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`SaveConnection`](#shape-saveconnection)
+
+Parameters of connections.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Connection`](#shape-connection) |
+
+Errors of connections.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`caller_unclear`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`no_connection`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`key_file_away`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_not_open`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/connections/test` connections.test
+
+Test a connection
+
+Sends one line to the session of an agent, also before the connection is saved. Nothing is saved by it. What a tool has accepted is not yet seen\: look whether the line has come.
+
+- `template`\: one of connections.get.
+- `tool`, `key`\: whose sessions it wakes\: those of this tool, as `kiro-cli`, on the machine with this key. auth.apikeys lists the numbers of the keys. Only one connection can serve the same.
+- `values`\: what was typed, by the `id` of the field in connections.get. A field of the kind `address` or `secret` is stored sealed and never shown again. An empty one, or one that is left out, stays as it is stored.
+- `connection`\: the one that is stored already. An empty field counts as it is stored there.
+- `agent`\: the name of an agent that it serves.
+- `outcome`\: `accepted`, `again` when the tool can take it later, or `never`. `reason` is a fixed word for what stood in the way, `cause` says it more exactly, and `status` is what the tool answered, left out without an answer.
+
+Access\: a signed-in session with scope `use`
+
+Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`TestConnection`](#shape-testconnection)
+
+Parameters of connections.test
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.test
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Tested`](#shape-tested) |
+
+Errors of connections.test
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`caller_unclear`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`no_connection`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`key_file_away`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_not_open`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `document`
 
 The API's own description\: its version, its OpenAPI document, its reference page and its API catalog.
@@ -8172,12 +8435,14 @@ Every error code
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | `invalid_body` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | `invalid_path` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
+| `key_file_away` | 409 | yes | no | | [the error envelope](#the-error-envelope) | The server does not have its own key file, and that seals what a connection keeps. Whoever runs it finds at /api/status what helps. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `name_taken` | 409 | yes | no | | [`Envelope.name_taken`](#shape-envelopename_taken) | The agent that the detail names has this name, or had it a short while ago. Choose another one, or wait until free\_at if it is given. |
 | `name_waits` | 409 | yes | no | | [`Envelope.name_waits`](#shape-envelopename_waits) | The name waits for its agent until the time in the detail. Choose another one. |
 | `no_agent` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Nobody that the field names is there. List the agents. |
 | `no_choice` | 409 | yes | no | | [`Envelope.no_choice`](#shape-envelopeno_choice) | Choose one of the choices in the detail, for all rows or as "1 yes, 2 no" for each row that you name, each once and at most as many as rows says. |
+| `no_connection` | 404 | yes | no | | [the error envelope](#the-error-envelope) | There is no such connection. List them. |
 | `no_document` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This is a message, and only work or a document belongs to somebody. |
 | `no_item` | 404 | yes | no | | [the error envelope](#the-error-envelope) | There is no such item, or none that you can read. |
 | `no_message` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This is work, a document or a question, and stays that. Only a message becomes something else. |
@@ -8663,11 +8928,46 @@ Type\: one of `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"back
 
 ### Shape `ConditionCode`
 
-Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"connection_key_missing"`, `"connection_file_invalid"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
 
 ### Shape `ConditionFacts`
 
 Type\: map of string to any JSON value
+
+### Shape `Connection`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Connection
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `active` | boolean | yes | |
+| `again` | boolean | no | |
+| `changed_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `key` | integer | no | `1` to `9007199254740991` |
+| `machine` | string | yes | |
+| `name` | string | yes | |
+| `off_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `off_status` | integer | no | `0` to `9007199254740991` |
+| `secrets` | array of string or null | yes | |
+| `server` | string | yes | |
+| `tag` | string | yes | |
+| `template` | string | yes | |
+| `tool` | string | yes | |
+| `values` | map of string to string or null | yes | |
+
+### Shape `Connections`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Connections
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connections` | array of [`Connection`](#shape-connection) or null | yes | |
+| `templates` | array of [`Template`](#shape-template) or null | yes | |
 
 ### Shape `CredentialSetResponse`
 
@@ -8882,6 +9182,24 @@ Members of Envelope.auth\_key\_required
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"auth_key_required"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.auth_recent_auth_required`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.auth\_recent\_auth\_required
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"auth_recent_auth_required"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -10279,7 +10597,7 @@ Members of Need
 
 ### Shape `NeedCode`
 
-Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, `"question"`, or a value a later version adds
+Type\: one of `"store_not_open"`, `"accounts_not_open"`, `"clock_failing"`, `"store_takes_nothing_new"`, `"store_words_stay"`, `"connection_key_missing"`, `"connection_file_invalid"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, `"question"`, or a value a later version adds
 
 ### Shape `NeedLevel`
 
@@ -10934,6 +11252,21 @@ Members of Said
 | --- | --- | --- | --- |
 | `status` | [`Status`](#shape-status) | no | |
 
+### Shape `SaveConnection`
+
+A member not listed here is refused.
+
+Members of SaveConnection
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `active` | boolean | yes | |
+| `key` | integer | yes | `1` to `9007199254740991` |
+| `name` | string | yes | `2` to `48` bytes |
+| `template` | string | yes | `1` to `69` bytes |
+| `tool` | string | yes | `1` to `64` bytes |
+| `values` | [`TypedValues`](#shape-typedvalues) or null | no | |
+
 ### Shape `Save_Address_NoSecrets`
 
 A member not listed here is refused.
@@ -11525,6 +11858,66 @@ Members of Taken
 | `status` | [`Status`](#shape-status) | no | |
 | `waiting` | array of [`Item`](#shape-item) | no | |
 
+### Shape `Template`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Template
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `fields` | array of [`TemplateField`](#shape-templatefield) or null | yes | |
+| `help` | string | no | |
+| `id` | string | yes | |
+| `link` | string | no | |
+| `name` | string | yes | |
+| `own` | boolean | no | |
+
+### Shape `TemplateField`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of TemplateField
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `choices` | array of string | no | |
+| `example` | string | no | |
+| `help` | string | no | |
+| `id` | string | yes | |
+| `kind` | string | yes | |
+| `name` | string | yes | |
+| `needed` | boolean | no | |
+| `value` | string | no | |
+
+### Shape `TestConnection`
+
+A member not listed here is refused.
+
+Members of TestConnection
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `agent` | string | yes | `2` to `48` bytes |
+| `connection` | integer | no | `1` to `9007199254740991` |
+| `key` | integer | yes | `1` to `9007199254740991` |
+| `template` | string | yes | `1` to `69` bytes |
+| `tool` | string | yes | `1` to `64` bytes |
+| `values` | [`TypedValues`](#shape-typedvalues) or null | no | |
+
+### Shape `Tested`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Tested
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `cause` | string | no | |
+| `outcome` | string | yes | |
+| `reason` | string | no | |
+| `status` | integer | no | `0` to `9007199254740991` |
+
 ### Shape `TicketRequest`
 
 A member not listed here is refused.
@@ -11538,6 +11931,10 @@ Members of TicketRequest
 ### Shape `Trouble`
 
 Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"failed"`
+
+### Shape `TypedValues`
+
+Type\: map of string to string
 
 ### Shape `Upstream`
 

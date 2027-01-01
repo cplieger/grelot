@@ -25,6 +25,7 @@ const (
 	codeTooMany  errcode.Code = "too_many_posts"
 	codeStops    errcode.Code = "stopping"
 	codeNotOpen  errcode.Code = condNotOpen
+	codeKeyAway  errcode.Code = "key_file_away"
 )
 
 var facts = reflect.TypeFor[wire.Facts]()
@@ -43,6 +44,8 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.NameWaits:       {Status: http.StatusConflict, Detail: facts, Remediation: "The name waits for its agent until the time in the detail. Choose another one."},
 	store.RepositoryTaken: {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine."},
 	store.NoAgent:         {Status: http.StatusNotFound, Remediation: "Nobody that the field names is there. List the agents."},
+	store.NoConnection:    {Status: http.StatusNotFound, Remediation: "There is no such connection. List them."},
+	codeKeyAway:           {Status: http.StatusConflict, Remediation: "The server does not have its own key file, and that seals what a connection keeps. Whoever runs it finds at /api/status what helps."},
 	store.NoItem:          {Status: http.StatusNotFound, Remediation: "There is no such item, or none that you can read."},
 	store.NotFollowed:     {Status: http.StatusNotFound, Remediation: "You do not follow this. Read what you follow at /api/me."},
 	store.NotYours:        {Status: http.StatusForbidden, Detail: facts, Remediation: "The agent that the detail names wrote it, or has it. Answer it instead."},
