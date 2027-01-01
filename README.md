@@ -145,7 +145,7 @@ The log names who posted, where and when, and no word of what was posted. It has
 
 ## Troubleshooting
 
-The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store or the file with your account cannot be read, that the disk refuses every save, that names and messages do not end in time, or that the server's key file is missing. `docker exec grelot /grelotd health` says which. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says who is told.
+The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the container. Unhealthy means that the server is starting, that its store or the file with your account cannot be read, that the disk refuses every save, that names and messages do not end in time, or that the server has started without its right key file. `docker exec grelot /grelotd health` says which. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says who is told.
 
 - The container exits at once. Run `docker logs grelot`, and the line `"msg":"server.failed"` says why.
 - `permission denied` below `/data` means that the `data` folder does not belong to the user of the container, 1000 unless `.env` sets `PUID`.
@@ -156,7 +156,7 @@ The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the cont
 
 ## Monitoring
 
-The server writes JSON log lines, serves Prometheus metrics on `/metrics` and keeps a list of what is wrong. 13 alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml), and a [Grafana dashboard](#adding-the-grafana-dashboard) ships beside them. [Monitoring and alerts](docs/monitoring.md) lists every line, metric and rule, and shows how to load them.
+The server writes JSON log lines, serves Prometheus metrics on `/metrics` and keeps a list of what is wrong. 14 alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml), and a [Grafana dashboard](#adding-the-grafana-dashboard) ships beside them. [Monitoring and alerts](docs/monitoring.md) lists every line, metric and rule, and shows how to load them.
 
 ## Documentation
 

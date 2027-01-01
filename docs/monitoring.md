@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 13 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 14 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
 | Loki, and no store for metrics | the log, which you can search. grelot ships no rules for Loki | a log collector |
 | Docker or Unraid only | a list of what is wrong, and Docker's health status | an uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -98,8 +98,11 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `accounts_not_open` | problem | The file with your account and the keys is missing or cannot be read, also when that happens while the server runs. Nobody can call, and nothing ends meanwhile. Look at the disk first. If the file is lost, restore `grelot-accounts-<time>.db`, or run `store reset accounts`. Either way you make your account and the keys anew |
 | `clock_failing` | problem | For three minutes no round of the clock has done all that was due, so some names or messages do not end in time. Look for `clock.pass.failed` in the log |
 | `store_takes_nothing_new` | problem | The store has nine tenths of its largest size, and takes nothing new. Raise `max_mb` in the [settings](settings.md) |
-| `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-you-cannot-sign-in) says what helps |
+| `key_file_missing` | problem | The server's key file is gone, so nobody can sign in with a second factor. [Hardening](hardening.md#when-the-key-file-is-lost) says what helps |
 | `key_file_foreign` | problem | The key file is that of another server, so nobody can sign in with a second factor. Put the right file in its place, and start the server again |
+| `key_file_older` | problem | The key file is a copy from before the key was changed. `later_key_at` says since when the server has the later one. Nobody can sign in with a second factor. [Hardening](hardening.md#when-the-key-file-is-lost) has the two ways out |
+| `key_file_unusable` | problem | The server can read no key from the key file, so nobody can sign in with a second factor. `reason` is `damaged`, `wrong_owner`, `no_access` or `other`, and [Hardening](hardening.md#when-the-key-file-is-lost) says what helps for each |
+| `key_file_gone` | problem | The key file has gone while the server runs. Put it back before the server stops, because after a start without it nobody can sign in with a second factor |
 | `settings_invalid` | problem | This version does not take a stored setting any more, for example after an update. Nothing is deleted or refused by it until somebody saves it again. `id` is its [section](settings.md), which `GET /api/settings/sections` has, and `GET /api/signin/sections` for `reach`, `address`, `stay` and `factors`. Until then the sign-in goes by the start values of that section: for `stay` 7 days on a trusted device and 30 minutes on any other, for `factors` a second factor for everybody |
 | `store_gone` | problem | The files of the store were deleted or replaced while the server ran, or their disk is gone. Agents can still read, and nothing new is kept until the same files are back. Do not start the server again before that |
 | `store_end_unknown` | problem | The disk failed in the middle of a save. Look at the disk, then start the server again |
@@ -186,7 +189,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotDiskLow` | the disk of the store has too little room for a backup or an update for 10 minutes | warning |
 | `GrelotBackupFailing` | for an hour, the last backup failed or is late, or its folder is gone | warning |
 | `GrelotCertificateFailing` | a certificate of the server fails or ends soon | warning |
-| `GrelotKeyFileMissing` | the server's key file is gone or is that of another server, so nobody can sign in with an authenticator app | warning |
+| `GrelotKeyFileMissing` | the server has started without the right key file, so nobody can sign in with an authenticator app | warning |
+| `GrelotKeyFileGone` | the key file has gone while the server runs, so the next start would be without it | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |
 | `GrelotSignInsRefused` | more than 20 sign-ins were refused in 10 minutes | warning |
@@ -218,7 +222,7 @@ The dashboard is versioned with the app, so use the file of the tag of the image
 | `/healthz` | `GET`, `HEAD` | 29251, `OPS_LISTEN_ADDR` | none | `200 {"status":"ok"}`, or `503` with `reasons` and the codes in the header `Health-Failing` |
 | `/metrics` | `GET` | the same port | none, so keep the port in your network | Prometheus text format |
 
-**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves, the server's key file is there, and the clock does all that is due. The clock makes a round each minute, and two of them may fail or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A backup that failed or a certificate that ends does not make it unhealthy, because agents can go on. Both are in the list of what is wrong.
+**What healthy means.** The server can read its store and the file with your account, the disk takes what it saves, the server has started with its right key file, and the clock does all that is due. The clock makes a round each minute, and two of them may fail or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A backup that failed, a certificate that ends or a key file that has gone since the start does not make it unhealthy, because agents can go on. All are in the list of what is wrong.
 
 **Docker health.** The image runs `grelotd health` every 30 seconds. That command asks the same address and gives up after 9 seconds, so a server that no longer answers fails it too. Docker marks the container unhealthy after three failures in a row. Docker's health status tells nobody by itself, and Docker does not restart an unhealthy container.
 

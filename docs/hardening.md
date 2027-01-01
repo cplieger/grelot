@@ -71,9 +71,25 @@ Make these calls with `ask` and `$url` from [Sign in from a terminal](settings.m
 
 ### When the key file is lost
 
-The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. If the file is missing while such a secret is stored, nobody can sign in with the password alone. The server says so in its log and is unhealthy, and the agents go on. Bring the file back from your own backup. Stop the server first, put the file in its place, and then start the server, because one that is starting at that moment can write over the file. If it is gone for good, run `admin new-key` and start the server again. Then sign in with your recovery code and add the authenticator app anew.
+The server has one key file of its own, `/data/keys/grelot.key`. With it the server reads the secret of your authenticator app. Without the right file nobody can sign in with a code, and the server never lets the password alone do. It makes no other key by itself, keeps every backup until a day after the right file is back, and is unhealthy. The agents go on as before.
 
-If the file there is that of another server, for example after a mix-up of two folders, the server says that too. It then reads nothing with the file and stores nothing with it. Stop it, put the right file in its place, and start it again. If that one is lost, stop the server, move the wrong file away, start the server again, and run `admin new-key`. Then start the server once more, sign in with your recovery code and add the authenticator app anew.
+The server looks at the file once a minute. What it finds stands in `GET /api/status` and in the log:
+
+| Code | What lies there | What to do |
+| --- | --- | --- |
+| `key_file_missing` | nothing | put the file back from your copy |
+| `key_file_foreign` | the file of another server, for example after a mix-up of two folders | put the right file in its place |
+| `key_file_older` | a copy from before the key was changed. `later_key_at` says since when the server has the later key | put the later file in its place, or go on with this one, as shown below |
+| `key_file_unusable` | a file from which the server can read no key. `reason` says why | for `damaged`, put the right file back. For `wrong_owner`, give the file and its folder to the user of the server. For `no_access`, let that user read the file and write in the folder |
+| `key_file_gone` | nothing, or another file, since the server has started | put the file back **before the server stops**. Until then it works with the key that it has read, and is healthy |
+
+To put a file in its place, stop the server first and start it afterwards, because the server takes another file only at its start. With `key_file_gone` do not stop it. Put the file back while it runs.
+
+If the right file is lost for good, go on without it:
+
+1. If a wrong or an unusable file lies there, stop the server, move the file away, and start the server again. Leave an older copy of the right file where it is.
+2. Run `admin new-key`. It makes a new file, or goes on with the older copy.
+3. Start the server again, sign in with your recovery code and add the authenticator app anew.
 
 Keep a copy of this file apart from the backups. No backup of grelot contains it. To keep it apart from the data as well, set `KEY_PATH` to a file on another mount.
 
