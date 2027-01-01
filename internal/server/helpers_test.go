@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
@@ -65,10 +66,11 @@ type lab struct {
 	t        *testing.T
 	log      *output
 	end      func()
-	over     chan struct{} // closed when it ends
-	began    time.Time     // when the watcher of eve started
-	got      atomic.Value  // the last wake it got
-	account  string        // that of the person, as a page names it
+	over     chan struct{}                    // closed when it ends
+	keyFile  atomic.Pointer[health.Condition] // what is wrong with its key file
+	began    time.Time                        // when the watcher of eve started
+	got      atomic.Value                     // the last wake it got
+	account  string                           // that of the person, as a page names it
 	watchers sync.WaitGroup
 }
 
@@ -144,7 +146,7 @@ func newLabIn(t *testing.T, dir string, backups bool, beats ...time.Duration) *l
 	conf := d.config()
 	l := &lab{on: d, t: t, log: log, over: make(chan struct{}), began: time.Now()}
 	l.got.Store("")
-	conf.Sealer = sealed.NewEphemeral()
+	conf.Sealer, conf.Key = sealed.NewEphemeral(), l.keyFile.Load
 	var err error
 	if l.Server, err = New(conf); err != nil {
 		t.Fatal(err)

@@ -36,7 +36,7 @@ func (a agent) watch(args ...string) *watching {
 	return w
 }
 
-// awake is the same, and waits until the watcher holds a call to the server open.
+// awake is the same, and waits until the watcher holds a call to the server open and the server knows of it.
 func (a agent) awake(args ...string) *watching {
 	a.t.Helper()
 	w := a.watch(args...)
@@ -48,7 +48,7 @@ func (a agent) awake(args ...string) *watching {
 			socket, _ := os.Readlink(fd)
 			inode, is := strings.CutPrefix(strings.TrimSuffix(socket, "]"), "socket:[")
 			if is && regexp.MustCompile(`(?m) 01 .* `+inode+` `).Match(all) {
-				return true
+				return !strings.Contains(a.run("", "who").out, "no message can wake you")
 			}
 		}
 		return false

@@ -523,21 +523,14 @@ func TestCondition_nobodyCanTell(t *testing.T) {
 // it runs takes nothing away yet.
 func TestKeyFile_health(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newLab(t)
+		l := newLabIn(t, t.TempDir(), false, slow)
 		defer l.end()
+		time.Sleep(time.Second) // its first round
 		if l.KeepsBackups() {
 			t.Error("a server on which all is well keeps every backup")
 		}
-		is := ""
-		l.key = func() *health.Condition {
-			if is == "" {
-				return nil
-			}
-			c := condition(is)
-			return &c
-		}
 		for code, want := range map[string]int{"key_file_missing": 503, "key_file_foreign": 503, "key_file_older": 503, "key_file_unusable": 503, "key_file_gone": 200} {
-			is = code
+			l.keyFile.Store(new(condition(code)))
 			if got, says := l.health(); got != want {
 				t.Errorf("with %s its health is %d %s, want %d", code, got, says, want)
 			}
@@ -548,7 +541,7 @@ func TestKeyFile_health(t *testing.T) {
 			if l.KeepsBackups() != (want == 503) {
 				t.Errorf("with %s every backup stays: %t", code, l.KeepsBackups())
 			}
-			is = ""
+			l.keyFile.Store(nil)
 			l.comesIn()
 			time.Sleep(rule.Regret - time.Second)
 			if l.KeepsBackups() != (want == 503) {
