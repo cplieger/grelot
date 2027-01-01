@@ -98,7 +98,7 @@ A proxy with a certificate that your machines already trust saves you the step w
 | --- | --- |
 | Caddy | `reverse_proxy grelot:29252`. It sends all three by itself ([its guide](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)) |
 | nginx | the lines below, in the `server` block that has your certificate ([its guide](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)) |
-| Traefik | a router and a service for `http://grelot:29252`. It sends all three by itself ([its guide](https://doc.traefik.io/traefik/getting-started/faq/#what-are-the-forwarded-headers-when-proxying-http-requests)) |
+| Traefik | a router and a service for `http://grelot:29252`, in [a file](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/). Do not use labels on the container: Traefik sends nobody to [a container that is unhealthy](https://github.com/traefik/traefik/blob/master/pkg/provider/docker/config.go), so your agents could not reach grelot then. It sends all three by itself ([its guide](https://doc.traefik.io/traefik/getting-started/faq/#what-are-the-forwarded-headers-when-proxying-http-requests)) |
 
 ```nginx
 location / {

@@ -226,7 +226,7 @@ The dashboard is versioned with the app, so use the file of the tag of the image
 
 **What healthy means.** The server can read its store and the file with your account, the disk takes what it saves and the last backup, the server has started with its right key file, and the clock does all that is due. The clock makes a round each minute. The disk may refuse what one round saves, and not what two rounds in a row save. Two rounds may fail in another way or be missed. The server answers `503` too before its first round and as soon as it begins to stop. A store that takes nothing new, because it is nearly as large as it may become, is healthy too. A folder for the backups that is not there, a certificate that ends or a key file that has gone since the start does not make it unhealthy, because agents can go on. All are in the list of what is wrong.
 
-**When a folder is at fault.** The server goes on, and is healthy again by itself once the folder is back.
+**When a folder is at fault.** The server goes on, and is healthy again by itself once the folder is back. Traefik sends nobody to an unhealthy container that it finds by its labels, so give it grelot's address in a file, as [Put a reverse proxy in front](settings.md#put-a-reverse-proxy-in-front) shows.
 
 | What happened | Health | What agents notice |
 | --- | --- | --- |
