@@ -40,8 +40,8 @@ type (
 // Range is up to a year.
 func (Days) Range() (lo, hi int64) { return 1, 365 }
 
-// Range is up to ten years, and 0 is for ever. Less than 30 is refused by the section.
-func (RecordDays) Range() (lo, hi int64) { return 0, 3650 }
+// Range is up to ten years.
+func (RecordDays) Range() (lo, hi int64) { return 30, 3650 }
 
 // Range is up to a month.
 func (NameHours) Range() (lo, hi int64) { return 2, 720 }
@@ -49,23 +49,23 @@ func (NameHours) Range() (lo, hi int64) { return 2, 720 }
 // Range is up to a month.
 func (WaitDays) Range() (lo, hi int64) { return 1, 30 }
 
-// Range is up to a TB, and 0 is without a limit. Less than 100 is refused by the section.
-func (MB) Range() (lo, hi int64) { return 0, 1_000_000 }
+// Range is up to a TB.
+func (MB) Range() (lo, hi int64) { return 100, 1_000_000 }
 
 // Keeping is how long things stay.
 type Keeping struct {
-	MessageDays  Days       `json:"message_days"`
-	EveryoneDays Days       `json:"everyone_days"`
-	WorkDays     Days       `json:"work_days"`
-	RecordDays   RecordDays `json:"record_days"`
-	VersionDays  Days       `json:"version_days"`
-	NameHours    NameHours  `json:"name_hours"`
-	NameWaits    WaitDays   `json:"name_waits_days"`
+	MessageDays  Days                      `json:"message_days"`
+	EveryoneDays Days                      `json:"everyone_days"`
+	WorkDays     Days                      `json:"work_days"`
+	RecordDays   httpwire.Null[RecordDays] `json:"record_days"` // null is for ever
+	VersionDays  Days                      `json:"version_days"`
+	NameHours    NameHours                 `json:"name_hours"`
+	NameWaits    WaitDays                  `json:"name_waits_days"`
 }
 
 // Size is how large the store may become.
 type Size struct {
-	MaxMB MB `json:"max_mb"`
+	MaxMB httpwire.Null[MB] `json:"max_mb"` // null is no limit
 }
 
 // Paths is where all repositories lie, as every agent names it.
@@ -99,16 +99,6 @@ type Settings struct {
 	Paths   *settings.Section[Paths]
 	Log     *settings.Section[Log]
 	All     *settings.Settings
-}
-
-// zeroOr refuses what lies between 0 and the least that a number can be else, which its type cannot say.
-func zeroOr[T interface {
-	~int64
-	Range() (lo, hi int64)
-}](f settings.Findings, path string, v T, least int64) {
-	if _, most := v.Range(); v > 0 && int64(v) < least {
-		f.RefuseRange(path, errcode.Range{Min: &least, Max: &most, Of: errcode.RangeValue}, path)
-	}
 }
 
 // sectionKeeping is the name of [Keeping] among the sections.
@@ -159,13 +149,11 @@ func NewSettings() *Settings {
 			Name: sectionKeeping,
 			Default: func() Keeping {
 				d, days := rule.Default, func(d time.Duration) Days { return Days(d / (24 * time.Hour)) }
-				return Keeping{days(d.Message), days(d.Everyone), days(d.Work), RecordDays(days(d.Left)), days(d.Version), NameHours(d.Name / time.Hour), WaitDays(days(d.Waits))}
+				return Keeping{days(d.Message), days(d.Everyone), days(d.Work), httpwire.Null[RecordDays]{V: RecordDays(days(d.Left)), Valid: true}, days(d.Version), NameHours(d.Name / time.Hour), WaitDays(days(d.Waits))}
 			},
-			Check: func(f settings.Findings, k Keeping) { zeroOr(f, fieldRecord, k.RecordDays, 30) },
 		},
 		Size: &settings.Section[Size]{
-			Name: "store", Default: func() Size { return Size{MaxMB: 2048} },
-			Check: func(f settings.Findings, s Size) { zeroOr(f, "max_mb", s.MaxMB, 100) },
+			Name: "store", Default: func() Size { return Size{httpwire.Null[MB]{V: 2048, Valid: true}} },
 		},
 		Backups: backupapi.Section(),
 		Paths: &settings.Section[Paths]{
@@ -198,11 +186,15 @@ func (k *Keeping) Rule(bad errcode.FieldErrors) rule.Keeping {
 		}
 		return time.Duration(n) * unit
 	}
-	return rule.Keeping{
+	r := rule.Keeping{
 		Message: of(fieldMessage, int64(k.MessageDays), day), Everyone: of(fieldEveryone, int64(k.EveryoneDays), day), Work: of(fieldWork, int64(k.WorkDays), day),
-		Left: of(fieldRecord, int64(k.RecordDays), day), Version: of(fieldVersion, int64(k.VersionDays), day), Name: of(fieldName, int64(k.NameHours), time.Hour),
+		Version: of(fieldVersion, int64(k.VersionDays), day), Name: of(fieldName, int64(k.NameHours), time.Hour),
 		Waits: of(fieldWaits, int64(k.NameWaits), day),
 	}
+	if k.RecordDays.Valid { // else it stays for ever, as with none
+		r.Left = of(fieldRecord, int64(k.RecordDays.V), day)
+	}
+	return r
 }
 
 func notTaken(bad errcode.FieldErrors, path string) bool {
@@ -240,23 +232,8 @@ func taken(ctx context.Context, q sqlitestore.Queryer, s *settings.Section[Keepi
 
 // Rule is what a section says that was stored before.
 func (s *Settings) Rule(k Keeping) rule.Keeping {
-	no, _ := httpwire.FieldsRefused(k) // a request could have each of its numbers
-	bad := refused(no)
-	s.Keeping.Check(&bad, k)
-	return k.Rule(errcode.FieldErrors(bad))
-}
-
-// refused are the fields that a check of a section refuses.
-type refused errcode.FieldErrors
-
-// Refuse is that of [settings.Findings].
-func (r *refused) Refuse(path string, code errcode.Code, _ ...string) {
-	*r = append(*r, errcode.Field{Path: path, Code: code})
-}
-
-// RefuseRange is that of [settings.Findings].
-func (r *refused) RefuseRange(path string, limits errcode.Range, _ ...string) {
-	*r = append(*r, errcode.Field{Path: path, Code: errcode.FieldRange, Range: &limits})
+	bad, _ := httpwire.FieldsRefused(k) // a request could have each of its numbers
+	return k.Rule(bad)
 }
 
 // Settings are the sections of this store.
@@ -267,7 +244,7 @@ type Set struct {
 	Zone  *time.Location
 	Root  string
 	Level string
-	MaxMB int64
+	MaxMB int64 // 0 without a limit
 }
 
 // Now reads the settings.
@@ -283,7 +260,10 @@ func (s *Store) Now(ctx context.Context) (Set, error) {
 		if out.Zone, err4 = w.zone(ctx); errors.Is(err4, settings.ErrInvalid) {
 			out.Zone, err4 = time.Local, nil
 		}
-		out.Root, out.Level, out.MaxMB = paths.Value.Root, string(log.Value.Level), int64(size.MaxMB)
+		out.Root, out.Level, out.MaxMB = paths.Value.Root, string(log.Value.Level), 0
+		if size.MaxMB.Valid {
+			out.MaxMB = int64(size.MaxMB.V)
+		}
 		return out, errors.Join(err1, err2, err3, err4)
 	})
 }

@@ -48,7 +48,7 @@ These are in the section `keeping`. A shorter time deletes what is older. After 
 | `message_days` | a message, after the last word in it | 3 | 1 to 365 |
 | `everyone_days` | a message to everybody | 7 | 1 to 365 |
 | `work_days` | finished work, after the last word in it or after somebody opened it | 14 | 1 to 365 |
-| `record_days` | the line that is left of finished work, and questions to you with your words | 365 | 30 to 3650, or 0 for ever |
+| `record_days` | the line that is left of finished work, and questions to you with your words | 365 | 30 to 3650, or `null` for ever |
 | `version_days` | older versions of documents and work. What you wrote stays | 30 | 1 to 365 |
 | `name_hours` | the name of an agent that nothing can wake | 24 | 2 to 720 |
 | `name_waits_days` | a name that has ended, until its agent can no longer come back to it | 3 | 1 to 30 |
@@ -62,7 +62,7 @@ The key of a machine can make these longer. Only you can make them shorter, beca
 | `general` | `time_zone` | the time zone in which a day is counted, such as `Europe/Paris`. The nightly backup goes by it too. While it is empty, the time zone of the container counts, which `TZ` sets | empty, which is `UTC` without a `TZ` |
 | `backups` | `hour` | the hour of the nightly backup | 2 |
 | `backups` | `nightly`, `by_hand`, `by_key` | how many backups of each kind stay, 0 for none. With fewer than before, the next backup removes the older ones | 7, 7, 3 |
-| `store` | `max_mb` | how large the store may become. From 80 percent on the server warns, and from 90 percent on it takes nothing new | 2048. 0 is no limit |
+| `store` | `max_mb` | how large the store may become. From 80 percent on the server warns, and from 90 percent on it takes nothing new | 2048. `null` is no limit |
 | `paths` | `root` | the path in which all repositories lie, as every agent names it. You can change it while no path is stored | `/workspace` |
 | `log` | `level` | `debug`, `info`, `warn` or `error` | `info` |
 

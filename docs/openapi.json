@@ -4463,8 +4463,11 @@
           },
           "record_days": {
             "maximum": 3650,
-            "minimum": 0,
-            "type": "integer"
+            "minimum": 30,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "version_days": {
             "maximum": 365,
@@ -4513,8 +4516,11 @@
           },
           "record_days": {
             "maximum": 3650,
-            "minimum": 0,
-            "type": "integer"
+            "minimum": 30,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "version_days": {
             "maximum": 365,
@@ -7749,8 +7755,11 @@
         "properties": {
           "max_mb": {
             "maximum": 1000000,
-            "minimum": 0,
-            "type": "integer"
+            "minimum": 100,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -7763,8 +7772,11 @@
         "properties": {
           "max_mb": {
             "maximum": 1000000,
-            "minimum": 0,
-            "type": "integer"
+            "minimum": 100,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8309,6 +8321,7 @@
           "damaged",
           "refused",
           "unknown",
+          "store_lost",
           "failed"
         ],
         "type": "string"
@@ -10692,7 +10705,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -11009,7 +11022,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -12651,7 +12664,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -13369,7 +13382,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_forbidden": {
@@ -13688,7 +13701,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_forbidden": {
@@ -13971,7 +13984,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -14256,7 +14269,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -14553,7 +14566,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -18866,7 +18879,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -19134,7 +19147,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -19528,7 +19541,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -19944,7 +19957,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -20361,7 +20374,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -20748,7 +20761,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -21144,7 +21157,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_last_method": {
@@ -21556,7 +21569,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_password_rejected": {
@@ -23529,7 +23542,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -23946,7 +23959,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -24244,7 +24257,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -24919,7 +24932,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -25211,7 +25224,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -25482,7 +25495,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -25767,7 +25780,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -26064,7 +26077,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -26421,7 +26434,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -27432,7 +27445,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -27779,7 +27792,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_origin_refused": {
@@ -28155,7 +28168,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -28555,7 +28568,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -28910,7 +28923,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_forbidden": {
@@ -29309,7 +29322,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -29727,7 +29740,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_code_invalid": {
@@ -30026,7 +30039,7 @@
         "x-admitted-by": "access",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "auth_session_expired": {
@@ -30828,7 +30841,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -31158,7 +31171,7 @@
         "x-adapter": "backupapi",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         }
       }
     },
@@ -31961,7 +31974,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -32745,7 +32758,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -33472,7 +33485,7 @@
         "x-adapter": "backupapi",
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -33893,7 +33906,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -36375,7 +36388,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -36721,7 +36734,7 @@
         },
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         }
       }
     },
@@ -37155,7 +37168,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -37600,7 +37613,7 @@
           "actions": [
             "secret_retarget"
           ],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -37986,7 +37999,7 @@
         },
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -38497,7 +38510,7 @@
           "actions": [
             "secret_retarget"
           ],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "tag"
@@ -43349,7 +43362,7 @@
         },
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -46550,7 +46563,7 @@
         },
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -50531,7 +50544,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -52687,7 +52700,7 @@
           "actions": [
             "keep_fewer_backups"
           ],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "right_missing": {
@@ -53145,7 +53158,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "right_missing": {
@@ -53997,7 +54010,7 @@
             "keep_shorter",
             "keep_fewer_backups"
           ],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "right_missing": {
@@ -56349,7 +56362,7 @@
           "actions": [
             "keep_shorter"
           ],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "right_missing": {
@@ -57266,7 +57279,7 @@
         "x-adapter": "settingsapi"
       },
       "put": {
-        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are:\n\n- `message_days`: a message goes so long after the last word in it. 1 to 365, 3 at first.\n- `everyone_days`: the same for one that was sent to everybody. 1 to 365, 7 at first.\n- `work_days`: finished work goes so long after the last word in it, or after somebody last opened it, and keeps one line. 1 to 365, 14 at first.\n- `record_days`: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.\n- `version_days`: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.\n- `name_hours`: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.\n- `name_waits_days`: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.",
+        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. A shorter time deletes what is older, and only a person makes one shorter. Nothing that is there ends within a day of such a save. The check says how much of each ends once that day is over. A number that a new version does not take any more ends nothing until it is saved again. They are:\n\n- `message_days`: a message goes so long after the last word in it. 1 to 365, 3 at first.\n- `everyone_days`: the same for one that was sent to everybody. 1 to 365, 7 at first.\n- `work_days`: finished work goes so long after the last word in it, or after somebody last opened it, and keeps one line. 1 to 365, 14 at first.\n- `record_days`: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and null is for ever.\n- `version_days`: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.\n- `name_hours`: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.\n- `name_waits_days`: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.",
         "operationId": "settings.keeping.save",
         "parameters": [
           {
@@ -57795,7 +57808,7 @@
           "actions": [
             "keep_shorter"
           ],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "tag"
@@ -61918,7 +61931,7 @@
         "x-adapter": "settingsapi"
       },
       "put": {
-        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one:\n\n- `max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first.",
+        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one:\n\n- `max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or null for no limit. 2048 at first.",
         "operationId": "settings.store.save",
         "parameters": [
           {
@@ -63823,7 +63836,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "tag"
@@ -64285,7 +64298,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -66017,7 +66030,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "tag"
@@ -66473,7 +66486,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -66987,7 +67000,7 @@
         "x-max-body-bytes": 16778240,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-reasons": {
           "right_missing": {
@@ -67909,7 +67922,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "tag"
@@ -68387,7 +68400,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -69672,7 +69685,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "tag"
@@ -70124,7 +70137,7 @@
         "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it."
         },
         "x-resend": {
           "by": "never"
@@ -71777,7 +71790,7 @@
     "right_missing": {
       "adapter": "settingsapi",
       "no_effect": true,
-      "remediation": "Ask an administrator for the right that the message names.",
+      "remediation": "Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it.",
       "status": 403
     },
     "sealing_key_unavailable": {

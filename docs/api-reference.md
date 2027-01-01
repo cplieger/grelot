@@ -749,7 +749,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -851,7 +851,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -1055,7 +1055,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -1164,7 +1164,7 @@ Access\: a signed-in session, after a recent full sign-in, a person's own sessio
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -1217,7 +1217,7 @@ Access\: a signed-in session, after a recent full sign-in, a person's own sessio
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -1312,7 +1312,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -1353,7 +1353,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -1404,7 +1404,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2044,7 +2044,7 @@ Access\: a signed-in session, a person's own session and never an API key, not c
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2085,7 +2085,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2126,7 +2126,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2186,7 +2186,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -2246,7 +2246,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2307,7 +2307,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2365,7 +2365,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2424,7 +2424,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -2712,7 +2712,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2769,7 +2769,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -2830,7 +2830,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2926,7 +2926,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -2976,7 +2976,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3026,7 +3026,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3067,7 +3067,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3118,7 +3118,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3176,7 +3176,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3315,7 +3315,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3374,7 +3374,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3426,7 +3426,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3484,7 +3484,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3544,7 +3544,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -3598,7 +3598,7 @@ Access\: a signed-in session, after a recent step-up, a person's own session and
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -3660,7 +3660,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3720,7 +3720,7 @@ Access\: a signed-in session, a person's own session and never an API key
 
 Credentials\: `session` (cookie `__Host-grelot_session`)
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `access`
 
@@ -3806,7 +3806,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -3854,7 +3854,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -3933,7 +3933,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -4021,7 +4021,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -4109,7 +4109,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -4154,7 +4154,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -4433,7 +4433,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -4497,7 +4497,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4543,7 +4543,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4589,7 +4589,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Answers of connections.get
 
@@ -4626,7 +4626,7 @@ Access\: a signed-in session with scope `use`
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `secret_retarget`.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -4683,7 +4683,7 @@ Access\: a signed-in session with scope `use`
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `secret_retarget`.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -5287,7 +5287,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -5599,7 +5599,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -6161,7 +6161,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `needsapi`
 
@@ -6306,7 +6306,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -6366,7 +6366,7 @@ Access\: a signed-in session with scope `use`, a person's own session and never 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -6466,7 +6466,7 @@ Access\: a signed-in session with scope `use`, after a recent full sign-in, a pe
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_shorter`, `keep_fewer_backups`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `keep_shorter`, `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -6717,7 +6717,7 @@ Access\: an API key with scope `use`
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_shorter`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `keep_shorter`.
 
 Adapter\: `settingsapi`
 
@@ -6873,7 +6873,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 - `message_days`\: a message goes so long after the last word in it. 1 to 365, 3 at first.
 - `everyone_days`\: the same for one that was sent to everybody. 1 to 365, 7 at first.
 - `work_days`\: finished work goes so long after the last word in it, or after somebody last opened it, and keeps one line. 1 to 365, 14 at first.
-- `record_days`\: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and 0 is for ever.
+- `record_days`\: that line goes after so long, and so do questions to the user with their words. 30 to 3650, 365 at first, and null is for ever.
 - `version_days`\: an older version of a document or of work goes so long after another one took its place. What the user wrote stays. 1 to 365, 30 at first.
 - `name_hours`\: the name of an agent that nothing can wake ends so long after its last sign, and nobody has its work then. 2 to 720, 24 at first.
 - `name_waits_days`\: its agent can come back to it for so long, on its machine, and what was sent to it waits. 1 to 30, 3 at first.
@@ -6882,7 +6882,7 @@ Access\: an API key with scope `use`
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `use` or `key` (HTTP bearer) with scope `use`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_shorter`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `keep_shorter`.
 
 Adapter\: `settingsapi`
 
@@ -7364,7 +7364,7 @@ Save the settings The size of the store
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. It is one\:
 
-- `max_mb`\: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or 0 for no limit. 2048 at first.
+- `max_mb`\: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or null for no limit. 2048 at first.
 
 Access\: an API key with scope `use`
 
@@ -7520,7 +7520,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -7574,7 +7574,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -7759,7 +7759,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -7813,7 +7813,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -7863,7 +7863,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -7962,7 +7962,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -8016,7 +8016,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -8150,7 +8150,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -8204,7 +8204,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-grelot_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -8471,7 +8471,7 @@ Every error code
 | `replaced` | 410 | yes | no | | [the error envelope](#the-error-envelope) | A newer watcher of this session has taken over. Stop this one. |
 | `repository_taken` | 409 | yes | no | | [`Envelope.repository_taken`](#shape-enveloperepository_taken) | The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine. |
 | `restored` | 409 | yes | no | | [the error envelope](#the-error-envelope) | A backup was put back since. Ask for the inbox again. |
-| `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
+| `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `search_too_slow` | 422 | yes | no | | [the error envelope](#the-error-envelope) | There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
@@ -10296,7 +10296,7 @@ Members of Keeping
 | `message_days` | integer | yes | `1` to `365` |
 | `name_hours` | integer | yes | `2` to `720` |
 | `name_waits_days` | integer | yes | `1` to `30` |
-| `record_days` | integer | yes | `0` to `3650` |
+| `record_days` | integer or null | yes | `30` to `3650` |
 | `version_days` | integer | yes | `1` to `365` |
 | `work_days` | integer | yes | `1` to `365` |
 
@@ -10312,7 +10312,7 @@ Members of KeepingInput
 | `message_days` | integer | yes | `1` to `365` |
 | `name_hours` | integer | yes | `2` to `720` |
 | `name_waits_days` | integer | yes | `1` to `30` |
-| `record_days` | integer | yes | `0` to `3650` |
+| `record_days` | integer or null | yes | `30` to `3650` |
 | `version_days` | integer | yes | `1` to `365` |
 | `work_days` | integer | yes | `1` to `365` |
 
@@ -11666,7 +11666,7 @@ Members of Size
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `max_mb` | integer | yes | `0` to `1000000` |
+| `max_mb` | integer or null | yes | `100` to `1000000` |
 
 ### Shape `SizeInput`
 
@@ -11676,7 +11676,7 @@ Members of SizeInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `max_mb` | integer | yes | `0` to `1000000` |
+| `max_mb` | integer or null | yes | `100` to `1000000` |
 
 ### Shape `Spot`
 
@@ -11932,7 +11932,7 @@ Members of TicketRequest
 
 ### Shape `Trouble`
 
-Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"failed"`
+Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"store_lost"`, `"failed"`
 
 ### Shape `TypedValues`
 

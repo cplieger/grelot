@@ -71,19 +71,19 @@ func (r *run) version(ctx context.Context, args []string) error {
 
 // keeping is how long things stay on the server, by its settings.
 type keeping struct {
-	Message  int64 `json:"message_days"`
-	Everyone int64 `json:"everyone_days"`
-	Work     int64 `json:"work_days"`
-	Record   int64 `json:"record_days"`
-	Version  int64 `json:"version_days"`
-	Name     int64 `json:"name_hours"`
-	Waits    int64 `json:"name_waits_days"`
+	Message  int64  `json:"message_days"`
+	Everyone int64  `json:"everyone_days"`
+	Work     int64  `json:"work_days"`
+	Record   *int64 `json:"record_days"`
+	Version  int64  `json:"version_days"`
+	Name     int64  `json:"name_hours"`
+	Waits    int64  `json:"name_waits_days"`
 }
 
 func (k *keeping) String() string {
 	record := "for ever"
-	if k.Record != 0 {
-		record = "for " + count(int(k.Record), "day")
+	if k.Record != nil {
+		record = "for " + count(int(*k.Record), "day")
 	}
 	return fmt.Sprintf("There a message stays for %s after its last word, one to everyone for %s, finished work for %s and its line %s, an older version for %s, and a name for %s without a sign of its agent. One that has ended can come back for %s.",
 		count(int(k.Message), "day"), count(int(k.Everyone), "day"), count(int(k.Work), "day"), record, count(int(k.Version), "day"), count(int(k.Name), "hour"), count(int(k.Waits), "day"))

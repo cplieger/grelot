@@ -106,8 +106,8 @@ func (l *lab) settingsCases() (all []httpwiretest.Case) {
 	confirm.Header.Set("If-Match", `"`+say[settingsapi.Sections](l, "user", "GET", "/api/settings/sections", nil).Tag+`"`)
 	all = append(all, httpwiretest.Case{Row: "settings.confirm", Request: confirm})
 	put("general", settingsapi.GeneralSettings{TimeZone: "Europe/Paris"})
-	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: 30, VersionDays: 1, NameHours: 2, NameWaits: 1})
-	put("store", store.Size{MaxMB: 1000})
+	put("keeping", store.Keeping{MessageDays: 1, EveryoneDays: 1, WorkDays: 1, RecordDays: httpwire.Null[store.RecordDays]{V: 30, Valid: true}, VersionDays: 1, NameHours: 2, NameWaits: 1})
+	put("store", store.Size{MaxMB: httpwire.Null[store.MB]{V: 1000, Valid: true}})
 	put("backups", backupapi.Settings{Hour: 4, Nightly: 8, ByHand: 7, ByKey: 3})
 	put("paths", store.Paths{Root: "/git"})
 	put("log", store.Log{Level: "debug"})
@@ -124,18 +124,18 @@ func TestSettings_whoMaySave(t *testing.T) {
 	defer l.end()
 	l.register("ann")
 	k := section[store.Keeping](l, "keeping").Value
-	k.MessageDays, k.WorkDays, k.RecordDays = 2, 20, 30
+	k.MessageDays, k.WorkDays, k.RecordDays.V = 2, 20, 30
 	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.message_days person_required", "value.record_days person_required"}) {
 		t.Errorf("a key shortens two: %v", got)
 	}
 	if now := section[store.Keeping](l, "keeping"); now.Saved != nil {
 		t.Errorf("it was saved: %+v", now)
 	}
-	k.MessageDays, k.RecordDays = 5, 0
+	k.MessageDays, k.RecordDays = 5, httpwire.Null[store.RecordDays]{}
 	if w := saves(l, "ann", "keeping", k); w.Code != http.StatusOK {
 		t.Errorf("a key makes them longer: %d %s", w.Code, w.Body)
 	}
-	k.RecordDays = 3650
+	k.RecordDays = httpwire.Null[store.RecordDays]{V: 3650, Valid: true}
 	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, []string{"value.record_days person_required"}) {
 		t.Errorf("a key ends what was for ever: %v", got)
 	}
@@ -154,7 +154,7 @@ func TestSettings_whoMaySave(t *testing.T) {
 		t.Errorf("a person who has signed in an hour ago sets the backups: %d %s", w.Code, w.Body)
 	}
 	for who, w := range map[string]*httptest.ResponseRecorder{
-		"a person sets the backups": saves(l, "user", "backups", b), "a key sets the size": saves(l, "ann", "store", store.Size{MaxMB: 100}), "a key sets the paths": saves(l, "ann", "paths", store.Paths{Root: "/git"}),
+		"a person sets the backups": saves(l, "user", "backups", b), "a key sets the size": saves(l, "ann", "store", store.Size{MaxMB: httpwire.Null[store.MB]{V: 100, Valid: true}}), "a key sets the paths": saves(l, "ann", "paths", store.Paths{Root: "/git"}),
 	} {
 		if w.Code != http.StatusOK {
 			t.Errorf("%s: %d %s", who, w.Code, w.Body)
@@ -229,7 +229,7 @@ func TestSettings_shorter(t *testing.T) {
 }
 
 // Two people have the same section open, and one answer is lost on its way.
-// Each number has its least and its most, two of them 0 as well, and the log its four levels.
+// Each number has its least and its most, two of them null as well, and the log its four levels.
 func TestSettings_limits(t *testing.T) {
 	l := newSettingsLab(t)
 	defer l.end()
@@ -253,9 +253,9 @@ func TestSettings_limits(t *testing.T) {
 		"message_days": {"keeping", 1, 365, false}, "everyone_days": {"keeping", 1, 365, false}, "work_days": {"keeping", 1, 365, false}, "record_days": {"keeping", 30, 3650, true},
 		"version_days": {"keeping", 1, 365, false}, "name_hours": {"keeping", 2, 720, false}, "name_waits_days": {"keeping", 1, 30, false}, "max_mb": {"store", 100, 1_000_000, true},
 	} {
-		for v, want := range map[int]bool{-1: false, 0: b.none, b.least - 1: b.least == 1 && b.none, b.least: true, b.most: true, b.most + 1: false} {
+		for v, want := range map[any]bool{-1: false, 0: false, b.least - 1: false, b.least: true, b.most: true, b.most + 1: false, nil: b.none} {
 			if got := takes(b.section, field, v); got != want {
-				t.Errorf("%s with %d is taken: %t", field, v, got)
+				t.Errorf("%s with %v is taken: %t", field, v, got)
 			}
 		}
 	}
@@ -287,7 +287,7 @@ func TestSettings_file(t *testing.T) {
 	defer from.end()
 	defer into.end()
 	k := section[store.Keeping](from, "keeping").Value
-	k.MessageDays, k.RecordDays = 9, 0
+	k.MessageDays, k.RecordDays = 9, httpwire.Null[store.RecordDays]{}
 	for _, w := range []*httptest.ResponseRecorder{
 		saves(from, "user", "keeping", k), saves(from, "user", "general", settingsapi.GeneralSettings{TimeZone: "Asia/Tokyo"}), saves(from, "user", "paths", store.Paths{Root: "/git"}), saves(from, "user", "log", store.Log{Level: "debug"}),
 	} {
@@ -437,7 +437,7 @@ func TestStore_nearlyFull(t *testing.T) {
 	message, work, doc := post(wire.NewItem{}).Item.ID, post(wire.NewItem{Task: true}).Item.ID, post(wire.NewItem{Document: true, Text: wire.Text(strings.Repeat("0123456789 abcdef\n", 60000))})
 	stored(l, "create table ballast(b)")
 	stored(l, "insert into ballast values(zeroblob(101 << 20))") // more than the least that one can set
-	if w := saves(l, "ann", "store", store.Size{MaxMB: 100}); w.Code != http.StatusOK {
+	if w := saves(l, "ann", "store", store.Size{MaxMB: httpwire.Null[store.MB]{V: 100, Valid: true}}); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	refused := func(who, method, at string, body any, tag string) string {
@@ -500,13 +500,13 @@ func TestStore_nearlyFull(t *testing.T) {
 	if err := errors.Join(l.store.Beat(t.Context()), l.store.Due(t.Context())); err != nil {
 		t.Errorf("the minutes do not go on: %v", err)
 	}
-	if w := saves(l, "ann", "store", store.Size{MaxMB: 1000}); w.Code != http.StatusOK {
+	if w := saves(l, "ann", "store", store.Size{MaxMB: httpwire.Null[store.MB]{V: 1000, Valid: true}}); w.Code != http.StatusOK {
 		t.Errorf("nobody can raise it: %d %s", w.Code, w.Body)
 	}
 	if got := refused("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "t"}, ""); got != "" {
 		t.Errorf("with a higher limit it still refuses: %s", got)
 	}
-	if w := saves(l, "ann", "store", store.Size{MaxMB: 100}); w.Code != http.StatusOK {
+	if w := saves(l, "ann", "store", store.Size{MaxMB: httpwire.Null[store.MB]{V: 100, Valid: true}}); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if err := l.notice(t.Context()); err != nil || !slices.Contains(l.told("condition.state.began"), "condition.state.began "+condFull) || !slices.Contains(l.told("condition.state.began"), "condition.state.began store_limit_reached") {
@@ -529,7 +529,7 @@ func TestSettings_keyAndANumberNoLongerTaken(t *testing.T) {
 	defer l.end()
 	l.register("ann")
 	k = section[store.Keeping](l, "keeping").Value // one of another type has its first value there
-	k.MessageDays, k.RecordDays = 365, 365
+	k.MessageDays, k.RecordDays = 365, httpwire.Null[store.RecordDays]{V: 365, Valid: true}
 	want := []string{"value.everyone_days person_required", "value.message_days person_required", "value.record_days person_required"}
 	if got := at(t, saves(l, "ann", "keeping", k)); !slices.Equal(got, want) {
 		t.Errorf("a key begins the deleting again: %v", got)

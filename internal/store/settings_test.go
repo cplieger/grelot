@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -104,7 +105,7 @@ func TestKeeping(t *testing.T) {
 	}
 	for _, days := range []int64{30, 3650, 0} {
 		want := time.Duration(days) * day
-		k.RecordDays = store.RecordDays(days)
+		k.RecordDays = httpwire.Null[store.RecordDays]{V: store.RecordDays(days), Valid: days != 0}
 		c.keeps(k)
 		if got := c.ends(work); want != 0 && !got.Equal(c.now().Add(want)) || want == 0 && !got.IsZero() {
 			t.Errorf("with %d days the line ends at %v", days, got)
@@ -143,7 +144,7 @@ func TestKeeping_grace(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
 	k := store.NewSettings().Keeping.Default()
-	k.MessageDays, k.RecordDays = 365, 3650
+	k.MessageDays, k.RecordDays.V = 365, 3650
 	c.keeps(k)
 	work := c.task("ann", atX)
 	c.done("ann", work)
@@ -155,7 +156,7 @@ func TestKeeping_grace(t *testing.T) {
 	young := c.post("ann", atX, "").Item.ID
 	c.passes(23*time.Hour + 55*time.Minute)
 	saved := c.now()
-	k.MessageDays, k.RecordDays, k.NameHours = 1, 30, 2
+	k.MessageDays, k.RecordDays.V, k.NameHours = 1, 30, 2
 	c.keeps(k)
 	if got := c.ends(young); !got.Equal(saved.Add(day)) {
 		t.Errorf("a slip of the finger, and the message ends %v after the save", got.Sub(saved))
@@ -338,7 +339,7 @@ func TestSettings_checks(t *testing.T) {
 		return h.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error { return do(ctx, tx, h.Settings()) })
 	}
 	k := store.NewSettings().Keeping.Default()
-	k.MessageDays, k.EveryoneDays, k.WorkDays, k.RecordDays, k.VersionDays, k.NameHours, k.NameWaits = 0, 366, -1, 29, 9999, 1, 0
+	k.MessageDays, k.EveryoneDays, k.WorkDays, k.RecordDays.V, k.VersionDays, k.NameHours, k.NameWaits = 0, 366, -1, 29, 9999, 1, 0
 	for name, c := range map[string]struct {
 		do     func(context.Context, *sqlitestore.Tx, *store.Settings) error
 		fields int
@@ -360,7 +361,7 @@ func TestSettings_checks(t *testing.T) {
 			return err
 		}, 1},
 		"a size": {func(ctx context.Context, tx *sqlitestore.Tx, s *store.Settings) error {
-			_, err := s.Size.Change(ctx, tx, "user", func(v *store.Size) error { v.MaxMB = 99; return nil })
+			_, err := s.Size.Change(ctx, tx, "user", func(v *store.Size) error { v.MaxMB.V = 99; return nil })
 			return err
 		}, 1},
 	} {

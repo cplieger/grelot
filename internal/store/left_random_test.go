@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/rule"
@@ -785,11 +786,11 @@ func (p *everybody) sets() string {
 	for _, x := range []struct {
 		is     *int64
 		lo, hi int64
-	}{{(*int64)(&k.MessageDays), 1, 365}, {(*int64)(&k.EveryoneDays), 1, 365}, {(*int64)(&k.WorkDays), 1, 365}, {(*int64)(&k.RecordDays), 30, 3650}, {(*int64)(&k.VersionDays), 1, 365}, {(*int64)(&k.NameHours), 2, 720}} {
+	}{{(*int64)(&k.MessageDays), 1, 365}, {(*int64)(&k.EveryoneDays), 1, 365}, {(*int64)(&k.WorkDays), 1, 365}, {(*int64)(&k.RecordDays.V), 30, 3650}, {(*int64)(&k.VersionDays), 1, 365}, {(*int64)(&k.NameHours), 2, 720}} {
 		*x.is = []int64{x.lo, x.hi, *x.is, x.lo + p.Int64N(20)}[p.IntN(4)]
 	}
 	if p.IntN(4) == 0 {
-		k.RecordDays = 0
+		k.RecordDays = httpwire.Null[store.RecordDays]{}
 	}
 	p.keeps(k)
 	before := p.k
