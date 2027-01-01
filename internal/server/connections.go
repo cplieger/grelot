@@ -148,12 +148,12 @@ func connectionRows() []row {
 		answers(row{
 			setsUp: true, Name: "connections.add", Method: http.MethodPost, Path: pathConnections + "/add", Summary: "Connect a tool",
 			Description: explained("From then on the server wakes the agents that it serves, and they need no watcher.", append(which, typed, "`active`: false for one that is switched off.")...),
-			Codes:       []errcode.Code{httpwire.CodeInvalidBody, codeKeyAway},
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, codeKeyAway, webhook.CodeNotAllowed},
 		}, (*Server).connect),
 		answers(row{
 			setsUp: true, retargets: true, Name: "connections.save", Method: http.MethodPut, Path: pathConnections + "/{id}", IfMatch: true, Summary: "Change a connection",
 			Description: explained("If-Match says from which state, by its `tag`. A key that was refused goes again. Whoever changes the address and leaves the stored key as it is sends that key to another place, so they have to have signed in just before.", append(which, typed)...),
-			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.NoConnection, httpwire.CodeStaleVersion, codeKeyAway},
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.NoConnection, httpwire.CodeStaleVersion, codeKeyAway, webhook.CodeNotAllowed},
 		}, (*Server).saveConnection),
 		answers(row{
 			setsUp: true, Name: "connections.delete", Method: http.MethodDelete, Path: pathConnections + "/{id}", Summary: "Take a connection away",
@@ -168,7 +168,7 @@ func connectionRows() []row {
 					"`agent`: the name of an agent that it serves.",
 					"`outcome`: `accepted`, `again` when the tool can take it later, or `never`. `reason` is a fixed word for what stood in the way, `cause` says it more exactly, and `status` is what the tool answered, left out without an answer.",
 				)...),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoConnection, codeKeyAway},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoConnection, codeKeyAway, webhook.CodeNotAllowed},
 		}, (*Server).testConnection),
 	}
 }
@@ -250,7 +250,7 @@ func (s *Server) drafts(ctx context.Context, was *store.Connection, id TemplateI
 	}
 	d = draft{template: t, values: webhook.Values{}, secrets: map[string]masked.Secret{}, shown: map[string]string{}}
 	if err = d.fill(stored, typed); err == nil {
-		err = d.check(s.reach)
+		err = s.judges(ctx, &d)
 	}
 	if err == nil && d.goesElsewhere(stored, typed) {
 		err = httpwire.RequirePerson(ctx, retargets)
@@ -287,8 +287,9 @@ func (d *draft) fill(stored map[string]masked.Secret, typed TypedValues) error {
 	return nil
 }
 
-func (d *draft) check(reach webhook.Reach) error {
-	if err := d.template.Check(d.with("a-session"), reach); err != nil {
+// judges refuses what would never be sent, also by where the name in the address leads now.
+func (s *Server) judges(ctx context.Context, d *draft) error {
+	if err := s.sender.Check(ctx, &d.template, d.with("a-session"), s.reach); err != nil {
 		if wrong, is := errors.AsType[errcode.FieldErrors](err); is {
 			return &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: wrong}
 		}

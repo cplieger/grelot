@@ -36796,6 +36796,7 @@
                     "code": {
                       "enum": [
                         "invalid_body",
+                        "not_allowed",
                         "caller_unclear",
                         "bad_body",
                         "idempotency_key_unsupported",
@@ -36814,6 +36815,7 @@
             "description": "Bad Request",
             "x-error-codes": [
               "invalid_body",
+              "not_allowed",
               "caller_unclear",
               "bad_body",
               "idempotency_key_unsupported",
@@ -37231,6 +37233,7 @@
                     "code": {
                       "enum": [
                         "invalid_body",
+                        "not_allowed",
                         "caller_unclear",
                         "bad_body",
                         "idempotency_key_unsupported",
@@ -37249,6 +37252,7 @@
             "description": "Bad Request",
             "x-error-codes": [
               "invalid_body",
+              "not_allowed",
               "caller_unclear",
               "bad_body",
               "idempotency_key_unsupported",
@@ -38076,6 +38080,7 @@
                     "code": {
                       "enum": [
                         "invalid_body",
+                        "not_allowed",
                         "caller_unclear",
                         "bad_body",
                         "if_match_invalid",
@@ -38095,6 +38100,7 @@
             "description": "Bad Request",
             "x-error-codes": [
               "invalid_body",
+              "not_allowed",
               "caller_unclear",
               "bad_body",
               "if_match_invalid",
@@ -71659,6 +71665,11 @@
       "no_effect": true,
       "pre_lookup": true,
       "remediation": "Resend the path exactly as the API documents it, with no empty, \".\" or \"..\" segment, written or percent-encoded, no percent-encoded \"/\" or \"\\\" inside a segment, and every byte but a letter, a digit and -._~!$&'()*+,;=:@ percent-encoded.",
+      "status": 400
+    },
+    "not_allowed": {
+      "no_effect": true,
+      "remediation": "The server does not call this address. A public one needs https. An address of its own machine is never called, and none such as 169.254.1.1.",
       "status": 400
     },
     "not_asked": {

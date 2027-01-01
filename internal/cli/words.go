@@ -174,6 +174,7 @@ var sentences = map[string]any{
 	"store_not_open":            "the store of the server is gone or cannot be read{nothing}. Tell the user: the log of the server says what helps",
 	"store_takes_nothing_new":   "the store of the server is nearly full, so it takes nothing new{nothing}. Reading, finishing and deleting still work. Tell the user",
 	"no_connection":             "there is no such connection",
+	"not_allowed":               "the server does not call this address",
 	"key_file_away":             "the server does not have its own key file. Whoever runs it finds in its log what helps",
 	"person_required":           "only the user can do this, and no key",
 	"paths_stored":              "paths are stored that begin with this, and it can be changed only while there are none",
