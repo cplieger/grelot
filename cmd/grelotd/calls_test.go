@@ -672,7 +672,8 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if i := ask[wire.Shown](c.eve, "GET", itemPath(w.Parts[0].ID, ""), nil).Item; i.Result != "it works" {
 				t.Errorf("what came of it is %q", i.Result)
 			}
-			if in := c.ann.inbox(); len(in.News) != 1 || in.News[0].Why != "finishes" || in.News[0].Item.ID != w.Item.ID {
+			in := c.ann.inbox()
+			if len(in.News) != 2 || in.News[0].Why != "finishes" || in.News[0].Item.ID != w.Item.ID || in.News[1].Why != "made" || in.News[1].Woke || in.News[1].Item.Result != "it works" {
 				t.Errorf("who wrote the work finds %+v", in.News)
 			}
 		},
