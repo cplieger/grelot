@@ -33,7 +33,7 @@ func TestAlerts(t *testing.T) {
 		Released: map[string]string{
 			"GrelotDown": "", "GrelotSweepStalled": "", "GrelotStoreNearlyFull": "", "GrelotStoreFull": "", "GrelotServerErrors": "",
 			"GrelotStoreStartedEmpty": "GrelotStoreLost", "GrelotPushFailing": push, "GrelotPushDoorOff": push, "GrelotProviderInvalid": push,
-			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotNeedsYou": "", "GrelotErrorsLogged": "", "GrelotRestarting": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
+			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotNeedsYou": "", "GrelotErrorsLogged": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
 		},
 		QuietErrors: map[string]string{
 			"condition.state.began": ofItsOwn, "condition.state.changed": ofItsOwn, "condition.state.stands": ofItsOwn,

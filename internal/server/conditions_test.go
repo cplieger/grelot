@@ -90,7 +90,7 @@ func TestConditions_backups(t *testing.T) {
 		if got, want := l.told("condition.state.began", "condition.state.ended", "store.rewrite.done"), []string{"condition.state.began backup_failed", "store.rewrite.done", "condition.state.began backup_late"}; !slices.Equal(got, want) {
 			t.Errorf("without the folder it says\n%v, want\n%v", got, want)
 		}
-		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "the last backup has failed") {
+		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "backup_failed: The last backup has failed") {
 			t.Errorf("without a backup its health is %d %s", code, says)
 		}
 		l.log.Reset()
@@ -476,7 +476,7 @@ func TestHealth_fullDisk(t *testing.T) {
 	})
 }
 
-// A folder for the backups that is merely away, such as on a machine that sleeps, is no fault of the server.
+// A folder for the backups that is merely away, such as on a machine that sleeps, is no fault yet. One that took no backup is.
 func TestHealth_backupFolderAway(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := newLab(t)
@@ -486,11 +486,21 @@ func TestHealth_backupFolderAway(t *testing.T) {
 		if err := errors.Join(os.Mkdir(dir, 0o700), l.backups.MoveTo(t.Context(), dir), os.RemoveAll(dir)); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := l.backups.List(t.Context()); err != nil && !errors.Is(err, backup.ErrFolderGone) {
+			t.Fatal(err)
+		}
+		time.Sleep(beat)
+		synctest.Wait()
+		if code, says := l.health(); code != http.StatusOK {
+			t.Errorf("its health is %d %s", code, says)
+		}
 		if _, err := l.backups.Run(t.Context(), backup.ByHand, ""); !errors.Is(err, backup.ErrFolderGone) {
 			t.Fatalf("the run ends with %v", err)
 		}
-		if code, says := l.health(); code != http.StatusOK {
-			t.Errorf("its health is %d %s", code, says)
+		time.Sleep(beat)
+		synctest.Wait()
+		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "mount it again") {
+			t.Errorf("when a backup could not be written there its health is %d %s", code, says)
 		}
 	})
 }
@@ -645,6 +655,7 @@ func TestKeyFile_health(t *testing.T) {
 		}
 		for code, want := range map[string]int{"key_file_missing": 503, "key_file_foreign": 503, "key_file_older": 503, "key_file_unusable": 503, "key_file_gone": 200} {
 			l.keyFile.Store(new(condition(code)))
+			_ = l.notice(t.Context()) // as the next round does
 			if got, says := l.health(); got != want {
 				t.Errorf("with %s its health is %d %s, want %d", code, got, says, want)
 			}

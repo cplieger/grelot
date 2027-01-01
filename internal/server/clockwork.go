@@ -11,7 +11,6 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -22,8 +21,8 @@ const (
 	again = 15 * time.Minute
 )
 
-// Healthz answers whether somebody can come in, the store saves, the last backup could be written, and what is due is done: a round that
-// fails again and again is no round.
+// Healthz answers whether the store saves, what is due is done, and no condition stands that is [health.Condition.Unhealthy]. A round that
+// fails again and again is no round, and of one that hangs the conditions say nothing.
 func (s *Server) Healthz() http.Handler {
 	if s.store == nil {
 		return health.CheckHandler(health.Check{Name: condNotOpen, Reason: notOpen})
@@ -31,19 +30,11 @@ func (s *Server) Healthz() http.Handler {
 	if s.people == nil {
 		return health.CheckHandler(health.Check{Name: condPeople, Reason: peopleGone})
 	}
-	is := func(well func() bool) health.Signal { return health.SignalFunc(well) }
-	checks := []health.Check{
-		{Name: condPeople, Signal: is(func() bool { return !s.unread.Load() }), Reason: "nobody can read the file with the account and the keys, so nobody can call, and nothing ends meanwhile"},
+	stands := slices.DeleteFunc(s.told.Checks(), func(c health.Check) bool { return c.Name == sqlitestore.CondFailing }) // ours is sooner
+	return health.CheckHandler(append([]health.Check{
 		{Name: sqlitestore.CondFailing, Signal: s.clock, Reason: "the store does not take what is new"},
-		{Name: condClock, Signal: is(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
-		{Name: backup.CondFailed, Signal: is(func() bool {
-			return !slices.ContainsFunc(s.backups.State(s.now()).Conditions, func(c health.Condition) bool { return c.Code == backup.CondFailed })
-		}), Reason: helps[backup.CondFailed]},
-	}
-	for _, code := range noSignIn {
-		checks = append(checks, health.Check{Name: code, Signal: is(func() bool { c := s.key(); return c == nil || c.Code != code }), Reason: helps[code]})
-	}
-	return health.CheckHandler(checks...)
+		{Name: condClock, Signal: health.SignalFunc(func() bool { return !s.late() }), Reason: "names and messages do not end in time"},
+	}, stands...)...)
 }
 
 // noSignIn are the conditions of the key file in which no code of an authenticator app is right. While it has only gone from its place,
@@ -130,10 +121,9 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	}
 	s.unread.Store(err != nil)
 	s.comesIn()
+	tells, took := err == nil, true
 	if inhabited {
-		err = s.ends(ctx)
-	} else if err == nil {
-		s.saves(true)
+		took, err = s.ends(ctx)
 	}
 	if ctx.Err() != nil {
 		return false
@@ -147,6 +137,9 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	s.numbers.due(now.Add(2 * s.beat))
 	s.numbers.round(now, err == nil)
 	_ = s.notice(ctx) // the log has the error
+	if tells {
+		s.saves(took) // behind it, or a start with something wrong would be healthy for a moment
+	}
 	return inhabited
 }
 
@@ -158,20 +151,19 @@ func (s *Server) saves(took bool) {
 	s.blinked = !took
 }
 
-// ends does what is due.
-func (s *Server) ends(ctx context.Context) error {
-	err := s.store.Beat(ctx)
+// ends does what is due. took says whether the store has saved that the server runs.
+func (s *Server) ends(ctx context.Context) (took bool, err error) {
+	err = s.store.Beat(ctx)
 	if ctx.Err() != nil {
-		return err // the server stops, and that says nothing about the store
+		return false, err // the server stops, and that says nothing about the store
 	}
-	s.saves(err == nil)
 	_, nameErr := s.store.EndNames(ctx)
 	workErr := s.store.Due(ctx)
 	roots, rootErr := s.store.Sweep(ctx)
 	if len(roots) > 0 {
 		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
 	}
-	return errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
+	return err == nil, errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
 }
 
 // nightWork is the work of the nights, which stops while nobody has an account.

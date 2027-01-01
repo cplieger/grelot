@@ -191,7 +191,9 @@ func (s *Server) ofStore(ctx context.Context) (all []health.Condition, unasked [
 		{condClock, s.people != nil && s.late()},
 	} {
 		if x.is {
-			all = append(all, condition(x.code))
+			c := condition(x.code)
+			c.Unhealthy = x.code == condPeople
+			all = append(all, c)
 		}
 	}
 	return all, unasked, err
@@ -259,9 +261,15 @@ func grant(r *filesafe.Reach) health.Text {
 	return "group"
 }
 
-// notice says in the log what has begun, what has changed and what is over since the last round.
+// notice says in the log what has begun, what has changed and what is over since the last round, and [Server.Healthz] goes by it. That the
+// store has gone is no trouble before the second round: it can be a blink.
 func (s *Server) notice(ctx context.Context) error {
 	all, err := s.Conditions(ctx)
+	for i := range all {
+		if c := &all[i]; c.Code == sqlitestore.CondGone && s.now().Sub(c.Since) < s.beat {
+			c.Unhealthy = false
+		}
+	}
 	s.told.Record(all)
 	if err != nil && ctx.Err() == nil {
 		s.log.WarnContext(ctx, "status.read.failed", "error", err.Error())
