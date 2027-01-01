@@ -14,7 +14,6 @@ import (
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
-	"github.com/cplieger/go/sqlitestore/settings"
 )
 
 // Every rule reads what the server serves, every condition has a rule or a reason, and no name of a released rule is lost.
@@ -33,11 +32,11 @@ func TestAlerts(t *testing.T) {
 		Released: map[string]string{
 			"GrelotDown": "", "GrelotSweepStalled": "", "GrelotStoreNearlyFull": "", "GrelotStoreFull": "", "GrelotServerErrors": "",
 			"GrelotStoreStartedEmpty": "GrelotStoreLost", "GrelotPushFailing": push, "GrelotPushDoorOff": push, "GrelotProviderInvalid": push,
-			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
+			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotNeedsYou": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
 		},
 		NoRule: map[string]string{
-			"settings_unconfirmed": person, settings.CondInvalid: person, "login_service_silent": noService, "login_service_not_asked": noService, condReach: person,
-			"host_list_empty": person, "host_list_refused": person, "host_setting_refused": person, "trusted_proxies_refused": person, "trusted_proxies_unverifiable": person,
+			"settings_unconfirmed": person, "login_service_silent": noService, "login_service_not_asked": noService, condReach: person,
+			"host_list_refused": person, "host_setting_refused": person,
 			condWords:                    "the night tries again, and store.rewrite.failed says why it could not",
 			"store_log_long":             "the disk is slow and nothing is lost: GrelotDiskLow and GrelotStoreFailing come when it matters",
 			"backup_old_stay":            "the backups are good, and GrelotDiskLow comes when they fill the disk",

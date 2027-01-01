@@ -393,6 +393,53 @@ tests:
                 nobody can sign in with an authenticator app. The
                 condition.state.began line says where it has to be.
 
+  - name: GrelotNeedsYou names what is not used, and the section where there is one
+    interval: 1m
+    input_series:
+      - series: 'grelot_condition{job="grelot",code="settings_invalid",id="keeping"}'
+        values: "0x1 1x70"
+      - series: 'grelot_condition{job="grelot",code="trusted_proxies_refused",id=""}'
+        values: "0x1 1x70"
+      - series: 'grelot_condition{job="grelot",code="trusted_proxies_unverifiable",id=""}'
+        values: "0x1 1x70"
+      - series: 'grelot_condition{job="grelot",code="host_list_empty",id=""}'
+        values: "0x1 1x70"
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: GrelotNeedsYou
+        exp_alerts: []
+      - eval_time: 62m
+        alertname: GrelotNeedsYou
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, code: settings_invalid, id: keeping}
+            exp_annotations:
+              summary: "grelot cannot use something in its settings"
+              description: >
+                settings_invalid in keeping. grelot
+                goes on without it until you put it right. GET /api/status and
+                the condition.state.began line in the log say what helps.
+          - exp_labels: {severity: warning, job: grelot, code: trusted_proxies_refused}
+            exp_annotations:
+              summary: "grelot cannot use something in its settings"
+              description: >
+                trusted_proxies_refused. grelot
+                goes on without it until you put it right. GET /api/status and
+                the condition.state.began line in the log say what helps.
+          - exp_labels: {severity: warning, job: grelot, code: trusted_proxies_unverifiable}
+            exp_annotations:
+              summary: "grelot cannot use something in its settings"
+              description: >
+                trusted_proxies_unverifiable. grelot
+                goes on without it until you put it right. GET /api/status and
+                the condition.state.began line in the log say what helps.
+          - exp_labels: {severity: warning, job: grelot, code: host_list_empty}
+            exp_annotations:
+              summary: "grelot cannot use something in its settings"
+              description: >
+                host_list_empty. grelot
+                goes on without it until you put it right. GET /api/status and
+                the condition.state.began line in the log say what helps.
+
   - name: GrelotClockFailing fires for each of its conditions once it has lasted
     interval: 1m
     input_series:

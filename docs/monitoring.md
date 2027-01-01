@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 14 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 15 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
 | Loki, and no store for metrics | the log, which you can search. grelot ships no rules for Loki | a log collector |
 | Docker or Unraid only | a list of what is wrong, and Docker's health status | an uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -192,6 +192,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotCertificateFailing` | a certificate of the server fails or ends soon | warning |
 | `GrelotKeyFileMissing` | the server has started without the right key file, so nobody can sign in with an authenticator app | warning |
 | `GrelotKeyFileGone` | the key file has gone while the server runs, so the next start would be without it | warning |
+| `GrelotNeedsYou` | for an hour, the server goes on without something in its settings that it cannot use: a stored value, a trusted proxy or every one of its names | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |
 | `GrelotSignInsRefused` | more than 20 sign-ins were refused in 10 minutes | warning |

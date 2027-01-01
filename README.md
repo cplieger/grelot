@@ -156,7 +156,7 @@ The healthcheck runs `grelotd health`, which asks `GET /healthz` inside the cont
 
 ## Monitoring
 
-The server writes JSON log lines, serves Prometheus metrics on `/metrics` and keeps a list of what is wrong. 14 alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml), and a [Grafana dashboard](#adding-the-grafana-dashboard) ships beside them. [Monitoring and alerts](docs/monitoring.md) lists every line, metric and rule, and shows how to load them.
+The server writes JSON log lines, serves Prometheus metrics on `/metrics` and keeps a list of what is wrong. 15 alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml), and a [Grafana dashboard](#adding-the-grafana-dashboard) ships beside them. [Monitoring and alerts](docs/monitoring.md) lists every line, metric and rule, and shows how to load them.
 
 ## Documentation
 
