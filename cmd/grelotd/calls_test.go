@@ -879,7 +879,7 @@ func TestCalls(t *testing.T) {
 			t.Run("refused", func(t *testing.T) {
 				c := newCast(t)
 				call.refused(t, c)
-				if strings.Contains(c.log.String(), `"level":"ERROR"`) {
+				if faults.MatchString(c.log.String()) {
 					t.Errorf("a refusal is no error of the server:\n%s", c.log)
 				}
 			})

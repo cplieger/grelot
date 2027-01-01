@@ -6,10 +6,12 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 
 	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -29,6 +31,8 @@ type config struct {
 	dir     string
 	keyFile string // the server's own
 	addrs   httpserver.PortAddrs
+	level   *slog.LevelVar          // of the log, which the settings change
+	errors  *measure.LabeledCounter // its lines at ERROR
 }
 
 func opsAddr() string { return httpserver.ListenAddr(envx.String(keyOps), ":29251") }

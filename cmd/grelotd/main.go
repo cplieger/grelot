@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/cplieger/go/core/memlimit"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	buildver "github.com/cplieger/grelot/internal/version"
 )
@@ -133,7 +135,9 @@ func helps(word string, stdout, stderr io.Writer) bool {
 
 func serveUntilStopped(stderr io.Writer) int {
 	format, known := slogx.ParseFormat(envx.String(keyLogFormat), slogx.JSON)
-	level := slogx.Setup(slogx.Options{Output: stderr, Format: format})
+	var errs atomic.Pointer[measure.LabeledCounter] // a counter goes into the figures of one start alone
+	errs.Store(measure.NewErrorsLogged())
+	level := slogx.Setup(slogx.Options{Output: stderr, Format: format, Errors: func(event string) { errs.Load().Inc(event) }})
 	if !known {
 		slog.Warn("config.log_format.unknown", "setting", keyLogFormat.String())
 	}
@@ -142,9 +146,12 @@ func serveUntilStopped(stderr io.Writer) int {
 	lifecycle.Begin(nil, "grelot", built())
 	stage := stageStart
 	c, err := readConfig()
+	c.level = level
 	if err == nil {
 		for again := true; again; {
-			again, stage, err = serve(ctx, c, level, built())
+			c.errors = measure.NewErrorsLogged()
+			errs.Store(c.errors)
+			again, stage, err = serve(ctx, c, built())
 		}
 	}
 	if err != nil {

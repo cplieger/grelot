@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 15 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 17 alerts, the metrics and a Grafana dashboard | a scrape job with the name `grelot` for port 29251, and [`alerts/promql.yaml`](../alerts/promql.yaml) |
 | Loki, and no store for metrics | the log, which you can search. grelot ships no rules for Loki | a log collector |
 | Docker or Unraid only | a list of what is wrong, and Docker's health status | an uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -66,15 +66,15 @@ The fields of an item are `agent`, `item_id`, `kind` (`message`, `answer`, `ques
 | `names.apply.failed` | `ERROR` | the certificate could not take a new name of the server. The one of before stays in use |
 | `condition.state.began`, `condition.state.changed`, `condition.state.ended` | `ERROR` for a problem, `WARN` for a warning, `INFO` at the end | something is wrong and lasts, what is known of it has changed, or it is over. Each has a `code`, says in `detail` what you can do, and has what is known of it in `facts`. The codes are in [What is wrong, and what waits](#what-is-wrong-and-what-waits) |
 | `memlimit.limit.near` | `WARN` | the memory in use has come close to what the container allows. The server gets slow, so give it more, as [Hardening](hardening.md#resource-limits) shows |
-| `clock.pass.failed` | `ERROR` | a round of the clock could not do all that was due. The next one comes a minute later |
+| `clock.pass.failed` | `WARN` | a round of the clock could not do all that was due. The next one comes a minute later |
 | `clock.gap.moved` | `INFO` | the server was off, or its clock moved, so every deadline moved by as much |
 | `store.open.failed` | `ERROR` | the store is missing or cannot be read. `detail` says what to do |
 | `store.backups.found` | `WARN` | the store begins empty beside backups of an earlier one, or a folder for them cannot be read. `files` names up to ten of them, and `detail` says how to bring one back and how to begin empty |
 | `store.restore.ended`, `store.restore.failed`, `store.restore.unknown` | `INFO`, `WARN` | how bringing a backup back went |
-| `store.reset.done`, `store.reset.failed` | `INFO`, `ERROR` | how `grelotd reset messages` went while the server ran |
-| `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `ERROR` | the file was written anew, so that no deleted text is left in it |
-| `store.trace.failed`, `session.save.failed`, `calls.end.failed` | `WARN`, `ERROR` | the store did not take a sign of life or the state of a session, or a call did not end cleanly when the server stopped |
-| `caller.lookup.failed`, `status.read.failed`, `line.deadline.failed` | `ERROR`, `WARN` | a call was answered without what the store or the connection should have given |
+| `store.reset.done`, `store.reset.failed` | `INFO`, `WARN` | how `grelotd reset messages` went while the server ran |
+| `store.rewrite.done`, `store.rewrite.failed` | `INFO`, `WARN` | the file was written anew, so that no deleted text is left in it |
+| `store.trace.failed`, `session.save.failed`, `calls.end.failed` | `WARN` | the store did not take a sign of life or the state of a session, or a call did not end cleanly when the server stopped |
+| `status.read.failed`, `line.deadline.failed` | `WARN` | a call was answered without what the store or the connection should have given |
 | `settings.level.unknown`, `config.log_format.unknown` | `WARN` | a stored or configured value has no meaning for this version |
 
 Sign-ins, passwords and keys have lines of their own. `auth.` begins those about what somebody did, such as `auth.sign_in.succeeded`, `auth.api_key.created` or `auth.credential.refused` for a wrong key, with the address it came from. `access.` begins those about the part of the server that checks them, such as `access.setup.open` while nobody has an account yet. [The lines in your app's log](https://github.com/cplieger/access/blob/dev/docs/log-lines.md) lists them. No line holds a key, a password or a code.
@@ -155,6 +155,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 | `grelot_nudges_unanswered_total` | counter | Wakes to which an agent did not react |
 | `grelot_clock_last_success_timestamp_seconds` | gauge | Unix time of the last round of the clock that did all that was due. The clock ends names and messages and makes a round each minute |
 | `grelot_clock_deadline_timestamp_seconds` | gauge | Unix time by which the next round has to be over |
+| `grelot_errors_logged_total{event}` | counter | Lines that the server wrote at `ERROR`, by the name of the line, or `other` for one without a name |
 | `grelot_clock_failures_total` | counter | Rounds that did not do all that was due |
 | `grelot_http_requests_total{method,route,code,refusal}` | counter | Calls by route and status. An unknown path counts as `unmatched`. `refusal` is the code of a check that refused the call before its handler, such as `host_not_allowed`, and empty for all others |
 | `grelot_http_request_duration_seconds{method,route}` | histogram | How long calls took. A call that waits for something new counts with its whole wait |
@@ -173,7 +174,7 @@ While nobody can judge something, it stays in the list as it was. So a store tha
 
 To see the work that is in progress, read `grelot_items{kind="work",state="taken"}`.
 
-Every counter but the one for calls starts at 0 with each of its labels, so `increase()` sees the first event after a restart. The gauges down to `grelot_unread_oldest_seconds` are read from the store at each scrape. A scrape that cannot read the store serves the last values it read, or leaves them out before the first read.
+Every counter but those for calls and for lines at `ERROR` starts at 0 with each of its labels, so `increase()` sees the first event after a restart. The gauges down to `grelot_unread_oldest_seconds` are read from the store at each scrape. A scrape that cannot read the store serves the last values it read, or leaves them out before the first read.
 
 ## Alerting
 
@@ -194,6 +195,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus,
 | `GrelotKeyFileGone` | the key file has gone while the server runs, so the next start would be without it | warning |
 | `GrelotNeedsYou` | for an hour, the server goes on without something in its settings that it cannot use: a stored value, a trusted proxy or every one of its names | warning |
 | `GrelotClockFailing` | for 4 minutes no round of the clock has done all that was due, so some names or messages do not end | warning |
+| `GrelotErrorsLogged` | the server has written a line at `ERROR` in the last 15 minutes. The alert names it. The lines about what is wrong and lasts are left out, because other alerts cover each of them | warning |
+| `GrelotRestarting` | the server has started more than three times in an hour | warning |
 | `GrelotServerErrors` | the server answered a 5xx other than 503 or 507 in the last 15 minutes | warning |
 | `GrelotSignInsRefused` | more than 20 sign-ins were refused in 10 minutes | warning |
 

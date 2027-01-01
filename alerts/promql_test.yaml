@@ -459,6 +459,58 @@ tests:
                 For three minutes no round of the clock has done all that
                 was due. The clock.pass.failed line names what failed.
 
+  - name: GrelotErrorsLogged names a line at ERROR once, and none about a condition
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="grelot"}'
+        values: "0x60"
+      - series: 'grelot_errors_logged_total{job="grelot",event="other"}'
+        values: "0x60"
+      - series: 'grelot_errors_logged_total{job="grelot",event="admin.open.failed"}'
+        values: "_x19 1x40"
+      - series: 'grelot_errors_logged_total{job="grelot",event="condition.state.began"}'
+        values: "_x19 1x40"
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: GrelotErrorsLogged
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: GrelotErrorsLogged
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot, event: admin.open.failed}
+            exp_annotations:
+              summary: "grelot has logged an error"
+              description: >
+                admin.open.failed stands in the log at ERROR, from the last 15
+                minutes. That line says what went wrong.
+      - eval_time: 40m
+        alertname: GrelotErrorsLogged
+        exp_alerts: []
+
+  - name: GrelotRestarting fires after the fourth start in an hour, for grelot alone
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="grelot"}'
+        values: "0x9 600x9 1200x9 1800x9 2400x40"
+      - series: 'process_start_time_seconds{job="another"}'
+        values: "0x9 600x9 1200x9 1800x9 2400x40"
+      - series: 'grelot_build_info{job="grelot",version="v2"}'
+        values: "1x90"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: GrelotRestarting
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: GrelotRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, job: grelot}
+            exp_annotations:
+              summary: "grelot starts over and over"
+              description: >
+                More than 3 starts in an hour. The server.failed line in the log of
+                the run before says why it ended. Without one, look at the
+                memory limit of the container.
+
   - name: GrelotServerErrors sees the first error of a route, and no 503 or 507
     interval: 1m
     input_series:

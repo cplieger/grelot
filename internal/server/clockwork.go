@@ -142,7 +142,7 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	if err == nil {
 		s.whole.Store(&now)
 	} else {
-		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
+		s.log.WarnContext(ctx, "clock.pass.failed", "error", err.Error())
 	}
 	s.numbers.due(now.Add(2 * s.beat))
 	s.numbers.round(now, err == nil)
@@ -255,7 +255,7 @@ func (s *Server) nights(ctx context.Context) {
 		}
 		s.words.Store(err != nil)
 		if err != nil {
-			s.log.ErrorContext(ctx, "store.rewrite.failed", "error", err.Error())
+			s.log.WarnContext(ctx, "store.rewrite.failed", "error", err.Error())
 			if !rests(ctx, again) {
 				return
 			}

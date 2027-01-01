@@ -240,7 +240,7 @@ func (s *Server) turn(ctx context.Context, on store.Session, runs bool) error {
 // as idle too early or too late then.
 func (s *Server) noted(ctx context.Context, err error) {
 	if !known(err) && ctx.Err() == nil {
-		s.log.ErrorContext(ctx, "session.save.failed", "error_type", errorType(err))
+		s.log.WarnContext(ctx, "session.save.failed", "error_type", errorType(err))
 	}
 }
 

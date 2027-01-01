@@ -62,7 +62,7 @@ func openCommands(path string, s *store.Store, who *people.People, srv *server.S
 		}
 		said, err := emptied(r.Context(), s, c)
 		if err != nil {
-			slog.Error("store.reset.failed", "peer_uid", uid, "error", err.Error())
+			slog.Warn("store.reset.failed", "peer_uid", uid, "error", err.Error())
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}

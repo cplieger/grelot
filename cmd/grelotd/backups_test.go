@@ -414,7 +414,7 @@ func TestReset_whileItRuns(t *testing.T) {
 	}
 	l.eve.refused("no_item", "GET", itemPath(l.last, ""), nil)
 	r.stop()
-	if log := r.log.String(); !strings.Contains(log, `"msg":"store.reset.done"`) || strings.Contains(log, `"level":"ERROR"`) {
+	if log := r.log.String(); !strings.Contains(log, `"msg":"store.reset.done"`) || faults.MatchString(log) {
 		t.Errorf("the log says\n%s", log)
 	}
 }

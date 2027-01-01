@@ -107,7 +107,7 @@ func TestServe_stopping(t *testing.T) {
 	}
 	slow.Close()
 	<-stopped
-	if strings.Contains(c.log.String(), `"level":"ERROR"`) {
+	if faults.MatchString(c.log.String()) {
 		t.Errorf("a stop with a call open is an error:\n%s", c.log)
 	}
 }

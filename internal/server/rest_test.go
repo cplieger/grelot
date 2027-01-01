@@ -34,7 +34,7 @@ func TestLog_atRest(t *testing.T) {
 		l.log.Reset()
 		l.pass(ctx)
 		_ = l.ends(ctx) // it can also stop after a round has begun
-		if code, says := l.health(); strings.Contains(l.log.String(), "ERROR") || code != http.StatusOK {
+		if code, says := l.health(); faults.MatchString(l.log.String()) || code != http.StatusOK {
 			l.t.Errorf("its health is %d %s, and it says\n%s", code, says, l.log)
 		}
 	})

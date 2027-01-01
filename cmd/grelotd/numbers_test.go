@@ -17,6 +17,9 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
+// faults are the lines of the log that a test without a fault does not have.
+var faults = regexp.MustCompile(`"level":"ERROR"|"msg":"[a-z._]+\.failed"`)
+
 // page is what /metrics says.
 func (r *running) page() string {
 	r.t.Helper()

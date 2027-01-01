@@ -41,7 +41,7 @@ type numbers struct {
 	deadline *measure.Gauge
 }
 
-func newNumbers(s *Server, version string, look func(context.Context) ([]health.Condition, map[string][]string, error)) *numbers {
+func newNumbers(s *Server, version string, look func(context.Context) ([]health.Condition, map[string][]string, error), errs *measure.LabeledCounter) *numbers {
 	count, seconds := measure.UnitCount, measure.UnitSeconds
 	ways := measure.WithValues("via", viaWatcher, viaHook, viaInbox)
 	n := &numbers{
@@ -59,7 +59,7 @@ func newNumbers(s *Server, version string, look func(context.Context) ([]health.
 		deadline: measure.NewGauge("clock_deadline_timestamp_seconds", "Unix time by which the next round of the clock has to be over.", seconds),
 	}
 	build := measure.NewInfo("build_info", "Always 1, labelled with the running version.", []string{"version"})
-	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, build, s.stock(), sqlitestore.Metrics(s.files), s.backups.Metrics(), troubles(look))
+	n.all.MustRegister(n.calls, n.duration, n.posts, n.refused, n.replayed, n.nudges, n.delay, n.silent, n.passed, n.failed, n.deadline, errs, build, s.stock(), sqlitestore.Metrics(s.files), s.backups.Metrics(), troubles(look))
 	build.Set(version)
 	return n
 }

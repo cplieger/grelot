@@ -269,7 +269,7 @@ func TestTake_serverStopped(t *testing.T) {
 			t.Errorf("%d is %s by %q, and %q was told that it has it", i.ID, i.State, i.By, by)
 		}
 	}
-	if m := regexp.MustCompile(`"level":"ERROR"`).FindString(s.log.String()); m != "" {
+	if m := regexp.MustCompile(`"level":"ERROR"|"msg":"[a-z._]+\.failed"`).FindString(s.log.String()); m != "" {
 		t.Errorf("the server says\n%s", s.log)
 	}
 }

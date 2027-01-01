@@ -180,7 +180,7 @@ func TestOffers(t *testing.T) {
 			httpwiretest.Offers(t, l.Handler(), got.Item.Offers, func(name string) *http.Request { return call(who, id, name) })
 		}
 	}
-	if strings.Contains(l.log.String(), `"level":"ERROR"`) {
+	if faults.MatchString(l.log.String()) {
 		t.Errorf("an offer was left out:\n%s", l.log)
 	}
 }

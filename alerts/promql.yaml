@@ -173,6 +173,36 @@ groups:
             For three minutes no round of the clock has done all that
             was due. The clock.pass.failed line names what failed.
 
+      # One rule for every line at ERROR, whoever writes it. The lines about a
+      # condition are left out, because each condition has a rule above.
+      - alert: GrelotErrorsLogged
+        expr: >
+          increase(grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"}[15m]) > 0
+          or (grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} unless grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} offset 15m) > 0 and on (job, instance) grelot_errors_logged_total{event="other"} offset 15m
+          or grelot_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot has logged an error"
+          description: >
+            {{ $labels.event }} stands in the log at ERROR, from the last 15
+            minutes. That line says what went wrong.
+
+      # A server that logs why it ends, and ends before the next scrape, takes
+      # its count of errors with it.
+      - alert: GrelotRestarting
+        expr: changes(process_start_time_seconds[1h]) > 3 and on (job, instance) grelot_build_info
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot starts over and over"
+          description: >
+            More than 3 starts in an hour. The server.failed line in the log of
+            the run before says why it ended. Without one, look at the
+            memory limit of the container.
+
       # The second arm sees a route's first server error. A series created
       # by its first error has no earlier sample, so increase() reads 0 for
       # it. That arm also fires once when scraping starts against a server

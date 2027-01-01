@@ -354,7 +354,7 @@ func TestTogether_Concurrent(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, func() { r.stop(); close(stopped) })
 	before, seen := round()
 	<-stopped
-	if strings.Contains(r.log.String(), "DATA RACE") || strings.Contains(r.log.String(), `"level":"ERROR"`) {
+	if strings.Contains(r.log.String(), "DATA RACE") || faults.MatchString(r.log.String()) {
 		t.Errorf("the log says\n%s", r.log)
 	}
 	next := start(t, r.dir)

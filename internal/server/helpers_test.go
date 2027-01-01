@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,9 @@ func (o *output) Reset() {
 	defer o.mu.Unlock()
 	o.buf.Reset()
 }
+
+// faults are the lines of the log that a test without a fault does not have.
+var faults = regexp.MustCompile(`"level":"ERROR"|"msg":"[a-z._]+\.failed"`)
 
 // lab is a server without a network, on a store of its own.
 type lab struct {

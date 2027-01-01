@@ -311,6 +311,9 @@ func TestKeyFile_foreign(t *testing.T) {
 	if !strings.Contains(r.log.String(), `"msg":"key.file.foreign"`) {
 		t.Errorf("the log does not say it: %s", r.log)
 	}
+	if says := r.page(); !strings.Contains(says, `grelot_errors_logged_total{event="key.file.foreign"} 1`) {
+		t.Errorf("its line at ERROR is not counted:\n%s", says)
+	}
 	if code, said := command(t, r.dir, "admin", "new-key"); code == 0 || !strings.Contains(said, "key_there") {
 		t.Errorf("it makes another key while a file is there: %d %s", code, said)
 	}

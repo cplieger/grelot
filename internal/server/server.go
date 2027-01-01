@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire"
@@ -54,6 +55,8 @@ type Config struct {
 	People *people.People
 	// Level is that of Logger, which the settings change.
 	Level *slog.LevelVar
+	// Errors counts the lines that it writes at ERROR, nil when nobody does.
+	Errors *measure.LabeledCounter
 	// Sealer makes the marks by which a repeat of a save is known, also after a restart.
 	Sealer *sealed.Sealer
 	// Key says what is wrong with the key file now, nil when nothing is.
@@ -122,7 +125,7 @@ func New(c Config) (*Server, error) {
 	if s.told, err = health.NewConditionLog(codes, health.ConditionLogOptions{Logger: s.log, Detail: detail}); err != nil {
 		return nil, err
 	}
-	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version, s.look), health.NewStatus(health.WithLogger(s.log))
+	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version, s.look, cmp.Or(c.Errors, measure.NewErrorsLogged())), health.NewStatus(health.WithLogger(s.log))
 	s.whole.Store(new(s.now()))
 	s.endNews = func() {}
 	if s.people == nil {
@@ -272,7 +275,7 @@ func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
 	st, err := s.store.Standing(ctx, me.as.ID, !me.unasked && !me.passive && me.helper == "")
 	if err != nil {
 		if _, ended := errors.AsType[*store.Error](err); !ended && ctx.Err() == nil {
-			s.log.ErrorContext(ctx, "status.read.failed", "error_type", errorType(err))
+			s.log.WarnContext(ctx, "status.read.failed", "error_type", errorType(err))
 		}
 		return nil
 	}

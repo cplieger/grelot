@@ -27,12 +27,12 @@ const stageStart = "start"
 // serve opens the store and the ports, and answers calls until ctx ends or the store has to be opened again.
 // stage says where an error comes from.
 // again is true when somebody has asked for a new start, which brings a backup back.
-func serve(ctx context.Context, c config, level *slog.LevelVar, version string) (again bool, stage string, err error) {
+func serve(ctx context.Context, c config, version string) (again bool, stage string, err error) {
 	run, end := context.WithCancel(ctx)
 	defer end()
 	var asked atomic.Bool
 	app := lifecycle.Config{}
-	if err = open(run, &app, c, level, version, func() { asked.Store(true); end() }); err == nil {
+	if err = open(run, &app, c, version, func() { asked.Store(true); end() }); err == nil {
 		err = lifecycle.Run(run, app)
 		return asked.Load() && err == nil && ctx.Err() == nil, lifecycle.Stage(err), err
 	}
@@ -43,7 +43,7 @@ func serve(ctx context.Context, c config, level *slog.LevelVar, version string) 
 }
 
 // open opens what the server needs, and puts into app what runs, and what ends with it.
-func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.LevelVar, version string, restart func()) error {
+func open(ctx context.Context, app *lifecycle.Config, c config, version string, restart func()) error {
 	settings := people.NewSettings(nil)
 	var running atomic.Pointer[server.Server]
 	files := store.Config{Dir: c.dir, Key: c.keyFile, Place: store.Mounts, Version: version, Beside: []sqlitestore.File{settings.File()}}
@@ -70,7 +70,7 @@ func open(ctx context.Context, app *lifecycle.Config, c config, level *slog.Leve
 	if marks == nil {
 		marks = sealed.NewEphemeral() // for repeats and pages, until the next start
 	}
-	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: level, People: who, Sealer: marks, Key: key.stand.Load, KeyFile: c.keyFile, Version: version})
+	srv, err := server.New(server.Config{Store: d.store, Backups: d.backups, Data: d.data, Restart: restart, Level: c.level, Errors: c.errors, People: who, Sealer: marks, Key: key.stand.Load, KeyFile: c.keyFile, Version: version})
 	if err != nil {
 		return err
 	}

@@ -20,11 +20,12 @@ import (
 func TestAlerts(t *testing.T) {
 	const noService = "there is no login service in this version"
 	const person, push = "it waits for the person, in what waits for them", "removed: the server sends to no tool's own API in this version"
+	const ofItsOwn = "each condition of the level problem has a rule of its own"
 	l := newLab(t)
 	defer l.end()
 	alertrules.CheckPromQL(t, "../../alerts", alertrules.PromQL{
 		Build: func(_ testing.TB, look alertrules.ConditionRead) *measure.Registry {
-			n := newNumbers(l.Server, "test", look)
+			n := newNumbers(l.Server, "test", look, measure.NewErrorsLogged())
 			n.called(httpserver.RequestMetric{Method: "POST", Path: "/api/items", Status: http.StatusInternalServerError}) // a fault makes its series
 			return n.all
 		},
@@ -32,7 +33,10 @@ func TestAlerts(t *testing.T) {
 		Released: map[string]string{
 			"GrelotDown": "", "GrelotSweepStalled": "", "GrelotStoreNearlyFull": "", "GrelotStoreFull": "", "GrelotServerErrors": "",
 			"GrelotStoreStartedEmpty": "GrelotStoreLost", "GrelotPushFailing": push, "GrelotPushDoorOff": push, "GrelotProviderInvalid": push,
-			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotNeedsYou": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
+			"GrelotStoreLost": "", "GrelotStoreFailing": "", "GrelotDiskLow": "", "GrelotBackupFailing": "", "GrelotCertificateFailing": "", "GrelotKeyFileMissing": "", "GrelotKeyFileGone": "", "GrelotNeedsYou": "", "GrelotErrorsLogged": "", "GrelotRestarting": "", "GrelotClockFailing": "", "GrelotSignInsRefused": "",
+		},
+		QuietErrors: map[string]string{
+			"condition.state.began": ofItsOwn, "condition.state.changed": ofItsOwn, "condition.state.stands": ofItsOwn,
 		},
 		NoRule: map[string]string{
 			"settings_unconfirmed": person, "login_service_silent": noService, "login_service_not_asked": noService, condReach: person,
