@@ -216,7 +216,10 @@ func TestConditions_folderGone(t *testing.T) {
 		if said := l.told("condition.state.began", "agents.name.ended"); !slices.Contains(said, "condition.state.began store_gone") || slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "agents.name.ended") }) {
 			t.Errorf("without its folder it says %v", said)
 		}
-		if code, says := l.health(); code != http.StatusServiceUnavailable {
+		if said := l.told("condition.state.began"); slices.Contains(said, "condition.state.began clock_failing") {
+			t.Errorf("it says twice that nothing is saved: %v", said)
+		}
+		if code, says := l.health(); code != http.StatusOK {
 			t.Errorf("without its folder its health is %d %s", code, says)
 		}
 		if err := os.Rename(away, live); err != nil {

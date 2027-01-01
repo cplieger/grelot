@@ -341,6 +341,7 @@ func TestTrouble_isTold(t *testing.T) {
 			t.Fatal(err)
 		}
 		says(t, r, ann, http.StatusOK, "store_gone", `grelot_condition{code="store_gone",id="grelot"}`)
+		ann.refused("store_unavailable", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"})
 		var needs server.Needs
 		if err := json.Unmarshal(r.asPerson("GET", "/api/needs", nil).body, &needs); err != nil {
 			t.Fatal(err)

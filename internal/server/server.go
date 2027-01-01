@@ -97,7 +97,7 @@ type Server struct {
 	known    health.LastKnown
 	told     *health.ConditionLog      // what the log says is wrong
 	words    atomic.Bool               // what was taken back can still be in the file, for its last night has failed
-	whole    atomic.Pointer[time.Time] // when the last round without a fault was over, or the server was made
+	whole    atomic.Pointer[time.Time] // when the last round without a fault of its own was over, or the server was made
 	unread   atomic.Bool               // nobody can tell whether somebody has an account
 }
 

@@ -22,7 +22,7 @@ const (
 )
 
 // Healthz answers whether somebody can come in, the store saves, and what is due is done: a round that fails again and again is no
-// round.
+// round, but for what [outside] says.
 func (s *Server) Healthz() http.Handler {
 	if s.store == nil {
 		return health.CheckHandler(health.Check{Name: condNotOpen, Reason: notOpen})
@@ -41,6 +41,10 @@ func (s *Server) Healthz() http.Handler {
 	}
 	return health.CheckHandler(checks...)
 }
+
+// outside says that a save or a round has failed since the folder of the store has gone. The server is well then, and what the store says
+// of it tells the person.
+func outside(err error) bool { return errors.Is(err, sqlitestore.ErrGone) }
 
 // noSignIn are the conditions of the key file in which no code of an authenticator app is right. While it has only gone from its place,
 // the server goes by the key that it has.
@@ -61,7 +65,7 @@ func (s *Server) KeepsBackups() bool {
 	return at != nil && s.now().Sub(*at) < rule.Regret
 }
 
-// late says that no round has ended without a fault for three beats, also while one hangs.
+// late says that no round has ended without a fault of its own for three beats, also while one hangs.
 func (s *Server) late() bool { return s.now().Sub(*s.whole.Load()) > 3*s.beat }
 
 // Readyz answers whether the server takes calls and does what they ask.
@@ -135,9 +139,10 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 		return false
 	}
 	now := s.now()
-	if err == nil {
+	if err == nil || outside(err) {
 		s.whole.Store(&now)
-	} else {
+	}
+	if err != nil {
 		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
 	}
 	s.numbers.due(now.Add(2 * s.beat))
@@ -152,7 +157,7 @@ func (s *Server) ends(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return err // the server stops, and that says nothing about the store
 	}
-	s.clock.Set(err == nil)
+	s.clock.Set(err == nil || outside(err))
 	_, nameErr := s.store.EndNames(ctx)
 	workErr := s.store.Due(ctx)
 	roots, rootErr := s.store.Sweep(ctx)
