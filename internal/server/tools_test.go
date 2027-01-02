@@ -320,6 +320,24 @@ func TestTools_waited(t *testing.T) {
 	})
 }
 
+// An agent that leaves while its tool gives no answer holds up no other.
+func TestTools_leaves(t *testing.T) {
+	connected(t, "in the middle of a try", func(t *testing.T, l *lab, m *marotte) {
+		l.register("joe")
+		m.answer.Store(new(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })))
+		l.send()
+		<-m.got
+		say[wire.Gone](l, "eve", "POST", "/api/me/leave", nil)
+		synctest.Wait() // its try is over
+		m.says(http.StatusAccepted, "")
+		began := time.Now()
+		say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"joe"}, Title: "a title"})
+		if got := m.next(t).at.Sub(began); got >= askSoonest {
+			t.Errorf("joe is woken after %v", got)
+		}
+	})
+}
+
 // "A tool that gives no answer holds nobody up": each watcher has the wake once the first two tries are over.
 func TestTools_hangs(t *testing.T) {
 	t.Parallel()

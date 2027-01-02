@@ -297,6 +297,7 @@ func (s *Server) push(ctx context.Context, t *tool, p *pushed, agent int64) bool
 		}
 		values := forSession(&t.template, t.values, p.on.ID)
 		r = s.sender.Send(ctx, &t.template, values, m, reachOf(&t.template, values))
+		t.hears(ctx, &r, s.now().Add(askLater)) // before the slot is free, or the next one waits as long for the same silence
 		return r.Err
 	})
 	switch {
@@ -311,7 +312,6 @@ func (s *Server) push(ctx context.Context, t *tool, p *pushed, agent int64) bool
 	}
 	again := p.took(wake) > 1
 	t.well(p.on)
-	t.hears(silence{})
 	s.noted(ctx, s.store.Took(ctx, p.on, wake))
 	_, err = s.store.Reachable(ctx, p.on)
 	s.noted(ctx, err)
@@ -360,9 +360,6 @@ func (s *Server) declined(ctx context.Context, t *tool, p *pushed, agent int64, 
 			wait = min(max(r.After, askSoonest), askLatest)
 		}
 		retry, lost = now.Add(wait), false
-		if r.Status == 0 {
-			t.hears(silence{now.Add(askLater), *r})
-		}
 	}
 	s.lost(ctx, t, p, agent, retry, lost, r)
 }
@@ -379,10 +376,16 @@ func (s *Server) lost(ctx context.Context, t *tool, p *pushed, agent int64, retr
 	s.log.InfoContext(ctx, "connections.agent.lost", "connection", t.c.Name, "agent", st.Name, "reason", r.Reason.String(), "cause", r.Cause, "status", r.Status)
 }
 
-func (t *tool) hears(is silence) {
+// hears notes whether the tool gives answers. A try that ended since its agent has left says nothing about that.
+func (t *tool) hears(ctx context.Context, r *webhook.Result, until time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.silent = is
+	switch {
+	case r.Err == nil:
+		t.silent = silence{}
+	case ctx.Err() == nil && r.Outcome == webhook.Again && r.Status == 0:
+		t.silent = silence{until, *r}
+	}
 }
 
 func (t *tool) silence() silence {
