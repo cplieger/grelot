@@ -253,16 +253,9 @@ func rests(ctx context.Context, d time.Duration) bool {
 }
 
 // nights does the work of each night, and at once that of a night that was missed. When it fails, as with too little room for a
-// second copy of the file, nothing else does, and it comes again after a quarter of an hour. It deletes old versions, so it waits too
-// while nobody can tell who has an account.
+// second copy of the file, nothing else does, and it comes again after a quarter of an hour.
 func (s *Server) nights(ctx context.Context) {
-	for ctx.Err() == nil {
-		if s.people == nil || s.unread.Load() {
-			if !rests(ctx, again) {
-				return
-			}
-			continue
-		}
+	for s.tells(ctx) {
 		began := s.now()
 		_, err := s.store.Night(ctx)
 		if ctx.Err() != nil { // the server stops
@@ -280,6 +273,17 @@ func (s *Server) nights(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// tells waits until somebody can tell who has an account, since the work of a night deletes old versions. It is false when the server
+// stops meanwhile.
+func (s *Server) tells(ctx context.Context) bool {
+	for s.people == nil || s.unread.Load() {
+		if !rests(ctx, again) {
+			return false
+		}
+	}
+	return ctx.Err() == nil
 }
 
 // restsTillNight waits for the night after a time, and is false when the server stops meanwhile.
