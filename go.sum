@@ -14,8 +14,8 @@ github.com/cplieger/go/measure/v3 v3.0.0-dev.9 h1:rPUm6YXfTVRlvGbZFMOJZoWYL7cgbz
 github.com/cplieger/go/measure/v3 v3.0.0-dev.9/go.mod h1:eaRTrJbcxUd/CtwKxNTVoJ4c3O30mNc/wJmQsSNGUmA=
 github.com/cplieger/go/proxyrule v1.0.0-dev.5 h1:0xIf7zNI+/ciHdxUqE1xg4lEBh/w+EPJ5E6TLsrKE0E=
 github.com/cplieger/go/proxyrule v1.0.0-dev.5/go.mod h1:t/M7K47nUqcOtaIQB9FD+j0o+5cH8xdsHmqR4egJlr4=
-github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31 h1:39fEz2lLEMObaMsdYAsHC4a+F/1Nc7szSaG5ya+X3YE=
-github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31/go.mod h1:iaz8hn/TxI1xkGvkelIV7ZvuXECQa07JnCTvfHJl05M=
+github.com/cplieger/go/ssrf/v2 v2.0.0-dev.32 h1:rSLUq0De/07ooYkgxGWGo7y4Wg0GdrQKjyeRXq5nM7g=
+github.com/cplieger/go/ssrf/v2 v2.0.0-dev.32/go.mod h1:Gx+S3HVtssHWoBZVCb9sq6pR1LDOVFSPjTIL/L5vZoc=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
