@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -13,8 +14,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/callgate"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/go/webhook"
@@ -294,36 +297,27 @@ func TestTools_stop(t *testing.T) {
 	}
 }
 
-// "A message that waited is looked at again before it goes out": a connection sends two at a time.
+// "A message that waited is looked at again before it goes out": a turn begins while eve waits behind two others.
 func TestTools_waited(t *testing.T) {
-	m := newMarotte(t)
-	l := newLab(t)
-	defer l.end()
-	l.register("ann", "eve", "first", "second")
-	l.connects(m)
-	answer := make(chan struct{})
-	m.answer.Store(new(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { <-answer; w.WriteHeader(http.StatusAccepted) })))
-	say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"first", "second"}, Title: "a title"})
-	<-m.got
-	<-m.got
-	l.send()
-	time.Sleep(300 * time.Millisecond) // eve waits by now, or the test shows nothing and is right all the same
-	l.begins()
-	close(answer)
-	select {
-	case n := <-m.got:
-		t.Errorf("in the middle of a turn it is sent %+v", n)
-	case <-time.After(500 * time.Millisecond):
-	}
-	l.report("eve", wire.TurnEnded)
-	select {
-	case n := <-m.got:
-		if n.path != "/api/sessions/eve/notify" {
+	connected(t, "a turn that has begun since", func(t *testing.T, l *lab, m *marotte) {
+		synctest.Wait()
+		free := make(chan struct{})
+		for range 2 { // a connection sends two at a time
+			l.watchers.Go(func() {
+				_ = l.tools.get(1).key.Call(t.Context(), callgate.Background, func(context.Context) error { <-free; return nil })
+			})
+		}
+		synctest.Wait()
+		l.send()
+		synctest.Wait() // there is nothing left for eve but to wait for one of the two
+		l.begins()
+		close(free)
+		m.quiet(t, time.Minute)
+		l.report("eve", wire.TurnEnded)
+		if n := m.next(t); n.path != "/api/sessions/eve/notify" {
 			t.Errorf("after the turn it is sent %+v", n)
 		}
-	case <-time.After(10 * time.Second):
-		t.Error("after the turn it is sent nothing")
-	}
+	})
 }
 
 // "A tool that gives no answer holds nobody up": each watcher has the wake once the first two tries are over.
