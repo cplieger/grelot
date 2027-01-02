@@ -329,7 +329,7 @@ func (s *Server) due(ctx context.Context, p *pushed, agent int64, wake *store.Wa
 	if err == nil {
 		st, err = s.store.Standing(ctx, agent, false)
 	}
-	can := p.tries()
+	can := p.tries(*wake)
 	if err != nil {
 		s.noted(ctx, err)
 		p.fails(s.now().Add(askLater), false)

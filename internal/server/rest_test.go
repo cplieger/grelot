@@ -72,6 +72,27 @@ func TestSessions_rest(t *testing.T) {
 			t.Error("the newer one has given the wake, and ends with it")
 		}
 	})
+	t.Run("a watcher comes between the look at a wake and its send", func(t *testing.T) {
+		on, wake := store.Session{Machine: 1, Tool: "claude", ID: "pushed"}, store.Wake{Number: 7}
+		p := s.pushes(on, 5)
+		if !p.tries(wake) {
+			t.Fatal("a new wake does not go out")
+		}
+		p.fails(now, false) // its tool was busy, and is asked once more at once
+		w, _ := s.open(on, now)
+		if w.give(wake, false) != 1 {
+			t.Fatal("the watcher does not get what the tool did not take")
+		}
+		if p.tries(wake) {
+			t.Error("the tool gets the wake that the watcher has")
+		}
+		if w.again(wakeOf(wake)) {
+			t.Error("the watcher has the wake, and it goes out once more")
+		}
+		if !p.tries(store.Wake{Number: 8}) {
+			t.Error("the next wake does not go out")
+		}
+	})
 	t.Run("a session without a sign for a day", func(t *testing.T) {
 		gone := store.Session{Machine: 1, Tool: "claude", ID: "gone"}
 		s.back(gone, 5)

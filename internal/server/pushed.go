@@ -98,9 +98,13 @@ func (p *pushed) missed() (is bool) {
 	return is
 }
 
-// tries says whether a wake can go out now: something can have happened since the last look. Until [pushed.took] nobody has it.
-func (p *pushed) tries() (can bool) {
+// tries says whether a wake can go out now: something can have happened since the last look, and a watcher can have it meanwhile. Until
+// [pushed.took] nobody has it.
+func (p *pushed) tries(wake store.Wake) (can bool) {
 	p.all.of(p.on, func(o *session) bool {
+		if o.wake == wake && o.gives > 0 && !o.missed {
+			return false
+		}
 		o.missed = true
 		now := p.all.now()
 		if can = o.push == p && !p.off && !o.ended && (!p.stuck || !o.watched(now)) && o.quiet(now).IsZero(); can {
