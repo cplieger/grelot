@@ -413,7 +413,6 @@ func (u *Updater) replaceAside(staged string) error {
 		return err
 	}
 	defer release()
-	removeAsides(dir, name)
 	aside := filepath.Join(dir, name+".old-"+strconv.Itoa(u.PID)+"-"+strconv.FormatInt(u.Now().UnixNano(), 10))
 	if aerr := u.move(u.Exe, aside); aerr != nil {
 		_ = os.Remove(staged)
@@ -421,6 +420,7 @@ func (u *Updater) replaceAside(staged string) error {
 	}
 	err = u.move(staged, u.Exe)
 	if err == nil {
+		removeAsides(dir, name) // no sooner: one of them can be the only program that is left
 		return nil
 	}
 	_ = os.Remove(staged)

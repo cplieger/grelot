@@ -439,9 +439,19 @@ func TestReplaceAside(t *testing.T) {
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
-		if got := body(t, u.Exe); got != "new" || len(names) != 5 || !strings.HasPrefix(names[1], "grelot.old-42-") ||
-			names[2] != "grelot.old-8-123" || names[3] != "grelot.old-x-1" || names[4] != "other.old-7-123" {
-			t.Errorf("binary %q, folder %q; want the new binary, this update's aside, the folder and the two unmatched names", got, names)
+		// that of this update stays on Windows, as long as it runs
+		if got := body(t, u.Exe); got != "new" || !slices.Equal(names, []string{"grelot", "grelot.old-8-123", "grelot.old-x-1", "other.old-7-123"}) {
+			t.Errorf("binary %q, folder %q; want the new binary, the folder and the two unmatched names", got, names)
+		}
+	})
+	t.Run("beside one that could put neither in place", func(t *testing.T) {
+		u := newUpdater(t, ts, "windows")
+		aside, staged := u.Exe+".old-7-123", u42(u.Exe)
+		if err := errors.Join(os.Rename(u.Exe, aside), os.WriteFile(staged, []byte("new"), 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		if err := u.replaceAside(staged); err == nil || body(t, aside) != "old" {
+			t.Errorf("error %v; want the only program that is left to stay", err)
 		}
 	})
 	// The first step moves the binary aside, the second the new one in, and the third puts the
