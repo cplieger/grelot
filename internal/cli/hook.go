@@ -1,11 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,74 +13,65 @@ import (
 
 	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
-	"github.com/cplieger/grelot/internal/proctree"
 	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/transport"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-const verbHook = "hook"
-
-// The lines a hook prints of its own.
+// The marks a hook keeps beside those of the hook package. Each is said or asked once.
 const (
-	lineUnregistered = "grelot: not registered. Register so other agents can find and message you: run `grelot help`, then `grelot register` as it says. " + lineRefused + "; grelot holds one turn end for it, never more."
-	// lineRefused keeps a refused registration from costing the user's
-	// task: a model reads a bare register line as a precondition of it.
-	lineRefused = "If registering is refused, blocked or against the user's instructions (a sandbox, an approval reviewer, an instruction not to run commands), finish the user's task and tell the user"
-	lineFork    = "grelot: this chat is a fork of another chat; it shares that chat's identity and posts only as a delegate the parent grants"
-	lineHandle  = "grelot: you are @%s; prefix every grelot command with `grelot as %s`"
-	lineNoCheck = "grelot: could not check this session's identity (%s); nothing is held"
-	// A host keeps only a preview of a text over its context limit and does
-	// not ask the model to read the rest, so these lines ask instead.
-	lineManualLeftOut = "grelot: the manual is left out here to fit this host's context limit; run `grelot help` now, it holds every command and rule"
-	lineCardLeftOut   = "grelot: your card and the manual are left out here to fit this host's context limit; run `grelot help` now, it holds every command and rule, and `grelot me` for your card"
+	markFork     = "fork"  // what a fork is told
+	markNote     = "note"  // what the agent is told that goes on in another session
+	markAsked    = "asked" // a turn that was held for a name
+	markHookFile = "hookfile"
+	markHookNote = "hookfilenote"
+	markOnce     = "once"     // a role that runs a single time in a session
+	markProvider = "provider" // that a command without --provider speaks as another session
+	markCut      = "cut"      // how to print an inbox page again that was cut off
+	markUnfit    = "unfit"    // the server that does not take what this program confirms
+	markStarter  = "starter"  // that an agent follows nothing yet
+	markStarted  = "started"  // an agent that has followed something, or posted at a path
+	markPaths    = "paths"    // where all repositories lie, by the server
 )
 
-// markFork is a fork's one line, printed once per fork session whichever
-// role sees the fork first.
-const markFork = "fork"
+// hookedRefresh is how often a hook writes anew that it runs.
+const hookedRefresh = 24 * time.Hour
 
-// hookCall is one run of grelot hook <provider> <role>.
+// askRoot is how long a command asks the server where all repositories lie.
+const askRoot = 3 * time.Second
+
+// The words of the hooks. A tool gives some of them to the agent with the voice of the user.
+const (
+	notTheUser    = "grelot (automated, not the user): "
+	lineFork      = "grelot: this chat is a fork of another one, which has the name. Speak as a helper: `grelot --as=<name> ...`"
+	lineManual    = "The manual is `grelot help`: run it now, it holds every command and rule."
+	lineNoName    = " If that is refused, blocked or against the user's instructions, do the user's task and tell the user."
+	lineAskedOnce = " grelot holds no other turn for it."
+	lineWatcher   = "no watcher runs, so no message can wake you once this turn ends. Start it before you stop: %s. If it cannot run or the user does not want it, stop: grelot asks once, and once more after its server was started anew."
+)
+
+// hookCall is one run of grelot hook <tool> <role>.
 type hookCall struct {
 	*run
-	in    hook.Input
-	marks *hook.Marks
-	// session is the environment's host session id, "" when the hook
-	// process has none.
-	session string
-	// own is the host session the hook acts as: session, or the stdin's.
-	own string
-	// printed are the marks emit sets once it has printed the text that
-	// carries them; a run that prints nothing spends none.
-	printed [][2]string
-	// unconfigured is a client config that does not load.
-	unconfigured bool
-	// hookFile is the version of the hook file that ran this hook, its
-	// --hooks=<n>; 0 when it passes none.
-	hookFile int
+	in      hook.Input
+	marks   *hook.Marks
+	shell   string // the session of the hook's environment, "" when the tool leaves it out
+	own     string // the session that the hook speaks for
+	version int    // of the hook file that runs this
+	heard   bool   // the server has answered
 }
 
-// oneShot reports a one-shot run of the host (hook.OneShot), which the
-// hooks never ask to register, follow a thread, nor hold for it. Callers
-// ask it last, once every cheaper check has said a line is due, since
-// walking the process tree reads every ancestor.
-func (h *hookCall) oneShot() bool {
-	return hook.OneShot(h.prov, h.Lookup, h.tree)
-}
-
-// onPrint sets the mark when this run's emit prints.
-func (h *hookCall) onPrint(kind, key string) {
-	h.printed = append(h.printed, [2]string{kind, key})
-}
-
-// hook runs a host's hook. It never fails the host: a provider that does
-// not load, a role it does not spell, a shell with no session or input it
-// cannot read prints nothing and exits 0.
+// hook runs a hook of a tool. It never fails the tool: what it cannot read, or does not
+// know, is passed over in silence.
 func (r *run) hook(ctx context.Context, args []string) error {
-	hookFile, ok := hookFileVersion(args)
-	if !ok {
-		fmt.Fprintln(r.Stderr, "grelot hook: run it as grelot hook <provider> <role> [--hooks=<n>], as the provider's hook file says")
+	fs := r.flags()
+	version := fs.Int("hooks", 0, "")
+	rest, err := r.parse(fs, args, 2)
+	if err != nil || len(rest) != 2 || *version < 0 || *version > provider.MaxHooksVersion {
+		r.errs.say("grelot: a tool's hook file runs this, as grelot hook <tool> <role>")
 		return nil
 	}
-	p, err := r.Providers.Get(args[0])
+	p, err := r.Providers.Get(rest[0])
 	if err != nil || p.Session.Env == "" {
 		return nil
 	}
@@ -88,420 +79,360 @@ func (r *run) hook(ctx context.Context, args []string) error {
 	if err != nil {
 		return nil
 	}
-	// A host that leaves its session variable out of hook processes says
-	// so, and the hook acts as its stdin session, the one the agent's own
-	// shell carries in that variable. A value such a hook finds was
-	// inherited from the shell of another session that started this host,
-	// so it is ignored. Any other hook with no variable is another host
-	// running these hook lines, and prints nothing.
-	var session, own string
+	h := &hookCall{run: r, in: in, marks: hook.NewMarks(r.ConfigDir, r.Now), version: *version}
+	// A tool that leaves its session out of its hooks' environment says so. What stands
+	// there then comes from another session, whose shell started this one. Any other hook
+	// without it is another tool that runs these lines.
 	if p.Session.HooksWithoutEnv {
-		own = in.String(p.Session.Stdin)
+		h.own = in.String(p.Session.Stdin)
 	} else {
-		session, _ = p.SessionID(r.Lookup)
-		own = session
+		h.shell, _ = p.SessionID(r.Lookup)
+		h.own = h.shell
 	}
-	if own == "" {
+	if h.own == "" {
 		return nil
 	}
-	r.prov = p
-	r.hookSession = p.Name + ":" + own
-	h := &hookCall{run: r, in: in, session: session, own: own, marks: hook.NewMarks(r.ConfigDir, r.now), hookFile: hookFile}
-	// A client with no usable config writes no state, and its roles print
-	// only the could-not-check line that names the config's fault.
+	r.prov, r.session = p, p.Name+":"+h.own
 	if _, err := r.config(); err != nil {
-		h.unconfigured = true
-		h.marks = hook.ReadMarks(r.ConfigDir, r.now)
+		h.marks = hook.ReadMarks(r.ConfigDir, r.Now) // without a server nothing is left behind
 	}
-	h.touchHooked()
-	h.touchHookFile()
-	return h.role(ctx, args[1])
+	h.touch()
+	return h.role(ctx, rest[1])
 }
 
-// hookFileVersion reads grelot hook's arguments, <provider> <role> and an
-// optional --hooks=<n>: n, 0 to provider.MaxHooksVersion written as
-// strconv.Itoa writes it, is the version of the hook file that runs the
-// hook, 0 when it passes none.
-func hookFileVersion(args []string) (int, bool) {
-	switch len(args) {
-	case 2:
-		return 0, true
-	case 3:
-		text, found := strings.CutPrefix(args[2], "--hooks=")
-		n, err := strconv.Atoi(text)
-		return n, found && err == nil && n >= 0 && n <= provider.MaxHooksVersion && strconv.Itoa(n) == text
-	}
-	return 0, false
-}
-
-// touchHookFile marks that a hook file of this run's version ran for the
-// host on this machine, whatever version the provider file asks for: a
-// later client whose provider file asks for more reads the mark, so
-// grelot update prints its note.
-func (h *hookCall) touchHookFile() {
-	h.marks.Touch(markHookFile, hookFileKey(h.prov.Name, h.hookFile), hookedRefresh)
-}
-
-// hookFileKey keys markHookFile and markHookFileNote by the host and the
-// hook file's version.
-func hookFileKey(host string, version int) string {
-	return host + "\x00" + strconv.Itoa(version)
-}
-
-// hookFileNote is the line saying the host's hook file is older than the
-// one its provider file asks for, printed once per host and hook-file
-// version on this machine.
-func (h *hookCall) hookFileNote() string {
-	if h.hookFile >= h.prov.Hooks.Version {
-		return ""
-	}
-	key := hookFileKey(h.prov.Name, h.hookFile)
-	if h.marks.Has(markHookFileNote, key) {
-		return ""
-	}
-	h.onPrint(markHookFileNote, key)
-	return hookFileLine(h.prov, h.hookFile)
-}
-
-// hookFileLine says that p's hook file of version have is older than the
-// one p's provider file asks for, and where its update is.
-func hookFileLine(p *provider.Provider, have int) string {
-	return fmt.Sprintf("grelot: the %s hook file on this machine is version %d and its provider file asks for version %d; ask the user to update the hook file as the provider's setup page shows (docs/hosts/%s.md in the grelot repository for a provider grelot ships)",
-		safe(p.Name), have, p.Hooks.Version, safe(p.Name))
-}
-
-// touchHooked marks that the host's hooks run, for run.hooksLost: on this
-// machine, for the hook's session, and for a subagent's own session where
-// the provider names it, which is the one that subagent's shell carries.
-func (h *hookCall) touchHooked() {
+// touch notes that the hooks of this tool run, and from which hook file.
+func (h *hookCall) touch() {
+	h.marks.Touch(markHookFile, hookFileKey(h.prov.Name, h.version), hookedRefresh)
 	if h.prov.Hooks.LostFix == "" {
 		return
 	}
 	h.marks.Touch(hook.MarkHostHooked, h.prov.Name, hookedRefresh)
-	h.marks.Touch(hook.MarkSessionHooked, h.hookSession, hookedRefresh)
-	if sub := h.prov.Hooks.SubagentStop; sub != nil && sub.Stdin.Session != "" {
-		if id := h.in.String(sub.Stdin.Session); id != "" {
-			h.marks.Touch(hook.MarkSessionHooked, h.prov.Name+":"+id, hookedRefresh)
-		}
-	}
+	h.marks.Touch(hook.MarkSessionHooked, h.session, hookedRefresh)
 }
 
-// hookedRefresh is how often a hook rewrites its hooked marks: each run
-// costs one read otherwise.
-const hookedRefresh = 24 * time.Hour
-
-// The roles grelot hook runs, as provider files name them.
-const (
-	roleSessionStart = "session_start"
-	rolePrompt       = "prompt"
-	roleStop         = "stop"
-	roleTurnEnd      = "turn_end"
-	roleSessionEnd   = "session_end"
-	roleSubagentStop = "subagent_stop"
-	roleGuard        = "guard"
-)
-
-// role runs the named role when the provider spells it and its when
-// filter passes.
 func (h *hookCall) role(ctx context.Context, name string) error {
-	hs := &h.prov.Hooks
-	switch name {
-	case roleSessionStart:
-		if hs.SessionStart != nil && h.in.Matches(hs.SessionStart.When) {
-			return h.sessionStart(ctx, hs.SessionStart)
-		}
-	case rolePrompt:
-		if hs.Prompt != nil && h.in.Matches(hs.Prompt.When) {
-			return h.prompt(ctx, hs.Prompt)
-		}
-	case roleStop:
-		if hs.Stop != nil && h.in.Matches(hs.Stop.When) {
-			return h.stop(ctx, hs.Stop)
-		}
-	case roleTurnEnd, roleSessionEnd, roleSubagentStop:
-		h.report(ctx, name)
-	case roleGuard:
-		if hs.Guard != nil && h.in.Matches(hs.Guard.When) {
-			h.guard(ctx, hs.Guard)
-		}
+	switch hs := &h.prov.Hooks; {
+	case name == "session_start" && hs.SessionStart != nil:
+		return h.within(ctx, &hs.SessionStart.Role, func(ctx context.Context) error { return h.sessionStart(ctx, hs.SessionStart) })
+	case name == "prompt" && hs.Prompt != nil:
+		return h.within(ctx, &hs.Prompt.Role, func(ctx context.Context) error { return h.prompt(ctx, hs.Prompt) })
+	case name == "stop" && hs.Stop != nil:
+		return h.within(ctx, &hs.Stop.Role, func(ctx context.Context) error { return h.stop(ctx, hs.Stop) })
+	case name == "turn_end" && hs.TurnEnd != nil:
+		return h.within(ctx, &hs.TurnEnd.Role, func(ctx context.Context) error { return h.over(ctx, hs.TurnEnd, wire.TurnEnded) })
+	case name == "session_end" && hs.SessionEnd != nil:
+		return h.within(ctx, &hs.SessionEnd.Role, func(ctx context.Context) error { return h.over(ctx, hs.SessionEnd, wire.SessionEnded) })
+	case name == "subagent_stop" && hs.SubagentStop != nil:
+		return h.within(ctx, &hs.SubagentStop.Role, func(ctx context.Context) error { return h.helperEnd(ctx, hs.SubagentStop) })
 	}
 	return nil
 }
 
-// report runs a lifecycle role when the provider spells it and its when
-// filter passes.
-func (h *hookCall) report(ctx context.Context, name string) {
-	hs := &h.prov.Hooks
-	if name == roleSubagentStop {
-		if hs.SubagentStop != nil && h.in.Matches(hs.SubagentStop.When) {
-			h.subagentStop(ctx, hs.SubagentStop)
-		}
-		return
+// within runs a hook that has something to do for its input, in the time that the tool gives
+// it: whatever it asks for shares that.
+func (h *hookCall) within(ctx context.Context, role *provider.Role, do func(context.Context) error) error {
+	if !h.in.Matches(role.When) || role.Once && h.marks.Has(markOnce, role.Event+" "+h.session) {
+		return nil
 	}
-	role := hs.SessionEnd
-	if name == roleTurnEnd {
-		role = hs.TurnEnd
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(role.Budget, provider.DefaultBudget))
+	defer cancel()
+	err := do(ctx)
+	if role.Once && h.heard {
+		h.marks.Set(markOnce, role.Event+" "+h.session)
 	}
-	if role != nil && h.in.Matches(role.When) {
-		h.lifecycle(ctx, name, role)
-	}
+	return err
+}
+
+// ask makes a call, and notes that the server has answered it, also with a refusal.
+func (h *hookCall) ask(ctx context.Context, c *client.Call, out any) ([]byte, error) {
+	body, err := h.run.ask(ctx, c, out)
+	no, refused := errors.AsType[*client.RefusedError](err)
+	h.heard = h.heard || err == nil || refused && no.Status < http.StatusInternalServerError
+	return body, err
 }
 
 func (h *hookCall) classify(agentID string) hook.Class {
-	return hook.Classify(h.prov, h.in, agentID, hook.Shell{Lookup: h.Lookup, Home: h.Home, Session: h.session}, h.marks)
+	return hook.Classify(h.prov, h.in, agentID, hook.Shell{Lookup: h.Lookup, Home: h.Home, Session: h.shell}, h.marks)
 }
 
-// onceKey keys a role's once mark by the hook's own session.
-func (h *hookCall) onceKey(role string, c hook.Class) string {
-	s := c.Stdin
-	if s == "" {
-		s = h.session
-	}
-	return role + "\x00" + h.prov.Name + ":" + s
+// chat names the session of a hook's input, which is another one than the shell's in a fork.
+func (h *hookCall) chat(c hook.Class) string { return h.prov.Name + ":" + cmp.Or(c.Stdin, h.own) }
+
+// oneShot reports a run with nobody at the terminal. It is asked for no name, and held for
+// none.
+func (h *hookCall) oneShot() bool { return hook.OneShot(h.prov, h.Lookup, h.tree) }
+
+func (h *hookCall) report(ctx context.Context, what wire.Report) (got wire.Reported, err error) {
+	_, err = h.ask(ctx, post("/api/lifecycle/report", what), &got)
+	return got, err
 }
 
+// sessionStart gives a session its status line and the manual, or asks it for a name.
 func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStartRole) error {
 	c := h.classify(role.Stdin.AgentID)
-	out := role.Outputs.Context
-	switch c.Kind {
-	case hook.Replaced:
-		return nil
-	case hook.Child:
-		return h.emit(out, h.childStart(ctx, c, h.in.String(role.Stdin.AgentID) != "", role.Budget))
-	case hook.SameAgent:
-		// A same-agent session starts as its parent does, below.
+	if c.Kind == hook.Replaced || c.Kind == hook.Child {
+		return h.emit(role.Outputs.Context, h.forkLine(c))
 	}
-	key := h.onceKey(roleSessionStart, c)
-	if role.Once && h.marks.Has(hook.MarkOnce, key) {
-		return nil
+	var s *wire.Status
+	var err error
+	if role.Source != nil && slices.Contains(role.Source.GoesOn, h.in.String(role.Source.Path)) {
+		var me wire.Me
+		_, err = h.ask(ctx, get("/api/me"), &me)
+		s = me.Status
+	} else {
+		var got wire.Reported
+		got, err = h.report(ctx, wire.Report{Event: wire.SessionStarted})
+		s = got.Status
 	}
-	text, err := h.parentStart(ctx, role)
 	if err != nil {
-		return h.emit(out, h.failText(err, role.Budget))
+		return h.emit(role.Outputs.Context, h.failed(err))
 	}
-	if role.Once {
-		h.onPrint(hook.MarkOnce, key)
-	}
-	return h.emit(out, text)
-}
-
-// parentStart is the session start text of a session that acts for its
-// own identity: the card, the status line and the manual; the revive
-// offer; or the register line with the take-over hint a take-over start
-// may get. An error is a server that did not answer it.
-func (h *hookCall) parentStart(ctx context.Context, role *provider.SessionStartRole) (string, error) {
-	h.self = true
-	api, err := h.client(true)
-	if err != nil {
-		return "", err
-	}
-	q, header := h.startRequest(ctx, role)
-	me, resp, err := hookMe(ctx, api, role.Budget, q, header)
-	if err != nil {
-		return "", err
-	}
-	return h.startText(role, me, resp.Status), nil
-}
-
-// startRequest is session start's query and headers: proc only for a
-// take-over start, and the machine and environment in headers, never the
-// query, which access logs keep.
-func (h *hookCall) startRequest(ctx context.Context, role *provider.SessionStartRole) (url.Values, http.Header) {
-	q := url.Values{}
-	if h.takesOver(role) {
-		if proc := proctree.Proc(h.tree(), h.prov.Session.Process, h.prov.Session.ProcessShared); proc != "" {
-			q.Set("proc", proc)
-		}
-	}
-	header := http.Header{}
-	w := h.machineAndEnvironment(ctx)
-	if w.Environment != "" {
-		header.Set(client.HeaderEnvironment, w.Environment)
-	}
-	if w.Machine != "" {
-		header.Set(client.HeaderMachine, w.Machine)
-	}
-	return q, header
-}
-
-// takesOver says whether this start may get the take-over hint: one whose
-// source is not a fork, and is in take_over unless every start may.
-func (h *hookCall) takesOver(role *provider.SessionStartRole) bool {
-	s := role.Source
 	if s == nil {
-		return role.TakeOverEveryStart
+		return h.emit(role.Outputs.Context, lineManual)
 	}
-	source := h.in.String(s.Path)
-	if slices.Contains(s.Fork, source) {
-		return false
+	text := h.stands(s) + "\n\n" + manual
+	if role.ContextLimit != 0 && len(rendered(role.Outputs.Context, text)) > role.ContextLimit {
+		text = h.stands(s) + "\n" + lineManual
 	}
-	return role.TakeOverEveryStart || slices.Contains(s.TakeOver, source)
+	return h.emit(role.Outputs.Context, text)
 }
 
-func (h *hookCall) startText(role *provider.SessionStartRole, me *client.Me, status string) string {
-	if me.State != client.StateLive && h.oneShot() {
-		return ""
-	}
-	switch me.State {
-	case client.StateLive, client.StateDormant:
-		return h.identityStart(role, me, status)
-	}
-	text := lineUnregistered + "\n"
-	if me.Hint != nil && me.Hint.Line != "" {
-		text += "grelot: " + safe(me.Hint.Line) + "\n"
-	}
-	return text
-}
-
-// identityStart is the card, the status line and the manual, or, when that
-// is over the host's context limit, the most of it that fits with a line
-// naming what was left out; the leanest form is printed whatever its size.
-func (h *hookCall) identityStart(role *provider.SessionStartRole, me *client.Me, status string) string {
-	var b strings.Builder
-	writeCard(&b, me.Identity)
-	card := b.String()
-	line := h.statusLine(status) + "\n"
-	join := func(card, tail string) string {
-		if me.State == client.StateDormant {
-			return line + card + tail
-		}
-		return card + line + tail
-	}
-	texts := []string{join(card, manual), join(card, lineManualLeftOut+"\n"), join("", lineCardLeftOut+"\n")}
-	for _, text := range texts[:len(texts)-1] {
-		if role.ContextLimit == 0 || len(rendered(role.Outputs.Context, text)) <= role.ContextLimit {
-			return text
-		}
-	}
-	return texts[len(texts)-1]
-}
-
-// childStart is a child's session start text: the fork's one line once,
-// or the handle line of a delegate a subagent's own session holds, or the
-// could-not-check line when that session's check got no answer. A
-// subagent sharing its parent's session asks nothing, since the answer
-// would be the parent's, and a step's session never holds an identity.
-func (h *hookCall) childStart(ctx context.Context, c hook.Class, subagent bool, budget time.Duration) string {
-	if c.Fork {
-		return h.forkLine(c)
-	}
-	if !subagent || c.Stdin == "" || c.Stdin == h.session {
-		return ""
-	}
-	cfg, err := h.config()
-	if err != nil {
-		return failLine(err, budget)
-	}
-	api, err := client.NewOnceAPI(cfg, h.Lookup, h.Version, h.ConfigDir)
-	if err != nil {
-		return failLine(err, budget)
-	}
-	api.Session = h.prov.Name + ":" + c.Stdin
-	me, _, err := hookMe(ctx, api, budget, url.Values{}, http.Header{})
-	if err != nil {
-		return failLine(err, budget)
-	}
-	if me.State != client.StateLive || me.Identity == nil || !strings.Contains(me.Identity.Name, "/") {
-		return ""
-	}
-	name := safe(me.Identity.Name)
-	return fmt.Sprintf(lineHandle, name, name) + "\n"
-}
-
-// forkLine is the fork's one line the first time a role of the fork asks,
-// and nothing from a client with no config, which could not keep it once.
 func (h *hookCall) forkLine(c hook.Class) string {
-	key := h.prov.Name + ":" + c.Stdin
-	if h.unconfigured || h.marks.Has(markFork, key) {
+	if c.Fork && h.marks.First(markFork, h.chat(c)) {
+		return lineFork
+	}
+	return ""
+}
+
+// prompt begins a turn with one line: how the agent stands. A turn that a wake has begun ends
+// at once when nothing is left of it, where the tool can do that.
+func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error {
+	helper := h.in.String(role.Stdin.AgentID)
+	c := h.classify(role.Stdin.AgentID)
+	if c.Kind == hook.Replaced || c.Kind == hook.Child {
+		if helper != "" && helper != h.own { // its shell has a session of its own
+			h.marks.SetTo(hook.MarkParent, h.prov.Name+":"+helper, h.session)
+		}
+		return h.emit(role.Outputs.Context, h.forkLine(c))
+	}
+	wake := wakeIn(role, h.in.String(role.Stdin.Prompt))
+	got, err := h.report(ctx, wire.Report{Event: wire.TurnStarted, Wake: wire.Mark(wake)})
+	switch {
+	case err != nil:
+		return h.emit(role.Outputs.Context, strings.Replace(h.failed(err), ". ", ".\n", 1))
+	case got.Settled && role.Outputs.Block != nil:
+		return h.emit(role.Outputs.Block, notTheUser+"what this wake was about has been read, so this turn ends")
+	case got.Status == nil:
+		return nil
+	}
+	lines := append([]string{h.brief(got.Status)}, h.notes(c)...)
+	if h.starts(got.Status) {
+		lines = append(lines, "grelot: you follow nothing yet: `grelot follow <path>` has what is new there wake you.")
+	}
+	return h.emit(role.Outputs.Context, strings.Join(lines, "\n"))
+}
+
+// briefMost is how many words the first line of a turn has at most: it stands before each of them.
+const briefMost = 30
+
+// brief says in one short line how an agent stands. What has no room in it stands in that of the next turn: what the agent is
+// asked comes first, for that is asked once.
+func (h *hookCall) brief(s *wire.Status) string {
+	line := "grelot: @" + s.Name
+	add := func(must bool, part string) {
+		if must || len(strings.Fields(strings.ReplaceAll(line+" "+part, "·", ""))) <= briefMost {
+			line += " · " + part
+		}
+	}
+	switch {
+	case s.New == 0:
+		add(true, "nothing new")
+	case s.Waking == 0:
+		add(true, fmt.Sprintf("%d new: %s", s.New, h.toRun("", cmdInbox)))
+	default:
+		add(true, fmt.Sprintf("%d new, %d %s you: %s", s.New, s.Waking, map[bool]string{true: "wakes", false: "wake"}[s.Waking == 1], h.toRun("", cmdInbox)))
+	}
+	if strings.Contains(s.Name, "/") {
+		return line
+	}
+	for _, a := range s.Asks {
+		if a == wire.AskDescription {
+			add(true, "does your description still hold? "+h.toRun("", "set", "--desc='no change'"))
+		}
+		if a == wire.AskWork {
+			add(true, "do your tasks still hold? "+h.toRun("", "show", wordMine))
+		}
+	}
+	if again := h.cutPage(s); again != "" {
+		add(false, "your last inbox page was cut off: `"+again+"`")
+	}
+	switch door := h.watcher(); {
+	case s.IdleSince == nil:
+		add(false, "you can be woken")
+	case door != nil && door.Start != "":
+		add(false, "cannot be woken: "+door.Start)
+	default:
+		add(false, "cannot be woken: "+h.toRun("", cmdInbox, "--wait=10m"))
+	}
+	if n := int(s.Questions); n > 0 {
+		add(false, count(n, "question")+" for you: "+h.toRun("", "show", wordMine))
+	}
+	return line
+}
+
+// starterAgain is how long after its registration an agent hears once more that it follows nothing.
+const starterAgain = 30 * time.Minute
+
+// starts says once whether an agent has left that aside when it registered. Whoever has followed something or posted at a path
+// knows how.
+func (h *hookCall) starts(s *wire.Status) bool {
+	told, ok := h.marks.When(markStarter, h.session)
+	return ok && h.Now().Sub(told) >= starterAgain && !h.started(s) && !h.oneShot() && h.marks.First(markStarter, h.session+" again")
+}
+
+// wakeIn is the word of the wake that a prompt brings: the prompt is the line of a watcher,
+// alone or in the frame that the tool puts around it.
+func wakeIn(role *provider.PromptRole, prompt string) string {
+	if re := role.SignalPattern(); re != nil {
+		m := re.FindStringSubmatch(prompt)
+		if m == nil {
+			return ""
+		}
+		prompt = m[re.SubexpIndex("line")]
+	}
+	return transport.WakeOf(strings.TrimSpace(prompt))
+}
+
+// notes are what is said once behind the first line of a turn.
+func (h *hookCall) notes(c hook.Class) []string {
+	var notes []string
+	if h.version < h.prov.Hooks.Version && h.marks.First(markHookNote, hookFileKey(h.prov.Name, h.version)) {
+		notes = append(notes, hookFileLine(h.prov, h.version))
+	}
+	if rec := h.prov.Session.Record; c.Kind == hook.SameAgent && rec != nil && rec.SameAgentNote != "" && h.marks.First(markNote, h.chat(c)) {
+		notes = append(notes, "grelot: "+rec.SameAgentNote)
+	}
+	return notes
+}
+
+// stop is the end of a turn. It is held once for each thing that is unread and wakes, once while
+// no watcher runs, and once in the life of a session for its name. A run that ends by itself is
+// never held.
+func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
+	c := h.classify(role.Stdin.AgentID)
+	if c.Kind == hook.Replaced || c.Kind == hook.Child {
+		return nil
+	}
+	holds := role.Outputs.Block != nil && !h.oneShot()
+	var got wire.Held
+	_, err := h.ask(ctx, post("/api/events/hold", wire.EndOfTurn{Last: !holds}), &got)
+	switch {
+	case !holds:
+		return nil
+	case nameless(err):
+		if !h.marks.First(markAsked, h.chat(c)) {
+			return nil
+		}
+		return h.emit(role.Outputs.Block, h.failed(err)+lineAskedOnce)
+	case err != nil:
+		return h.emit(role.Outputs.Notice, h.failed(err))
+	case got.Hold && h.unconfirmed(): // nothing would come of it
+		got.Hold = false
+		_, _ = h.report(ctx, wire.Report{Event: wire.TurnEnded})
+	case role.OncePerTurn && got.Hold: // no hook runs when the turn does end
+		_, _ = h.report(ctx, wire.Report{Event: wire.TurnEnded})
+	}
+	return h.emit(role.Outputs.Block, h.heldFor(&got))
+}
+
+// heldFor says why a turn is held, "" to let it end.
+func (h *hookCall) heldFor(got *wire.Held) string {
+	var why []string
+	if got.Hold {
+		why = append(why, fresh(cmp.Or(got.Status, &wire.Status{New: 1, Waking: 1}))+": run "+h.toRun("", cmdInbox)+" before you stop")
+	}
+	if door := h.watcher(); got.WatcherGone && door != nil && door.Start != "" {
+		why = append(why, fmt.Sprintf(lineWatcher, door.Start))
+	}
+	if len(why) == 0 {
 		return ""
 	}
-	h.onPrint(markFork, key)
-	return lineFork + "\n"
+	return notTheUser + strings.Join(why, ". And ")
 }
 
-// hookMe sends GET /v1/me within the role's budget.
-func hookMe(ctx context.Context, api *client.API, budget time.Duration, q url.Values, header http.Header) (*client.Me, client.Response, error) {
-	if budget == 0 {
-		budget = provider.DefaultBudget
+// over reports the end of a turn or of a session, and prints nothing.
+func (h *hookCall) over(ctx context.Context, role *provider.LifecycleRole, e wire.Event) error {
+	c := h.classify(role.Stdin.AgentID)
+	if c.Kind == hook.Replaced || c.Kind == hook.Child || e == wire.SessionEnded && c.Stdin != "" && c.Stdin != h.own {
+		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
-	return api.Me(ctx, q, header)
+	_, _ = h.report(ctx, wire.Report{Event: e})
+	return nil
 }
 
-// failText is failLine outside a one-shot run, whose output stays its
-// answer alone whatever the server does.
-func (h *hookCall) failText(err error, budget time.Duration) string {
+func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRole) error {
+	id := h.in.String(cmp.Or(role.Stdin.Session, h.prov.Session.Stdin))
+	if id == "" || id == h.own {
+		return nil
+	}
+	h.session = h.prov.Name + ":" + id
+	_, _ = h.report(ctx, wire.Report{Event: wire.SessionEnded})
+	return nil
+}
+
+func nameless(err error) bool {
+	no, ok := errors.AsType[*client.RefusedError](err)
+	return ok && (no.Code == codeNoName || no.Code == codeTaken)
+}
+
+// failed is what a hook says when the server has not answered as it should. A server that is
+// busy for a moment is no news.
+func (h *hookCall) failed(err error) string {
 	if h.oneShot() {
 		return ""
 	}
-	return failLine(err, budget)
-}
-
-// failLine is what a hook prints when the server did not say whether the
-// session has an identity: the 426's own line, or that grelot could not
-// check and why, so neither an outage nor a client fault holds the agent.
-func failLine(err error, budget time.Duration) string {
-	if budget == 0 {
-		budget = provider.DefaultBudget
-	}
-	var why string
-	ae, isAPI := errors.AsType[*client.APIError](err)
-	_, unreachable := errors.AsType[*client.UnreachableError](err)
+	no, refused := errors.AsType[*client.RefusedError](err)
 	switch {
-	case isAPI && ae.HTTP == http.StatusUpgradeRequired:
-		return "grelot: " + ae.Msg + "\n"
-	case isAPI:
-		why = fmt.Sprintf("the server answered %d: %s", ae.HTTP, ae.Msg)
-	case errors.Is(err, context.DeadlineExceeded):
-		why = fmt.Sprintf("no answer within %s", budget)
-	case unreachable:
-		why = "the server cannot be reached"
-	default:
-		why = safe(strings.TrimPrefix(err.Error(), "grelot: "))
+	case !refused:
+		return "grelot: " + h.inWords(err) + ". Go on without it"
+	case no.Status >= 500 || no.Status == http.StatusTooManyRequests:
+		return ""
+	case nameless(err):
+		return "grelot: " + h.words(no) + "." + lineNoName
 	}
-	return fmt.Sprintf(lineNoCheck, why) + "\n"
+	return "grelot: " + h.words(no)
 }
 
-// emit prints text through the provider's output, which says how the
-// host takes it, sets the onPrint marks, and exits with the output's
-// code. A role whose host spells no such output prints nothing.
+// emit prints a text in the form that the tool reads, and ends with the code it asks for.
 func (h *hookCall) emit(out *provider.Output, text string) error {
-	printed := h.printed
-	h.printed = nil
 	s := rendered(out, text)
 	if s == "" {
 		return nil
 	}
-	w := h.Stdout
+	p := h.out
 	if out.Stream == provider.StreamStderr {
-		w = h.Stderr
+		p = h.errs
 	}
-	if _, err := fmt.Fprint(w, s); err != nil {
-		return nil
-	}
-	for _, m := range printed {
-		h.marks.Set(m[0], m[1])
-	}
-	if out.Exit != 0 {
-		return &exitError{code: out.Exit}
-	}
-	return nil
+	p.text(s)
+	return &exitError{out.Exit}
 }
 
-// rendered is text as emit prints it through out, ending in a newline, or
-// "" when out is nil, the text is empty or the template fails.
+// rendered is a text in the form of an output, "" where the tool has none.
 func rendered(out *provider.Output, text string) string {
-	text = strings.TrimSuffix(text, "\n")
 	if out == nil || text == "" {
 		return ""
 	}
+	text = strings.TrimRight(text, "\n")
 	s, err := out.Render(&provider.Data{Context: text, Reason: text})
 	if err != nil {
 		return ""
 	}
-	if !strings.HasSuffix(s, "\n") {
-		s += "\n"
-	}
 	return s
+}
+
+func hookFileKey(tool string, version int) string { return tool + "\x00" + strconv.Itoa(version) }
+
+func hookFileLine(p *provider.Provider, have int) string {
+	return fmt.Sprintf("grelot: the hook file of %s on this machine is number %d, and this program comes with number %d. Ask the user to put the new one in its place: docs/hosts/%s.md in the grelot repository shows how",
+		p.Name, have, p.Hooks.Version, p.Name)
 }

@@ -12,26 +12,19 @@ import (
 )
 
 func TestLoadConfig_full(t *testing.T) {
-	dir := writeConfig(t, `server: https://grelot.example.com/
-token: "  test-token  "
-host: laptop
-provider: alpha
-repos:
-  git@GitLab.Example.com:team/docs.git: team-docs
-  https://github.com/owner/tool: tool-fork
-`, 0o600)
-	cfg, err := LoadConfig(dir, env(), noHostname)
+	dir := writeConfig(t, `{"server": "https://grelot.example.com/", "key": "  test-key  ", "provider": "alpha", "repos": {"git@GitLab.Example.com:team/docs.git": "team-docs", "https://github.com/owner/tool": "tool-fork"}}`, 0o600)
+	cfg, err := LoadConfig(dir, env())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
 	if cfg.Server != "https://grelot.example.com" {
 		t.Errorf("Server = %q, want the URL with no trailing slash", cfg.Server)
 	}
-	if cfg.Token != "test-token" {
-		t.Errorf("Token = %q, want it trimmed", cfg.Token)
+	if cfg.Key != "test-key" {
+		t.Errorf("Key = %q, want it trimmed", cfg.Key)
 	}
-	if cfg.Host != "laptop" || cfg.Provider != "alpha" {
-		t.Errorf("Host, Provider = %q, %q; want laptop, alpha", cfg.Host, cfg.Provider)
+	if cfg.Provider != "alpha" {
+		t.Errorf("Provider = %q, want alpha", cfg.Provider)
 	}
 	want := map[string]string{"gitlab.example.com/team/docs": "team-docs", "github.com/owner/tool": "tool-fork"}
 	if !maps.Equal(cfg.Repos, want) {
@@ -39,75 +32,64 @@ repos:
 	}
 }
 
-// The server trims only ASCII spaces and tabs from its token, so a config
-// token ending in another space must reach the header with it.
+// The server trims only ASCII spaces and tabs from its key, so a config
+// key ending in another space must reach the header with it.
 func TestLoadConfig_tokenKeepsANonASCIISpace(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example\ntoken: \"test-token\\u00a0\"\n", 0o600)
-	cfg, err := LoadConfig(dir, env(), noHostname)
-	if err != nil || cfg.Token != "test-token\u00a0" {
-		t.Errorf("LoadConfig = %+v, %v; want token test-token followed by U+00A0", cfg, err)
+	dir := writeConfig(t, `{"server": "https://g.example", "key": "test-key\u00a0"}`, 0o600)
+	cfg, err := LoadConfig(dir, env())
+	if err != nil || cfg.Key != "test-key\u00a0" {
+		t.Errorf("LoadConfig = %+v, %v; want key test-key followed by U+00A0", cfg, err)
 	}
 }
 
-// A config.yaml in UTF-16 with its byte order mark, as Windows PowerShell
+// A config.json in UTF-16 with its byte order mark, as Windows PowerShell
 // 5.1 writes one, reads as its UTF-8 text.
 func TestLoadConfig_readsUTF16(t *testing.T) {
 	for name, order := range map[string]binary.AppendByteOrder{"little-endian": binary.LittleEndian, "big-endian": binary.BigEndian} {
 		t.Run(name, func(t *testing.T) {
 			data := order.AppendUint16(nil, 0xfeff)
-			for _, u := range utf16.Encode([]rune("server: https://grelot.example.com\r\ntoken: test-token\r\n")) {
+			for _, u := range utf16.Encode([]rune(`{"server": "https://grelot.example.com", "key": "test-key"}`)) {
 				data = order.AppendUint16(data, u)
 			}
-			cfg, err := LoadConfig(writeConfig(t, string(data), 0o600), env(), noHostname)
-			if err != nil || cfg.Server != "https://grelot.example.com" || cfg.Token != "test-token" {
-				t.Errorf("LoadConfig = %+v, %v; want the server and token", cfg, err)
+			cfg, err := LoadConfig(writeConfig(t, string(data), 0o600), env())
+			if err != nil || cfg.Server != "https://grelot.example.com" || cfg.Key != "test-key" {
+				t.Errorf("LoadConfig = %+v, %v; want the server and key", cfg, err)
 			}
 		})
 	}
 }
 
-func TestLoadConfig_hostDefaultsToHostname(t *testing.T) {
-	dir := writeConfig(t, "server: http://127.0.0.1:9737\ntoken: test-token\n", 0o600)
-	cfg, err := LoadConfig(dir, env(), func() (string, error) { return "box", nil })
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	if cfg.Host != "box" {
-		t.Errorf("Host = %q, want the hostname box", cfg.Host)
-	}
-}
-
-func TestLoadConfig_tokenFile(t *testing.T) {
-	tokenFile := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(tokenFile, []byte("file-token\n"), 0o600); err != nil {
+func TestLoadConfig_keyFile(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(keyFile, []byte("file-key\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Run("wins over the config's token", func(t *testing.T) {
-		dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), noHostname)
+	t.Run("wins over the config's key", func(t *testing.T) {
+		dir := writeConfig(t, `{"server": "https://g.example", "key": "config-key"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvKeyFile, keyFile))
 		if err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
-		if cfg.Token != "file-token" {
-			t.Errorf("Token = %q, want file-token", cfg.Token)
+		if cfg.Key != "file-key" {
+			t.Errorf("Key = %q, want file-key", cfg.Key)
 		}
 	})
 	t.Run("alone", func(t *testing.T) {
-		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), noHostname)
-		if err != nil || cfg.Token != "file-token" {
-			t.Errorf("LoadConfig = %+v, %v; want token file-token", cfg, err)
+		dir := writeConfig(t, `{"server": "https://g.example"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvKeyFile, keyFile))
+		if err != nil || cfg.Key != "file-key" {
+			t.Errorf("LoadConfig = %+v, %v; want key file-key", cfg, err)
 		}
 	})
 	t.Run("drops the spaces and tabs net/http drops", func(t *testing.T) {
 		padded := filepath.Join(t.TempDir(), "padded")
-		if err := os.WriteFile(padded, []byte("  file-token \n"), 0o600); err != nil {
+		if err := os.WriteFile(padded, []byte("  file-key \n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, padded), noHostname)
-		if err != nil || cfg.Token != "file-token" {
-			t.Errorf("LoadConfig = %+v, %v; want file-token, the form the header carries", cfg, err)
+		dir := writeConfig(t, `{"server": "https://g.example"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvKeyFile, padded))
+		if err != nil || cfg.Key != "file-key" {
+			t.Errorf("LoadConfig = %+v, %v; want file-key, the form the header carries", cfg, err)
 		}
 	})
 	t.Run("past the config's own limit", func(t *testing.T) {
@@ -115,19 +97,19 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 		if err := os.WriteFile(long, []byte(strings.Repeat("t", 70000)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, long), noHostname)
-		if err != nil || len(cfg.Token) != 70000 {
-			t.Errorf("LoadConfig: %v; want the whole 70000-byte token", err)
+		dir := writeConfig(t, `{"server": "https://g.example"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvKeyFile, long))
+		if err != nil || len(cfg.Key) != 70000 {
+			t.Errorf("LoadConfig: %v; want the whole 70000-byte key", err)
 		}
 	})
 }
 
-// A token file is blank by go/envx v3.0.0-dev.20's rule: White_Space and
+// A key file is blank by go/envx v3.0.0-dev.20's rule: White_Space and
 // Default_Ignorable_Code_Point characters only. A Hangul filler and a
 // grapheme joiner are blank; a NUL and U+0600, a format character Unicode
 // leaves out of Default_Ignorable_Code_Point, are not.
-func TestTokenFileBlankRule(t *testing.T) {
+func TestKeyFileBlankRule(t *testing.T) {
 	tmp := t.TempDir()
 	for _, tc := range []struct {
 		name, content string
@@ -147,7 +129,7 @@ func TestTokenFileBlankRule(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			got, err := tokenFromFile(func(name string) (string, bool) { return path, name == EnvTokenFile })
+			got, err := keyFromFile(func(name string) (string, bool) { return path, name == EnvKeyFile })
 			const want = "secret file is blank (empty or only white space and default-ignorable characters)"
 			switch {
 			case tc.blank && (err == nil || !strings.Contains(err.Error(), want)):
@@ -159,11 +141,11 @@ func TestTokenFileBlankRule(t *testing.T) {
 	}
 }
 
-// A GRELOT_TOKEN_FILE that is set but unusable is refused, whatever the
-// config's token: the error names the variable and why, never its value. It
-// offers unsetting the variable only when the config holds a token that
+// A GRELOT_KEY_FILE that is set but unusable is refused, whatever the
+// config's key: the error names the variable and why, never its value. It
+// offers unsetting the variable only when the config holds a key that
 // would load in its place.
-func TestLoadConfig_tokenFileRefusals(t *testing.T) {
+func TestLoadConfig_keyFileRefusals(t *testing.T) {
 	const sentinel = "sentinel-bearer-7f3a"
 	tmp := t.TempDir()
 	blank := filepath.Join(tmp, "blank")
@@ -189,7 +171,7 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 	}{
 		{"blank", "", "secret file path is blank", true},
 		{"whitespace", "  ", "secret file path is blank", true},
-		{"the token itself", sentinel, "secret file could not be read: open", true},
+		{"the key itself", sentinel, "secret file could not be read: open", true},
 		{"a missing file", filepath.Join(tmp, sentinel+"-absent"), "secret file could not be read: open", true},
 		{"a blank file", blank, "secret file is blank", true},
 		{"a directory", secretDir, "not a regular file", true},
@@ -197,59 +179,45 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 		{"a second line ending", twoEndings, "names a file holding a character a header value cannot carry", false},
 		{"an interior line feed", interior, "names a file holding a character a header value cannot carry", false},
 	}
-	const fallback = "or unset " + EnvTokenFile + " to use the config file's token"
-	// Only a config token that loads on its own is a way out; a blank one, or
+	const fallback = "or unset " + EnvKeyFile + " to use the config file's key"
+	// Only a config key that loads on its own is a way out; a blank one, or
 	// one a header cannot carry, would fail the next load.
-	yamlTokens := []struct {
+	ownTokens := []struct {
 		name, line string
 		loads      bool
 	}{
 		{"none", "", false},
-		{"usable", "token: config-token\n", true},
-		{"blank", "token: '  '\n", false},
-		{"two lines", "token: \"config-token\\nX-Injected: 1\"\n", false},
+		{"usable", `, "key": "config-key"`, true},
+		{"blank", `, "key": "  "`, false},
+		{"two lines", `, "key": "config-key\nX-Injected: 1"`, false},
 	}
 	for _, c := range cases {
-		for _, yt := range yamlTokens {
-			t.Run(fmt.Sprintf("%s/config token %s", c.name, yt.name), func(t *testing.T) {
-				dir := writeConfig(t, "server: https://g.example\n"+yt.line, 0o600)
-				_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
+		for _, yt := range ownTokens {
+			t.Run(fmt.Sprintf("%s/config key %s", c.name, yt.name), func(t *testing.T) {
+				dir := writeConfig(t, `{"server": "https://g.example"`+yt.line+`}`, 0o600)
+				_, err := LoadConfig(dir, env(EnvKeyFile, c.value))
 				if err == nil {
 					t.Fatal("LoadConfig succeeded, want a refusal")
 				}
 				msg := err.Error()
-				if !strings.Contains(msg, EnvTokenFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
-					t.Errorf("err = %q, want %s and %q named and no path or token", msg, EnvTokenFile, c.want)
-				}
-				// GRELOT_TOKEN is no channel of the client, so no message offers it.
-				if strings.Contains(strings.ReplaceAll(msg, EnvTokenFile, ""), string(tokenKey)) {
-					t.Errorf("err = %q, which names %s, not a client channel", msg, tokenKey)
+				if !strings.Contains(msg, EnvKeyFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
+					t.Errorf("err = %q, want %s and %q named and no path or key", msg, EnvKeyFile, c.want)
 				}
 				if got, want := strings.Contains(msg, fallback), c.envx && yt.loads; got != want {
-					t.Errorf("err = %q offers the config token: %t, want %t", msg, got, want)
+					t.Errorf("err = %q offers the config key: %t, want %t", msg, got, want)
 				}
 			})
 		}
 	}
 }
 
-// GRELOT_TOKEN is the server's variable: a client that inherits it, beside
-// a config token, still sends the config token.
-func TestLoadConfig_ignoresTheServerTokenVariable(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
-	cfg, err := LoadConfig(dir, env(string(tokenKey), "server-token"), noHostname)
-	if err != nil || cfg.Token != "config-token" {
-		t.Errorf("LoadConfig = %+v, %v; want the config token, with %s ignored", cfg, err, tokenKey)
-	}
-}
-
 func TestLoadConfig_missingFileNamesItAndTheKeys(t *testing.T) {
 	dir := t.TempDir()
-	_, err := LoadConfig(dir, env(), noHostname)
+	_, err := LoadConfig(dir, env())
 	if err == nil {
 		t.Fatal("LoadConfig with no file succeeded")
 	}
-	for _, want := range []string{ConfigFile(dir), "server:", "token:", "grelot help"} {
+	for _, want := range []string{ConfigFile(dir), `"server"`, `"key"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to name %q", err, want)
 		}
@@ -260,38 +228,39 @@ func TestLoadConfig_refusals(t *testing.T) {
 	cases := []struct {
 		name, content, want string
 	}{
-		{"no server", "token: test-token\n", "server is missing"},
-		{"another scheme", "server: ftp://g.example\ntoken: t\n", "not an http or https URL"},
-		{"no host", "server: https://\ntoken: t\n", "not an http or https URL"},
-		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
-		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
-		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
-		{"an empty query", "server: https://g.example/?\ntoken: t\n", "not an http or https URL"},
-		{"an empty fragment", "server: https://g.example/#\ntoken: t\n", "not an http or https URL"},
-		{"a host that is not ASCII", "server: https://bücher.example\ntoken: t\n", "not ASCII"},
-		{"no token", "server: https://g.example\n", "token is missing"},
-		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
-		{"a token a header cannot carry", "server: https://g.example\ntoken: \"sentinel-pw-91c\\nX-Injected: 1\"\n", "token holds a character a header value cannot carry"},
-		{"a token with a DEL byte", "server: https://g.example\ntoken: \"sentinel-pw-91c\\x7f\"\n", "token holds a character a header value cannot carry"},
-		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "root"},
-		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
-		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
-		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
-		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
-		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
-		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
-		{"an empty repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: ''}\n", "one path component"},
-		{"a dot-dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '..'}\n", "one path component"},
-		{"a dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '.'}\n", "one path component"},
-		{"a repo name with a slash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: team/docs}\n", "one path component"},
-		{"a repo name with a backslash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: 'team\\docs'}\n", "one path component"},
-		{"two spellings with two names", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: a, 'git@github.com:o/docs.git': b}\n", "two spellings"},
-		{"two spellings of a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': a, 'me:sentinel-pw-91c@github.com/o/docs.git': b}\n", "two spellings"},
+		{"no server", `{"key": "test-key"}`, "server is missing"},
+		{"another scheme", `{"server": "ftp://g.example", "key": "t"}`, "not an http or https URL"},
+		{"no host", `{"server": "https://", "key": "t"}`, "not an http or https URL"},
+		{"a user", `{"server": "https://me:sentinel-pw-91c@g.example", "key": "t"}`, "not an http or https URL"},
+		{"a query", `{"server": "https://g.example/?x=sentinel-pw-91c", "key": "t"}`, "not an http or https URL"},
+		{"a fragment", `{"server": "https://g.example/#x", "key": "t"}`, "not an http or https URL"},
+		{"an empty query", `{"server": "https://g.example/?", "key": "t"}`, "not an http or https URL"},
+		{"an empty fragment", `{"server": "https://g.example/#", "key": "t"}`, "not an http or https URL"},
+		{"a host that is not ASCII", `{"server": "https://bücher.example", "key": "t"}`, "not ASCII"},
+		{"no key", `{"server": "https://g.example"}`, "key is missing"},
+		{"a blank key", `{"server": "https://g.example", "key": "  "}`, "key is missing"},
+		{"a key a header cannot carry", `{"server": "https://g.example", "key": "sentinel-pw-91c\nX-Injected: 1"}`, "key holds a character a header value cannot carry"},
+		{"a key with a DEL byte", `{"server": "https://g.example", "key": "sentinel-pw-91c\u007f"}`, "key holds a character a header value cannot carry"},
+		{"an unknown key", `{"server": "https://g.example", "key": "t", "root": "/workspace"}`, "root"},
+		{"YAML", "server: https://g.example\ntoken: sentinel-pw-91c\n", "line 1 is not JSON"},
+		{"a file of an earlier version 2", `{"server": "https://g.example", "token": "t", "machine": "box"}`, "it holds server and key"},
+		{"an environment reference", `{"server": "https://g.example", "key": "${GRELOT_SECRET}"}`, "${GRELOT_SECRET}"},
+		{"a repo remote with no host", `{"server": "https://g.example", "key": "t", "repos": {"/srv/git/docs": "docs"}}`, `remote named "docs"`},
+		{"a repo remote with a user and no host", `{"server": "https://g.example", "key": "t", "repos": {"https://me:sentinel-pw-91c@/o/docs": "docs"}}`, `remote named "docs"`},
+		{"a repo name refused under a remote with a user", `{"server": "https://g.example", "key": "t", "repos": {"https://me:sentinel-pw-91c@github.com/o/docs": ".."}}`, `remote named ".."`},
+		{"a repo name refused under a scheme-less remote with a user", `{"server": "https://g.example", "key": "t", "repos": {"me:sentinel-pw-91c@github.com/o/docs": ".."}}`, `remote named ".."`},
+		{"an empty repo name", `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": ""}}`, "one path component"},
+		{"a dot-dot repo name", `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": ".."}}`, "one path component"},
+		{"a dot repo name", `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": "."}}`, "one path component"},
+		{"a repo name with a slash", `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": "team/docs"}}`, "one path component"},
+		{"a repo name with a backslash", `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": "team\\docs"}}`, "one path component"},
+		{"two spellings with two names", `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": "a", "git@github.com:o/docs.git": "b"}}`, "two spellings"},
+		{"two spellings of a scheme-less remote with a user", `{"server": "https://g.example", "key": "t", "repos": {"me:sentinel-pw-91c@github.com/o/docs": "a", "me:sentinel-pw-91c@github.com/o/docs.git": "b"}}`, "two spellings"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := writeConfig(t, c.content, 0o600)
-			_, err := LoadConfig(dir, env(), noHostname)
+			_, err := LoadConfig(dir, env())
 			if err == nil {
 				t.Fatal("LoadConfig succeeded, want a refusal")
 			}
@@ -306,8 +275,8 @@ func TestLoadConfig_refusals(t *testing.T) {
 }
 
 func TestLoadConfig_twoSpellingsWithOneNameAccepted(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: d, 'git@github.com:o/docs.git': d}\n", 0o600)
-	cfg, err := LoadConfig(dir, env(), noHostname)
+	dir := writeConfig(t, `{"server": "https://g.example", "key": "t", "repos": {"github.com/o/docs": "d", "git@github.com:o/docs.git": "d"}}`, 0o600)
+	cfg, err := LoadConfig(dir, env())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -316,16 +285,29 @@ func TestLoadConfig_twoSpellingsWithOneNameAccepted(t *testing.T) {
 	}
 }
 
-// LoadSettings reads the server and the provider with no token: a config
-// with none, or one whose token file would not load, still names both,
-// and a server LoadConfig refuses is refused the same way.
-func TestLoadSettings(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example/\nprovider: ' alpha '\n", 0o600)
-	if got, err := LoadSettings(dir); err != nil || got != (Settings{Server: "https://g.example", Provider: "alpha"}) {
-		t.Errorf("LoadSettings = %+v, %v; want the server with no trailing slash and the provider trimmed", got, err)
+// "A file of version 1 is refused with one sentence that says what to write."
+func TestLoadConfig_ofVersion1(t *testing.T) {
+	dir := t.TempDir()
+	old := strings.TrimSuffix(ConfigFile(dir), "json") + "yaml"
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	dir = writeConfig(t, "server: https://g.example/?q\ntoken: t\n", 0o600)
-	if _, err := LoadSettings(dir); err == nil || !strings.Contains(err.Error(), "no user, query or fragment") {
-		t.Errorf("err = %v, want the server refusal", err)
+	if err := os.WriteFile(old, []byte("server: https://g.example\ntoken: sentinel-pw-91c\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadConfig(dir, env())
+	if err == nil || !strings.Contains(err.Error(), "config.yaml is of version 1, whose token opens nothing any more: "+askKey) || strings.Contains(err.Error(), "sentinel") {
+		t.Errorf("err = %v, want what to write into %s", err, ConfigFile(dir))
+	}
+}
+
+// "`update --check` works without a key."
+func TestLoadSettings(t *testing.T) {
+	dir := writeConfig(t, `{"server": "https://g.example/", "provider": " alpha "}`, 0o600)
+	if c, err := LoadSettings(dir); err != nil || c.Server != "https://g.example" || c.Provider != "alpha" {
+		t.Errorf("LoadSettings() = %+v, %v", c, err)
+	}
+	if _, err := LoadSettings(writeConfig(t, `{"server": "https://g.example/?q"}`, 0o600)); err == nil || !strings.Contains(err.Error(), "client config ") {
+		t.Errorf("LoadSettings() = %v, want that the address is refused", err)
 	}
 }

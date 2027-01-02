@@ -200,8 +200,8 @@ func TestDocumentedHosts_doors(t *testing.T) {
 				t.Fatalf("doors %+v, want the %s door alone", p.Doors, h.door)
 			}
 			d := &p.Doors[0]
-			if d.Name != h.door || d.Transport != provider.TransportExit || d.Layer != 2 || d.Start != h.start {
-				t.Errorf("door %+v, want the layer 2 exit door %s, start %q", d, h.door, h.start)
+			if d.Name != h.door || d.Transport != provider.TransportExit || d.Start != h.start {
+				t.Errorf("door %+v, want the exit door %s, start %q", d, h.door, h.start)
 			}
 		})
 	}

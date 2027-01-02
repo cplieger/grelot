@@ -1,241 +1,318 @@
 //go:build linux
 
-// Package server is grelot's HTTP API: the routes of every client verb and
-// hook, the standing and in-turn waits, and the in-memory state behind
-// them (presence, open turns, push state). It does not build on Windows,
-// where its store does not run.
+// Package server is grelot's API: the table of its calls, who may make them, and the
+// waits of the watchers that are held open.
 package server
 
 import (
+	"cmp"
 	"context"
-	"io/fs"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/grelot/internal/obs"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/needsapi"
+	"github.com/cplieger/go/webhook"
+	"github.com/cplieger/grelot/docs"
+	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// Options are what New needs.
-type Options struct {
-	Store  *store.Store
+// Config is what a server is built from.
+type Config struct {
+	// Store is nil when it does not open and only a person can help, see [store.Lost]. The server then answers every call with
+	// store_not_open, and says in its health what helps.
+	Store *store.Store
+	// Backups are made each night while Run runs, of what Data says.
+	Backups *backup.Backups
+	Data    backup.Config
+	// Restart ends the server so that its start runs again, for a backup that somebody wants back.
+	Restart func()
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
+	// Logger is slog.Default() when nil. It never gets a title, a text or a key.
 	Logger *slog.Logger
-	Now    func() time.Time
-	// Push defaults to host push through the doors of the providers folder,
-	// started here and stopped by Release, or to none when it has none.
-	Push Pusher
-	// Hub must be the one whose Woke the store's Options.Woke calls; nil
-	// gives a hub no commit reaches, whose waits wake only at their timeout.
-	Hub *Hub
-	// Providers is the providers folder; nil reads Config.ProvidersDir.
-	Providers fs.FS
-	// Metrics is the /metrics page the store records into too; nil gives
-	// the server a page of its own.
-	Metrics *obs.Metrics
+	// People says who may call, nobody when nil: their file cannot be read then.
+	People *people.People
+	// Level is that of Logger, which the settings change.
+	Level *slog.LevelVar
+	// Errors counts the lines that it writes at ERROR, nil when nobody does.
+	Errors *measure.LabeledCounter
+	// Sealer makes the marks by which a repeat of a save is known, also after a restart.
+	Sealer *sealed.Sealer
+	// Key says what is wrong with the key file now, nil when nothing is.
+	Key func() *health.Condition
+	// KeyFile is where that has to be.
+	KeyFile string
+	// Secrets seals what a person types for a connection, nil while the server has no key of its own.
+	Secrets *sealed.Sealer
+	// Webhooks is the folder with the files of whoever runs the server that say how to reach a tool.
+	Webhooks string
+	// Proxy names the proxy for a call to a tool, nil for none.
+	Proxy func(*http.Request) (*url.URL, error)
+	// Version is the app's.
 	Version string
-	Config  Config
 }
 
-// Server serves the API over one open store.
+// Server answers the calls. Build it with New, and have Run running while it serves.
 type Server struct {
-	store    *store.Store
-	log      *slog.Logger
-	now      func() time.Time
-	presence *presence
-	posts    *postLimit
-	hub      *Hub
-	push     Pusher
-	metrics  *obs.Metrics
-	health   *health.Status
-	stopping chan struct{}
-	began    time.Time
-	// needles are the bearer and every door secret, cut from logged text.
-	needles  []string
-	version  string
-	cfg      Config
-	bearer   httpserver.StaticTokenVerifier
-	stopOnce sync.Once
+	store     *store.Store
+	now       func() time.Time
+	log       *slog.Logger
+	sessions  *sessions
+	posts     posts
+	numbers   *numbers
+	api       *httpwire.API
+	stopped   atomic.Bool
+	endNews   func()
+	people    *people.People
+	machines  sync.Map // each [machine] by the number of its key
+	clock     *health.Status
+	secrets   *sealed.Sealer
+	templates templates
+	tools     tools
+	sender    *webhook.Sender
+	blinked   bool // the store has not taken what the last round saved
+	version   string
+	key       func() *health.Condition
+	private   map[string]string                          // the folders that the server alone should read, by the id of their condition
+	readers   atomic.Pointer[map[string]*filesafe.Reach] // who else can, by the last look
+
+	set      atomic.Pointer[store.Set] // the settings as they are now
+	logLevel *slog.LevelVar
+	backups  *backup.Backups
+	files    func() *sqlitestore.Set // as they are open now
+	calls    *backupapi.Calls
+	ofSignIn []string                                            // the sections of the settings that lie beside the accounts
+	nightly  func(context.Context, func() (int, *time.Location)) // makes the backups
+	needs    *needsapi.Needs[NeedCode]
+	beat     time.Duration // from one round of the clock to the next
+	found    found
+	known    health.LastKnown
+	told     *health.ConditionLog      // what the log says is wrong
+	words    atomic.Bool               // what was taken back can still be in the file, for its last night has failed
+	whole    atomic.Pointer[time.Time] // when the last round without a fault was over, or the server was made
+	unread   atomic.Bool               // nobody can tell whether somebody has an account
 }
 
-// New builds the server. Options.Now defaults to time.Now and must be the
-// store's clock.
-func New(o *Options) *Server {
-	now := o.Now
-	if now == nil {
-		now = time.Now
+// New builds the server of an open store.
+func New(c Config) (*Server, error) {
+	s := &Server{store: c.Store, backups: c.Backups, files: c.Data.Open, now: c.Now, log: c.Logger, logLevel: c.Level, version: c.Version, people: c.People, key: c.Key}
+	s.private = map[string]string{"data_dir:store": c.Data.Store.Dir, "data_dir:keys": filepath.Dir(c.KeyFile)}
+	if s.now == nil {
+		s.now = time.Now
 	}
-	hub := o.Hub
-	if hub == nil {
-		hub = NewHub()
+	if s.log == nil {
+		s.log = slog.Default()
 	}
-	m := o.Metrics
-	if m == nil {
-		m = obs.New()
+	if s.key == nil {
+		s.key = func() *health.Condition { return nil }
 	}
-	doors := loadDoors(o, o.Logger, m)
-	s := &Server{
-		store: o.Store, log: o.Logger, now: now, version: o.Version, cfg: o.Config,
-		presence: newPresence(), posts: newPostLimit(), hub: hub, push: o.Push, metrics: m,
-		health:   health.NewStatus(health.WithLogger(o.Logger)),
-		needles:  append([]string{o.Config.Token.Reveal()}, doors.Secrets()...),
-		bearer:   httpserver.NewStaticTokenVerifier(o.Config.Token),
-		stopping: make(chan struct{}),
-		began:    now(),
+	s.secrets, s.templates.dir, s.sender = c.Secrets, c.Webhooks, webhook.NewSender(webhook.Config{UserAgent: app, Proxy: c.Proxy})
+	s.tools.changed, s.tools.all = make(chan struct{}, 1), map[int64]*tool{}
+	s.templates.load(context.Background())
+	s.LookAtFolders()
+	s.nightly, s.beat = c.Backups.Nights, beat
+	var err error
+	if s.told, err = health.NewConditionLog(codes, health.ConditionLogOptions{Logger: s.log, Detail: detail}); err != nil {
+		return nil, err
 	}
-	m.ServeState(s.state, now)
-	switch {
-	case s.push != nil:
-	case len(doors.All()) > 0:
-		s.push = startHostPush(s, doors)
-	default:
-		s.push = noPush{}
+	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version, s.look, cmp.Or(c.Errors, measure.NewErrorsLogged())), health.NewStatus(health.WithLogger(s.log))
+	s.whole.Store(new(s.now()))
+	s.endNews = func() {}
+	if s.people == nil {
+		if s.store != nil { // its backups go on
+			s.calls, err = s.backupCalls(&c, s.store.Settings().Backups)
+		}
+		if err == nil {
+			err = s.begin()
+		}
+		return s, err
 	}
-	return s
+	// A session makes some calls at once when it starts, and many can start at once.
+	rate, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{Burst: 1000, Interval: 5 * time.Millisecond})
+	if err != nil {
+		return nil, err
+	}
+	limit := keyRate{rate, s}
+	table, guard, err := tableOf(s, &c, limit)
+	if err != nil {
+		return nil, err
+	}
+	var bindings []httpwire.Binding
+	for _, r := range rows() {
+		bindings = append(bindings, r.bind(s))
+	}
+	bindings = append(bindings, statusBindings(s)...)
+	s.api, err = httpwire.New(table, bindings,
+		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log), httpwire.WithSealer(c.Sealer),
+		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: keptAnswers{storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil }), s}}),
+		httpwire.WithGuard(guard), httpwire.WithKeyRate(limit),
+		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }),
+	)
+	if err != nil {
+		return nil, err
+	}
+	s.people.AsksAlsoAtHome(func(ctx context.Context) bool { return s.calls.Found(ctx) || s.store != nil && s.store.HadPeople(ctx) })
+	err = s.begin()
+	return s, err
 }
 
-// Release turns /healthz unhealthy for good, then answers every held
-// standing and in-turn wait at once, and every one opened after it, so a
-// graceful stop's drain need not outlast their deadlines. It does not wait
-// for them: http.Server.Shutdown does. It stops host push and waits for
-// it, cancelling a send in flight.
-func (s *Server) Release() {
-	s.stopOnce.Do(func() {
-		// BeginDrain first, so no /healthz answers 200 once a held wait is
-		// told the server is stopping.
-		s.health.BeginDrain()
-		close(s.stopping)
-		s.push.stop()
+// begin has the server go by its settings, and hear of what is new.
+func (s *Server) begin() error {
+	if s.store == nil {
+		return nil
+	}
+	s.endNews = s.store.OnNews(s.sessions.news)
+	return s.takeOver(context.Background())
+}
+
+// Site is what the two product ports answer with, with one line in the log for each call but those of a watcher.
+func (s *Server) Site() *httpserver.Site {
+	if s.api == nil {
+		return s.closed()
+	}
+	wait := prefix + pathWait
+	return &httpserver.Site{
+		Handler: s.patient(visiting(ownKeys(s.api))), CredentialNames: s.api.Table().CredentialNames, Errors: s.api.Responder(),
+		Outer: []httpserver.Middleware{s.built},
+		Drain: func(ctx context.Context) {
+			if err := s.api.Shutdown(ctx); err != nil {
+				s.log.WarnContext(ctx, "calls.end.failed", "error_type", errorType(err))
+			}
+		},
+		Log: []httpserver.LogOption{
+			httpserver.WithRecordRouteMetric(s.numbers.called), httpserver.WithPathFunc(loggedPath), httpserver.WithClientIPFunc(s.people.Visitor),
+			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
+				if r.URL.Path == wait && status < http.StatusBadRequest {
+					return slog.LevelDebug
+				}
+				return slog.LevelInfo
+			}),
+		},
+	}
+}
+
+// closed says of every call that nobody can be asked whether it is allowed.
+func (s *Server) closed() *httpserver.Site {
+	return &httpserver.Site{
+		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{} },
+		Outer:           []httpserver.Middleware{s.built},
+		Log:             []httpserver.LogOption{httpserver.WithClientIP()},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "60")
+			httpserver.WriteError(w, r, http.StatusServiceUnavailable, codeNotOpen, specs[codeNotOpen].Remediation)
+		}),
+	}
+}
+
+// loggedPath is a call as the log has it: its route with the number of the item, and no other text of a caller. An address of no route
+// is there as it was sent, so that whoever reads the log for robots finds what they try. The library cuts and escapes it.
+func loggedPath(r *http.Request) string {
+	at := strings.Index(r.Pattern, "/")
+	if at < 0 {
+		return r.URL.Path
+	}
+	route, sent := strings.Split(r.Pattern[at:], "/"), strings.Split(r.URL.Path, "/")
+	for i, part := range route {
+		if strings.HasPrefix(part, "{") && i < len(sent) && strings.Trim(sent[i], "0123456789") == "" {
+			route[i] = sent[i]
+		}
+	}
+	return strings.Join(route, "/")
+}
+
+// built names the build of the server in each answer. One with the same API can still do something that the one before did not.
+func (s *Server) built(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(wire.HeaderBuild, s.version)
+		if set := s.set.Load(); set != nil {
+			w.Header().Set(wire.HeaderPaths, set.Root)
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
-// Beat records a sweeper pass that committed, which /healthz reads, and
-// forgets the in-memory state of every identity no longer live.
-func (s *Server) Beat(ctx context.Context) {
-	s.health.Set(true)
-	s.posts.prune(s.now())
-	s.push.beat(ctx)
-	ids := s.presence.ids()
-	live, err := s.store.Live(ctx, ids)
+// ownKeys makes the key of a repeat one of its session, so that another one with the same key has made nothing yet. That of
+// another machine is no repeat for httpwire, which refuses it.
+func ownKeys(next http.Handler) http.Handler {
+	const name = "Idempotency-Key"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if keys := r.Header.Values(name); len(keys) == 1 && keyShape.MatchString(keys[0]) {
+			h := sha256.New()
+			for _, part := range []string{r.Header.Get(wire.HeaderSession), r.Header.Get(wire.HeaderAs), keys[0]} {
+				fmt.Fprintf(h, "%d:%s", len(part), part)
+			}
+			// not in a copy of the request: the log reads from this one which call it was
+			r.Header = r.Header.Clone()
+			r.Header.Set(name, `"`+base64.RawURLEncoding.EncodeToString(h.Sum(nil))+`"`)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// keyShape is a key as httpwire takes one. It says itself what is wrong with any other.
+var keyShape = regexp.MustCompile(`^"[A-Za-z0-9_-]{22,255}"$`)
+
+// Stop says that the server takes no new calls soon. The ones that are held open end with [httpserver.Site.Drain].
+func (s *Server) Stop() {
+	s.stopped.Store(true)
+	s.endNews()
+}
+
+// Emptied lets everybody who waits know that the store was emptied: nobody has a name any more.
+func (s *Server) Emptied() {
+	s.sessions.lookAll()
+	s.tools.look()
+}
+
+// status is what every answer to an agent begins with. It is nil when it cannot be
+// read: what the call has done is done all the same.
+func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
+	if me.as.ID == 0 {
+		return nil
+	}
+	st, err := s.store.Standing(ctx, me.as.ID, !me.unasked && !me.passive && me.helper == "")
 	if err != nil {
-		s.log.Warn(msgPruneFailed, "error", err.Error())
-		return
+		if _, ended := errors.AsType[*store.Error](err); !ended && ctx.Err() == nil {
+			s.log.WarnContext(ctx, "status.read.failed", "error_type", errorType(err))
+		}
+		return nil
 	}
-	s.presence.forget(slices.DeleteFunc(ids, func(id uint64) bool { return slices.Contains(live, id) }))
+	return me.stands(st)
 }
 
-const msgPruneFailed = "memory prune failed"
-
-// healthyFor is four sweep periods, so one slow pass does not mark the
-// server down. reasonStale states it in words: change both together.
-const (
-	healthyFor     = 4 * store.SweepEvery
-	reasonStale    = "the store sweep has not committed for over a minute"
-	reasonStopping = "grelot is starting or shutting down"
-)
-
-// Route deadlines, which end a request's store calls before they commit,
-// never after (fail answers a passed one with errTimeout).
-const (
-	// routeDeadline sits below the client's 15 s call budget, so the
-	// server's answer, success or timeout, reaches the client before it
-	// gives up.
-	routeDeadline = 10 * time.Second
-	// waitRouteDeadline sits above maxWait, so a held wait answers itself
-	// and the deadline only ends one whose store calls stall.
-	waitRouteDeadline = maxWait + 10*time.Second
-	// maxWait is the longest a standing or in-turn wait holds.
-	maxWait = 55 * time.Second
-)
-
-// readTimeout bounds a slow request body. net/http keeps this deadline on
-// the connection while the handler runs and cancels the request's context
-// when its background read hits it (net/http connReader.backgroundRead),
-// so it must outlast the longest route, a held wait.
-const readTimeout = waitRouteDeadline + 10*time.Second
-
-// HTTPServer is the http.Server for Handler. It sets no write timeout, so
-// a held wait can answer at maxWait.
-func (s *Server) HTTPServer() *http.Server {
-	srv := httpserver.New(s.Handler(), httpserver.WithSlogErrorLog(slog.LevelWarn))
-	srv.ReadTimeout = readTimeout
-	return srv
-}
-
-// Handler is the whole API: /healthz, /metrics and /api/version with no
-// headers, and every /v1 route behind the bearer and the version check.
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("GET /api/version", s.publicVersion())
-	mux.Handle("GET /healthz", health.CheckHandler(
-		health.Check{Signal: s.health, Reason: reasonStopping},
-		health.Check{Signal: s.health.Fresh(healthyFor), Reason: reasonStale},
-	))
-	mux.Handle("GET /metrics", s.metrics.Handler())
-	s.routes(mux)
-	return s.middleware(mux)
-}
-
-// middleware wraps h in the access log and the panic recoverer.
-func (s *Server) middleware(h http.Handler) http.Handler {
-	return httpserver.Chain(h,
-		httpserver.Logging(httpserver.WithLogger(s.log), httpserver.WithProbeLogLevel("/healthz", "/metrics", "/api/version"),
-			httpserver.WithRecordRouteMetric(s.metrics.RecordHTTP)),
-		httpserver.Recoverer(httpserver.WithRecoverLogger(s.log), httpserver.WithRecoverResponder(s.panicked)))
-}
-
-// routes registers every /v1 route on the one mux the access log reads
-// its route label from: a nested mux would label every route /v1/.
-func (s *Server) routes(mux *http.ServeMux) {
-	handleFor := func(pattern string, h http.Handler, d time.Duration) {
-		mux.Handle(pattern, s.authorize(httpserver.RouteDeadline(h, d)))
+func (c *caller) stands(st store.Standing) *wire.Status {
+	out := &wire.Status{Name: st.Name, Agent: wire.Number(c.as.ID), IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking), Questions: wire.Count(st.Questions)}
+	if c.helper != "" {
+		out.Name += "/" + c.helper
 	}
-	handle := func(pattern string, h http.Handler) { handleFor(pattern, h, routeDeadline) }
-	handle("POST /v1/register", s.keyed(s.register))
-	handle("POST /v1/revive", s.keyed(s.revive))
-	handle("GET /v1/me", s.identity(s.me))
-	handle("PATCH /v1/me", s.renewable(s.patchMe))
-	handle("DELETE /v1/me", s.keyed(s.deleteMe))
-	handle("GET /v1/identities", s.anyone(s.who))
-	handle("GET /v1/version", s.anyone(s.serverVersion))
-	handle("POST /v1/posts", s.keyed(s.post))
-	handle("GET /v1/threads", s.identity(s.threads))
-	handle("GET /v1/messages/{id}/receipts", s.identity(s.receipts))
-	handle("GET /v1/history", s.identity(s.history))
-	handle("PUT /v1/follows", s.keyed(s.follow))
-	handle("DELETE /v1/follows", s.keyed(s.unfollow))
-	handle("POST /v1/inbox/ack", s.keyed(s.ack))
-	handle("POST /v1/reservations", s.keyed(s.reserve))
-	handle("GET /v1/reservations", s.identity(s.reservations))
-	handle("GET /v1/holders", s.identity(s.holders))
-	handle("PATCH /v1/reservations/{id}", s.keyed(s.renewReservation))
-	handle("DELETE /v1/reservations/{id}", s.keyed(s.release))
-	handle("POST /v1/delegates", s.keyed(s.grant))
-	handle("DELETE /v1/delegates/{label}", s.keyed(s.revoke))
-	handle("POST /v1/lifecycle", s.identity(s.lifecycle))
-	handle("POST /v1/events/hold", s.identity(s.eventHold))
-	handleFor("POST /v1/events/wait", s.identity(s.standingWait), waitRouteDeadline)
-	handleFor("GET /v1/inbox", s.identity(s.inbox), waitRouteDeadline)
-	mux.Handle("/v1/", s.authorize(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.fail(w, r, &apiError{status: http.StatusNotFound, code: "not_found", msg: "no such route: " + r.Method + " " + r.URL.Path})
-	})))
-}
-
-// state is the census the /metrics gauges read; false when the store
-// cannot count, which leaves them off that scrape.
-func (s *Server) state(ctx context.Context) (obs.State, error) {
-	c, err := s.store.Census(ctx, s.onlineAt(s.now()))
-	if err != nil {
-		return obs.State{}, err
+	if st.Old {
+		out.Asks = []wire.Ask{wire.AskDescription}
 	}
-	return obs.State{
-		Oldest: c.Oldest, Live: c.Live, Dormant: c.Dormant, Online: c.Online,
-		Announce: c.Threads.Announce, Path: c.Threads.Path, Direct: c.Threads.Direct, Cards: c.Threads.Cards,
-		Held: c.Held, Queued: c.Queued, Unread: c.Unread,
-		FileBytes: c.Space.FileBytes, FreeBytes: c.Space.FreeBytes, InUse: c.Space.InUseBytes, MaxBytes: c.MaxBytes,
-	}, nil
+	if st.Work > 0 {
+		out.Asks = append(out.Asks, wire.AskWork)
+	}
+	return out
 }

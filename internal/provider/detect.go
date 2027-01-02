@@ -19,7 +19,7 @@ type DetectError struct {
 func (e *DetectError) Error() string {
 	if len(e.Matched) == 0 && len(e.Invalid) == 0 {
 		// Most often a plain terminal, where naming a host finds no session.
-		return "grelot recognises no agent's host in this shell. Let your agent run the command in its own shell. For a host grelot cannot detect, run it with --provider <name>, or set provider: <name> in the client config"
+		return "grelot recognises no agent's host in this shell. Let your agent run the command in its own shell. For a host grelot cannot detect, run it with --provider <name>, or write \"provider\": \"<name>\" into the client config"
 	}
 	matched := "none matched"
 	if len(e.Matched) > 0 {
@@ -33,7 +33,7 @@ func (e *DetectError) Error() string {
 	default:
 		invalid = "; providers " + strings.Join(e.Invalid, ", ") + " invalid: run grelot provider check on each file"
 	}
-	return fmt.Sprintf("grelot cannot tell which host this shell runs in (%s)%s; run with --provider <name>, or set provider: <name> in the client config", matched, invalid)
+	return fmt.Sprintf("grelot cannot tell which host this shell runs in (%s)%s; run with --provider <name>, or write \"provider\": \"<name>\" into the client config", matched, invalid)
 }
 
 // NoSessionError is a provider whose file records no session variable, so
@@ -51,7 +51,7 @@ func (e *NoSessionError) Error() string {
 }
 
 // Detect picks the provider for this shell. override is the --provider flag
-// or the client config's provider:, and wins when set. Otherwise the provider
+// or provider in the client config, and wins when set. Otherwise the provider
 // matching the most detect.env variables in lookup wins; a tie goes to the
 // provider whose session.process is the nearest of ancestors (the client's
 // ancestor process names, nearest first) only when every tied provider names

@@ -20,7 +20,7 @@ func TestReplace_refusesALinkAtTheTarget(t *testing.T) {
 	if err := os.Symlink(outside, target); err != nil {
 		t.Fatal(err)
 	}
-	if err := Replace(target, []byte("ours")); err == nil {
+	if err := Replace(target, nil, []byte("ours")); err == nil {
 		t.Fatal("Replace over a link succeeded, want a refusal")
 	}
 	if got, _ := os.ReadFile(outside); string(got) != "theirs" {
@@ -66,7 +66,7 @@ func TestReplace_aFolderSwappedAfterTheOpenKeepsTheWrite(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { afterOpen = func(string) {} })
-	if err := Replace(filepath.Join(dir, "facts"), []byte("x")); err != nil {
+	if err := Replace(filepath.Join(dir, "facts"), nil, []byte("x")); err != nil {
 		t.Fatalf("Replace: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, "facts")); err == nil {

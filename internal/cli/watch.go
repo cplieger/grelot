@@ -2,13 +2,11 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
-	"net/url"
-	"slices"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -16,348 +14,177 @@ import (
 	"github.com/cplieger/grelot/internal/proctree"
 	"github.com/cplieger/grelot/internal/provider"
 	"github.com/cplieger/grelot/internal/transport"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// maxHold is the longest one standing or in-turn wait holds, the server's
-// 55 s ceiling; a longer wait is several requests.
-var maxHold = 55 * time.Second
-
-// waitKey names the hold in a standing wait's body and an in-turn wait's
-// query.
-const waitKey = "wait"
-
-// waitMargin is how long past its hold a wait request may take to answer.
-const waitMargin = 15 * time.Second
-
-// hostRecheck is how long after its host process reads as gone a watcher
-// looks again before it ends.
-var hostRecheck = time.Second
-
-// The watcher's backoff while the server cannot be reached or answers 5xx.
-var (
-	watchRetry    = time.Second
-	watchRetryMax = 30 * time.Second
+const (
+	// The pauses of a watcher while nobody answers it.
+	watchPause     = time.Second
+	watchPauseMost = 30 * time.Second
+	// hostRecheck is when a watcher looks again whether its host is really gone.
+	hostRecheck = time.Second
+	// execLasts is how long a program may take that a watcher runs for a wake.
+	execLasts = 10 * time.Second
 )
 
-// watch is grelot watch: the layer 2 watcher on the standing wait. Its
-// stdout belongs to the door, so it prints no status line, and its own
-// lines go to stderr.
+// execPauses are between the tries to hand over one wake.
+var execPauses = []time.Duration{2 * time.Second, 5 * time.Second}
+
+// watcher waits for the wakes of a session, and hands each to its agent through a door of the
+// tool.
+type watcher struct {
+	*run
+	api   *client.API
+	door  *provider.Door
+	wait  wire.Wait
+	data  provider.Data
+	pause time.Duration // the last one, 0 while the server answers
+}
+
+// watch is grelot watch: it waits until something is new that wakes, and ends with that on
+// its output where the tool wakes its agent by the end of a command.
 func (r *run) watch(ctx context.Context, args []string) error {
-	args, argv, dashes := cutDashes(args)
-	fs := flags(r.verb)
-	doorName := fs.String("door", "", "")
-	byHand := fs.String("transport", "", "")
-	rest, err := parse(fs, args)
-	switch {
-	case err != nil:
+	fs := r.flags()
+	name := fs.String("door", "", "")
+	if _, err := r.parse(fs, args, 0); err != nil {
 		return err
-	case *byHand == string(provider.TransportExec) || dashes:
-		// A host may let grelot run outside its sandbox, so what grelot runs
-		// is never the caller's choice.
-		return usagef(r.verb, "a watcher that runs a program is set up in a provider file, by the user: --transport takes stdout or exit")
-	case len(rest) > 0:
-		return usagef(r.verb, "unexpected %q", rest[0])
-	case r.handle != "":
-		return usagef(r.verb, "a delegate is pull only: run grelot as %s wait --timeout=<d> instead", r.handle)
-	case *byHand != "" && *doorName != "":
-		return usagef(r.verb, "--door and --transport do not combine")
+	}
+	if r.helper != "" {
+		return usagef("a helper has no inbox of its own: what is for it goes to its agent, whose watcher runs without --as")
 	}
 	if c, ok := r.Stdin.(io.Closer); ok {
-		_ = c.Close()
+		_ = c.Close() // a tool can wait for whoever holds it open
 	}
-	// The command is fixed when the host starts it, before any grant, so it
-	// always names itself and a later grant never turns its wait into a 409.
-	r.self, r.statusShown = true, true
 	p, err := r.provider()
 	if err != nil {
 		return err
 	}
-	door, err := watchDoor(p, *doorName, *byHand, argv)
-	if err != nil {
+	w := &watcher{run: r}
+	if w.door, err = doorOf(p, *name); err != nil {
 		return err
 	}
-	log := slog.New(slog.NewTextHandler(r.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	w, err := transport.NewWatch(door, r.Stdout, log)
-	if err != nil {
+	err = w.start(ctx, p)
+	if _, over := errors.AsType[*exitError](err); over {
 		return err
 	}
-	ws := &watcher{door: door, w: w, log: log, cannotAck: func() string { return client.CannotAck(r.ConfigDir, r.Version) }}
-	data := &provider.Data{}
-	return r.stopWatch(ctx, ws, data, r.startWatch(ctx, p, ws, data))
+	return w.broken(ctx, err)
 }
 
-func (r *run) startWatch(ctx context.Context, p *provider.Provider, ws *watcher, data *provider.Data) error {
-	api, err := r.client(true)
-	if err != nil {
+func (w *watcher) start(ctx context.Context, p *provider.Provider) (err error) {
+	if w.api, err = w.calls(); err != nil {
 		return err
 	}
-	sid, err := p.SessionID(r.Lookup)
-	if err != nil {
-		return err
-	}
-	ws.api, data.Session = api, sid
-	ws.orphaned = r.orphaned(ws.door, p)
-	return ws.run(ctx, data)
+	w.api.Once = true
+	_, w.data.Session, _ = strings.Cut(w.session, ":")
+	w.wait.StartedAt = w.Now().UTC()
+	// Only its session starts such a watcher again. One with a hold is started by its tool.
+	w.wait.Exits = w.door.Transport == provider.TransportExit && w.door.Hold == 0
+	return w.goOn(ctx, w.orphaned(p))
 }
 
-// orphaned reports whether the host process that started this watcher has
-// gone. Nobody then reads a stdout or exit door, and a watcher running on
-// would show its session as listening. It is always false for an exec door,
-// whose command needs no host, and where no host process is known.
-func (r *run) orphaned(door *provider.Door, p *provider.Provider) func() bool {
-	host := proctree.Host(r.tree(), p.Session.Process)
-	if door.Transport == provider.TransportExec || len(host) == 0 {
+// doorOf is the door of a tool with a name, or its first one.
+func doorOf(p *provider.Provider, name string) (*provider.Door, error) {
+	var known []string
+	for i := range p.Doors {
+		d := &p.Doors[i]
+		if name == "" || d.Name == name {
+			return d, nil
+		}
+		known = append(known, d.Name)
+	}
+	if len(known) == 0 {
+		return nil, usagef("%s has no way to be woken from outside: wait inside a turn with `grelot inbox --wait=10m`", p.Name)
+	}
+	return nil, usagef("%s has no door %q. It has %s", p.Name, name, strings.Join(known, ", "))
+}
+
+// orphaned reports whether the program is gone that started this watcher. Nobody reads what
+// it prints then, and its session would count as one that can be woken.
+func (w *watcher) orphaned(p *provider.Provider) func() bool {
+	host := proctree.Host(w.tree(), p.Session.Process)
+	if w.door.Transport == provider.TransportExec || len(host) == 0 {
 		return func() bool { return false }
 	}
-	gone := func() bool { return !proctree.Running(r.Processes, &host[0]) }
+	gone := func() bool { return !proctree.Running(w.Processes, &host[0]) }
 	return func() bool {
 		if !gone() {
 			return false
 		}
-		// A look that failed for a moment is no proof.
-		time.Sleep(hostRecheck)
+		time.Sleep(hostRecheck) // a look that failed for a moment is no proof
 		return gone()
 	}
 }
 
-// The end reasons this client gives a watcher's end line, beside the
-// server's: a client that cannot ack, a host process that has gone, a cancel
-// such as a signal ending an exit door with no hold, and an error ending the
-// run.
-const (
-	endUpgrade   = "upgrade"
-	endOrphaned  = "orphaned"
-	endCancelled = "cancelled"
-	endError     = "error"
-)
-
-// stopWatch ends a watcher's run on err. A cancel ends an exit door with
-// its idle output, or its end output when it has no hold, because its host
-// reads the run's stdout as one result. A cancel adds nothing to a stdout
-// door, whose host is the one that stopped it, so a trailing line is no
-// delivery, nor to an exec door, which must not start its command after a
-// cancel. Any other error ends every door with its end, endError, since
-// waiting again would not pass it, and is then printed.
-func (r *run) stopWatch(ctx context.Context, ws *watcher, data *provider.Data, err error) error {
-	if _, ok := errors.AsType[*exitError](err); ok || err == nil {
-		return err
+// goOn waits again and again, until the watcher ends with an *exitError.
+func (w *watcher) goOn(ctx context.Context, orphaned func() bool) error {
+	var until time.Time // for a door that its tool opens again
+	if w.door.Hold > 0 {
+		until = w.Now().Add(w.door.Hold)
 	}
-	cancelled := ctx.Err() != nil
-	if cancelled && ws.door.Transport != provider.TransportExit {
-		return err
-	}
-	var step transport.Step
-	var stopErr error
-	if cancelled && ws.door.Hold > 0 {
-		step, stopErr = ws.w.Idle(ctx, data)
-	} else {
-		reason := endError
-		if cancelled {
-			reason = endCancelled
-		}
-		data.Line, data.Seq = transport.EndLine(reason), 0
-		step, stopErr = ws.w.End(ctx, data)
-	}
-	if stopErr != nil {
-		return joinedError{err, stopErr}
-	}
-	if !cancelled {
-		r.fail(err)
-	}
-	return &exitError{code: step.Code}
-}
-
-// cutDashes splits args at the first --, answering what follows it and
-// whether there was one.
-func cutDashes(args []string) (before, after []string, found bool) {
-	i := slices.Index(args, "--")
-	if i < 0 {
-		return args, nil, false
-	}
-	return args[:i], args[i+1:], true
-}
-
-// watchDoor is the door a watcher runs: one built by hand for --transport,
-// the layer 2 door --door names, or the provider's first layer 2 door.
-func watchDoor(p *provider.Provider, name, byHand string, argv []string) (*provider.Door, error) {
-	if byHand != "" {
-		d, err := provider.ByHand(provider.Transport(byHand), argv)
-		if err != nil {
-			return nil, usagef("watch", "%v", err)
-		}
-		return d, nil
-	}
-	var names []string
-	for i := range p.Doors {
-		d := &p.Doors[i]
-		if d.Layer != 2 {
-			continue
-		}
-		if name == "" || d.Name == name {
-			return d, nil
-		}
-		names = append(names, d.Name)
-	}
-	if name == "" {
-		return nil, usagef("watch", "provider %s has no watcher door: run one by hand with --transport stdout or exit", p.Name)
-	}
-	if len(names) == 0 {
-		return nil, usagef("watch", "provider %s has no watcher door %q and no other: run one by hand with --transport", p.Name, name)
-	}
-	return nil, usagef("watch", "provider %s has no watcher door %q: its watcher doors are %s", p.Name, name, strings.Join(names, ", "))
-}
-
-// watcher is one grelot watch process. cannotAck is the upgrade line once
-// the server refuses this client's ack, which would leave each nudge's
-// messages unread to wake it again.
-type watcher struct {
-	api       *client.API
-	door      *provider.Door
-	w         *transport.Watch
-	log       *slog.Logger
-	cannotAck func() string
-	// orphaned is run.orphaned, read before each wait.
-	orphaned func() bool
-}
-
-// polled is what one poll came to: a nudge, an end reason (a 410's code,
-// upgrade or orphaned), or neither when a door's hold lapsed.
-type polled struct {
-	nudge *client.Nudge
-	end   string
-}
-
-func (ws *watcher) run(ctx context.Context, data *provider.Data) error {
-	for {
-		var until time.Time
-		if ws.door.Hold > 0 {
-			until = time.Now().Add(ws.door.Hold)
-		}
-		got, err := ws.poll(ctx, until)
-		if err != nil {
-			return err
-		}
-		var step transport.Step
-		switch {
-		case got.nudge != nil:
-			data.Line, data.Seq = transport.SignalLine(got.nudge.Seq, got.nudge.Count), got.nudge.Seq
-			step, err = ws.w.Nudge(ctx, data)
-		case got.end != "":
-			data.Line, data.Seq = transport.EndLine(got.end), 0
-			step, err = ws.w.End(ctx, data)
-			if got.end == transport.EndReplaced || got.end == transport.EndRestored {
-				// Another watcher of the session runs on, or host push wakes
-				// it, so nothing failed.
-				step.Code = 0
-			}
-		default:
-			step, err = ws.w.Idle(ctx, data)
-		}
-		if err != nil {
-			return err
-		}
-		if step.Exit {
-			return &exitError{code: step.Code}
-		}
-	}
-}
-
-func (ws *watcher) stopForUpgrade() bool {
-	line := ws.cannotAck()
-	if line != "" {
-		ws.log.Warn("this client cannot mark messages read on this server; this watcher stops", "fix", line)
-	}
-	return line != ""
-}
-
-// poll takes standing waits until one answers a nudge or a 410, or until
-// passes (never when zero). A server that cannot be reached or answers 5xx
-// is tried again with backoff, with one WARN line per outage. Once the
-// server refuses this client's ack, poll answers the upgrade end before
-// its next wait: the nudged messages stay unread, so every restarted watcher
-// would wake for them again.
-func (ws *watcher) poll(ctx context.Context, until time.Time) (polled, error) {
-	backoff, failing := watchRetry, false
-	for {
-		if ws.stopForUpgrade() {
-			return polled{end: endUpgrade}, nil
-		}
-		if ws.orphaned() {
-			return polled{end: endOrphaned}, nil
-		}
-		hold := holdUntil(until)
-		if hold <= 0 {
-			return polled{}, nil
-		}
-		got, done, err := ws.once(ctx, hold)
-		switch {
-		case done:
-			return got, nil
-		case err == nil:
-			backoff, failing = watchRetry, false
-			continue
-		case ctx.Err() != nil:
-			return polled{}, ctx.Err()
-		case !transient(err):
-			return polled{}, err
-		}
-		if !failing {
-			failing = true
-			ws.log.Warn("the server did not answer the wait; trying again", "error", err.Error())
-		}
-		pause := backoff
+	for !orphaned() {
+		left := hold
 		if !until.IsZero() {
-			pause = min(pause, max(time.Until(until), 0))
+			left = min(hold, until.Sub(w.Now()).Round(time.Millisecond))
 		}
-		if err := sleep(ctx, pause); err != nil {
-			return polled{}, err
+		if left <= 0 {
+			return w.idle()
 		}
-		backoff = min(backoff*2, watchRetryMax)
+		got, err := w.once(ctx, left)
+		if err == nil {
+			w.pause = 0
+			err = w.wake(ctx, got)
+		} else {
+			err = w.wrong(ctx, err, until)
+		}
+		if err != nil {
+			return err
+		}
 	}
+	return w.end("the program that started it is gone", exitOK)
 }
 
-// holdUntil is the next standing wait's hold: maxHold, cut to the time
-// left before until when until is set.
-func holdUntil(until time.Time) time.Duration {
-	if until.IsZero() {
-		return maxHold
+// wrong ends the watcher, or waits when the error can be gone the next time.
+func (w *watcher) wrong(ctx context.Context, err error, until time.Time) error {
+	if no, ok := errors.AsType[*client.RefusedError](err); ok && over[no.Code] {
+		return w.end(w.words(no), w.exitOf(no.Code))
 	}
-	return min(maxHold, time.Until(until).Round(time.Millisecond))
+	if ctx.Err() != nil || !passes(err) {
+		return err
+	}
+	return w.rest(ctx, err, until)
 }
 
-// once sends one standing wait of hold. done is a nudge or a 410; neither,
-// with no error, is a wait that passed with none.
-func (ws *watcher) once(ctx context.Context, hold time.Duration) (got polled, done bool, err error) {
-	req := &client.Request{
-		Method: http.MethodPost, Path: "/v1/events/wait",
-		Body: map[string]string{waitKey: hold.String()}, Timeout: hold + waitMargin, Once: true,
+// rest waits before the next try, longer each time. It says once what is wrong.
+func (w *watcher) rest(ctx context.Context, err error, until time.Time) error {
+	if w.pause == 0 {
+		w.errs.say("grelot: %s. This watcher goes on trying", w.inWords(err))
 	}
-	if ws.door.Transport == provider.TransportExit && ws.door.Hold == 0 {
-		// Only the session starts such a watcher again; a held door's host does.
-		req.Query = url.Values{"exits": {"1"}}
+	w.pause = min(max(2*w.pause, watchPause), watchPauseMost)
+	pause := w.pause
+	if !until.IsZero() {
+		pause = min(pause, max(until.Sub(w.Now()), 0))
 	}
-	resp, err := ws.api.Do(ctx, req, nil)
-	if ae, ok := errors.AsType[*client.APIError](err); ok && ae.HTTP == http.StatusGone {
-		return polled{end: ae.Code}, true, nil
-	}
-	if err != nil || resp.Code != http.StatusOK {
-		return polled{}, false, err
-	}
-	var n client.Nudge
-	if json.Unmarshal(resp.Body, &n) != nil {
-		return polled{}, false, errors.New("grelot watch: the server's nudge is not the JSON this client reads; check that the client and server versions match with grelot version")
-	}
-	return polled{nudge: &n}, true, nil
+	return sleep(ctx, pause)
 }
 
-// transient reports whether err may pass if the request is sent again: no
-// answer, a 429 or a 5xx.
-func transient(err error) bool {
+// over are the refusals that end a watcher for good.
+var over = map[string]bool{codeReplaced: true, codePushed: true, codeEnded: true, codeNoName: true, codeTaken: true}
+
+// exitOf is 0 when another watcher, the server or nobody goes on, and nothing is to be done.
+func (w *watcher) exitOf(code string) int {
+	if code == codeReplaced || code == codePushed || code == codeEnded {
+		return 0
+	}
+	return w.door.EndExit
+}
+
+// passes reports an error that can be gone the next time.
+func passes(err error) bool {
 	if _, ok := errors.AsType[*client.UnreachableError](err); ok {
 		return true
 	}
-	ae, ok := errors.AsType[*client.APIError](err)
-	return ok && (ae.HTTP == http.StatusTooManyRequests || ae.HTTP >= 500)
+	no, ok := errors.AsType[*client.RefusedError](err)
+	return ok && (no.Status == http.StatusTooManyRequests || no.Status >= 500)
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -371,50 +198,130 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// wait is grelot wait --timeout: the in-turn wait, one request per hold of
-// at most maxHold. The first page with messages is printed and read; at the
-// timeout only the status line is.
-func (r *run) wait(ctx context.Context, args []string) error {
-	fs := flags(r.verb)
-	timeout := fs.Duration("timeout", 0, "")
-	rest, err := parse(fs, args)
-	switch {
-	case err != nil:
-		return err
-	case len(rest) > 0:
-		return usagef(r.verb, "unexpected %q: grelot wait takes only --timeout", rest[0])
-	case *timeout <= 0:
-		return usagef(r.verb, "--timeout needs a duration above 0, such as --timeout=10m")
+func (w *watcher) once(ctx context.Context, long time.Duration) (got wire.Waited, err error) {
+	w.wait.WaitMS = wire.HoldMS(max(long.Milliseconds(), 1))
+	c := post("/api/events/wait", &w.wait)
+	c.Timeout = long + holdMargin
+	_, err = w.api.Do(ctx, c, &got)
+	return got, err
+}
+
+// wake hands a wake to the agent, if there is one. A watcher that prints one line and exits
+// ends with it.
+func (w *watcher) wake(ctx context.Context, got wire.Waited) error {
+	if got.Wake == "" {
+		return nil
 	}
-	// A session waits on a reply right after granting, when the delegate gate
-	// would refuse an unnamed request; as <handle> wait keeps the handle.
-	r.again = r.command("wait", r.self) + " --timeout=" + timeout.String()
-	r.self = r.handle == ""
-	r.catchPipe()
-	a, err := r.client(true)
+	if w.unconfirmed() {
+		return w.end("the server does not take what this program confirms, so what is new would wake you again and again: run grelot update", w.door.EndExit)
+	}
+	var s wire.Status
+	if got.Status != nil {
+		s = *got.Status
+	}
+	w.data.Wake, w.data.Line = got.Wake, transport.SignalLine(got.Wake, int(s.New), int(s.Waking))
+	if w.door.Transport == provider.TransportExec {
+		if err := w.queue(ctx); err != nil {
+			return err
+		}
+		w.wait.Got = wire.Mark(got.Wake)
+		return nil
+	}
+	text, err := w.door.RenderLine(&w.data)
+	if err == nil {
+		err = w.prints(text, map[string]any{"wake": got.Wake, "new": s.New, "waking": s.Waking})
+	}
+	if err == nil && w.door.Transport == provider.TransportExit {
+		err = &exitError{exitOK}
+	}
+	w.wait.Got = wire.Mark(got.Wake)
+	return err
+}
+
+func (w *watcher) idle() error {
+	text, err := w.door.RenderIdle(&w.data)
+	if err == nil {
+		err = w.prints(text, map[string]any{})
+	}
 	if err != nil {
 		return err
 	}
-	out := r.trackOutput()
-	deadline := time.Now().Add(*timeout)
-	for {
-		hold := max(min(maxHold, time.Until(deadline)), 0).Round(time.Millisecond)
-		req := &client.Request{
-			Method: http.MethodGet, Path: "/v1/inbox",
-			Query: url.Values{waitKey: {hold.String()}}, Timeout: hold + waitMargin,
+	return &exitError{exitOK}
+}
+
+func (w *watcher) end(why string, code int) error {
+	w.data.Line, w.data.Wake = transport.EndLine(why), ""
+	if w.door.Transport == provider.TransportExec {
+		if err := w.exec(context.Background()); err != nil {
+			w.errs.say("grelot: %s", err)
 		}
-		var page client.Inbox
-		resp, err := a.Do(ctx, r.bounded(req), &page)
-		if err != nil {
+		return &exitError{code}
+	}
+	text, err := w.door.RenderEnd(&w.data)
+	if err == nil {
+		err = w.prints(text, map[string]any{codeEnded: why})
+	}
+	if err != nil {
+		return err
+	}
+	return &exitError{code}
+}
+
+// broken ends a watcher that something has stopped: a signal, or an error that waiting again
+// would not pass.
+func (w *watcher) broken(ctx context.Context, err error) error {
+	switch {
+	case ctx.Err() == nil:
+		code := w.fail(err)
+		if ended, ok := errors.AsType[*exitError](w.end("an error ended it", max(code, w.door.EndExit))); ok {
+			return ended
+		}
+		return &exitError{code}
+	case w.door.Transport != provider.TransportExit: // whoever has stopped it reads no more
+		return &exitError{exitFailed}
+	case w.door.Hold > 0:
+		return w.idle()
+	}
+	return w.end("it was stopped", w.door.EndExit)
+}
+
+func (w *watcher) prints(text string, facts map[string]any) error {
+	if w.asJSON {
+		if err := w.outJSON(facts); err != nil {
 			return err
 		}
-		if len(page.Entries) > 0 {
-			r.printStatus(resp.Status)
-			return r.showPage(ctx, &page, out)
+	} else {
+		w.out.text(text)
+	}
+	return w.out.lost()
+}
+
+// queue runs the program of a door until it has taken a wake, three times at most.
+func (w *watcher) queue(ctx context.Context) error {
+	for _, pause := range execPauses {
+		err := w.exec(ctx)
+		if err == nil || ctx.Err() != nil {
+			return err
 		}
-		if !time.Now().Before(deadline) {
-			r.printStatus(resp.Status)
-			return out.lost()
+		w.errs.say("grelot: %s. It is run again", err)
+		if stopped := sleep(ctx, pause); stopped != nil {
+			return stopped
 		}
 	}
+	return w.exec(ctx)
+}
+
+// exec runs the program of a door, without a shell. What it prints goes nowhere: the output
+// of a watcher can be what its tool reads.
+func (w *watcher) exec(ctx context.Context) error {
+	argv, err := w.door.RenderArgv(&w.data)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, execLasts)
+	defer cancel()
+	if err = exec.CommandContext(ctx, argv[0], argv[1:]...).Run(); err != nil { //nolint:gosec // the user's own file for the tool names it
+		return fmt.Errorf("%s did not take the wake: %w", argv[0], err)
+	}
+	return nil
 }

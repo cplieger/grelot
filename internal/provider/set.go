@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-const yamlExt = ".yaml"
+const (
+	jsonExt = ".json"
+	yamlExt = ".yaml" // of version 1
+)
 
 // Set is the providers a client knows, with extends resolved. A file that
 // failed to load stays in the set under its name, so a caller can tell an
@@ -19,7 +22,7 @@ type Set struct {
 	invalid map[string]error
 }
 
-// LoadSet reads every *.yaml file at the root of each layer, a later layer
+// LoadSet reads every *.json file at the root of each layer, a later layer
 // replacing an earlier layer's file of the same name, then resolves extends.
 // A symlink is read as its target. A layer that does not exist is empty;
 // another read error, a dangling symlink included, fails the set.
@@ -31,7 +34,7 @@ func LoadSet(layers ...fs.FS) (*Set, error) {
 	loaded := map[string]*Provider{}
 	s := &Set{valid: map[string]*Provider{}, invalid: map[string]error{}}
 	for name, data := range files {
-		p, err := Load(name, data)
+		p, err := loadFile(name, data)
 		if err != nil {
 			s.invalid[name] = err
 			continue
@@ -49,6 +52,14 @@ func LoadSet(layers ...fs.FS) (*Set, error) {
 	return s, nil
 }
 
+// loadFile is Load for what readLayers has found.
+func loadFile(name string, data []byte) (*Provider, error) {
+	if data == nil {
+		return nil, &LoadError{Provider: name, Problem: "its file is one of version 1: write it as " + name + jsonExt + ", in the form of the files that grelot ships, and delete " + name + yamlExt}
+	}
+	return Load(name, data)
+}
+
 func readLayers(layers []fs.FS) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	for _, layer := range layers {
@@ -59,8 +70,8 @@ func readLayers(layers []fs.FS) (map[string][]byte, error) {
 	return files, nil
 }
 
-// readLayer adds the layer's *.yaml files to files, replacing by name. A
-// layer that does not exist adds nothing.
+// readLayer adds the layer's *.json files to files, replacing by name. A file of version 1
+// stands there without its data. A layer that does not exist adds nothing.
 func readLayer(layer fs.FS, files map[string][]byte) error {
 	entries, err := fs.ReadDir(layer, ".")
 	if errors.Is(err, fs.ErrNotExist) {
@@ -70,7 +81,10 @@ func readLayer(layer fs.FS, files map[string][]byte) error {
 		return fmt.Errorf("read providers: %w", err)
 	}
 	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), yamlExt)
+		name, ok := strings.CutSuffix(e.Name(), jsonExt)
+		if old, was := strings.CutSuffix(e.Name(), yamlExt); was && !slices.ContainsFunc(entries, func(o fs.DirEntry) bool { return o.Name() == old+jsonExt }) {
+			files[old] = nil
+		}
 		if !ok || e.IsDir() {
 			continue
 		}
@@ -110,6 +124,8 @@ func (s *Set) Get(name string) (*Provider, error) {
 }
 
 // Names lists every provider in the set, valid or not, sorted.
+//
+//deadset:ignore DS1102 -- the test of the shipped files asks for all of them, in another package
 func (s *Set) Names() []string {
 	names := append(slices.Collect(maps.Keys(s.valid)), slices.Collect(maps.Keys(s.invalid))...)
 	slices.Sort(names)
@@ -163,6 +179,9 @@ func merge(parent, child *Provider) *Provider {
 	if child.has("hooks") {
 		m.Hooks = child.Hooks
 	}
+	if child.has(keyOutputLimit) {
+		m.OutputLimit = child.OutputLimit
+	}
 	if child.has(keyOneShot) {
 		m.OneShot = child.OneShot
 	}
@@ -175,6 +194,5 @@ func merge(parent, child *Provider) *Provider {
 			m.Doors = append(m.Doors, child.Doors[i])
 		}
 	}
-	slices.SortStableFunc(m.Doors, func(a, b Door) int { return a.Layer - b.Layer })
 	return &m
 }

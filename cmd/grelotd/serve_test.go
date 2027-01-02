@@ -1,409 +1,295 @@
 //go:build linux
 
-package main
+package main_test
 
 import (
 	"bytes"
-	"context"
-	"encoding/json"
+	"errors"
 	"io"
-	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/core/masked"
-	"github.com/cplieger/grelot/internal/protopath"
-	"github.com/cplieger/grelot/internal/server"
-	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// syncBuffer is a bytes.Buffer safe for serve's goroutine to write while the
-// test reads.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+// fails waits for a program that has to end by itself, and gives what it said.
+func (r *running) fails(code int) string {
+	r.t.Helper()
+	select {
+	case err := <-r.done:
+		if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != code {
+			r.t.Errorf("it ended with %v, want %d:\n%s", err, code, r.log)
+		}
+	case <-time.After(20 * time.Second):
+		r.t.Errorf("it runs:\n%s", r.log)
+	}
+	return r.log.String()
 }
 
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
+func TestServe_refused(t *testing.T) {
+	r := start(t, "")
+	for name, b := range map[string]struct {
+		stage string
+		env   []string
+		says  []string
+	}{
+		"a second server on one folder": {"state", []string{"DATA_DIR=" + r.dir}, []string{"another grelot server has this folder open"}},
+		"no whole path":                 {"settings", []string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
+		"no whole path for its key":     {"settings", []string{"KEY_PATH=not-to-be-shown"}, []string{"KEY_PATH has to be a whole path"}},
+		"one port for two":              {"ports", []string{"LISTEN_ADDR=:1", "PLAIN_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "LISTEN_ADDR"}},
+		"one port for the other two":    {"ports", []string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"a port that is taken":          {"ports", []string{"DATA_DIR=" + t.TempDir(), "LISTEN_ADDR=" + strings.TrimPrefix(r.url, "https://")}, []string{"LISTEN_ADDR", "port already in use"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			said := launch(t, append([]string{"DATA_DIR=" + filepath.Join(t.TempDir(), "data")}, b.env...)...).fails(1)
+			for _, want := range append(b.says, `"msg":"app.start.failed","stage":"`+b.stage+`"`) {
+				if !strings.Contains(said, want) {
+					t.Errorf("it says\n%s\nwant %q in it", said, want)
+				}
+			}
+			if strings.Contains(said, "to be shown") || strings.Contains(said, "to-be-shown") {
+				t.Errorf("it shows what was set:\n%s", said)
+			}
+		})
+	}
+	r.register("ann") // the first one is not bothered
 }
 
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
-var listeningAddr = regexp.MustCompile(`"msg":"listening","addr":"([^"]+)"`)
-
-func testConfig(t *testing.T) *server.Config {
-	t.Helper()
-	return &server.Config{
-		Token: masked.NewSecret("test-token"), PathRoot: protopath.DefaultRoot,
-		StorePath: filepath.Join(t.TempDir(), "grelot.db"),
+// Somebody stops a server that still waits for the one before it: that is no failure.
+func TestServe_stoppedAtItsStart(t *testing.T) {
+	t.Parallel()
+	r := launch(t, "DATA_DIR="+start(t, "").dir)
+	until(t, "it begins", func() bool { return strings.Contains(r.log.String(), `"lifecycle.app.started"`) })
+	r.stop()
+	if !strings.Contains(r.log.String(), `"level":"INFO","msg":"app.start.cancelled","stage":"state"`) {
+		t.Errorf("it does not say that somebody has stopped it:\n%s", r.log)
 	}
 }
 
-func TestServe(t *testing.T) {
-	addr, logs, cancel, done := startServe(t)
+// "The server listens encrypted from its first start, and a key travels nowhere else."
+func TestServe_doors(t *testing.T) {
+	r := start(t, "")
+	named := r.web.Clone()
+	named.TLSClientConfig.ServerName = "grelot.internal"
+	says := func(what string, web *http.Transport, url, method, host, key string, status int, code string) http.Header {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = host
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		c := http.Client{Transport: web, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != status || code != "" && !strings.Contains(string(b), `"code":"`+code+`"`) || strings.Contains(string(b), theKey) {
+			t.Errorf("%s: %d %s %v, want %d %s", what, resp.StatusCode, b, err, status, code)
+		}
+		if got := resp.Header.Get("Grelot-Build"); got != "v9.8.7-test" {
+			t.Errorf("%s: the build is %q", what, got)
+		}
+		if encrypted := resp.TLS != nil; encrypted != strings.HasPrefix(resp.Header.Get("Strict-Transport-Security"), "max-age=31536000") {
+			t.Errorf("%s: encrypted is %v, and it says %q", what, encrypted, resp.Header.Get("Strict-Transport-Security"))
+		}
+		return resp.Header
+	}
+	says("the version", r.web, r.url+"/api/version", "GET", "", "", 200, "")
+	says("under its own name", named, r.url+"/api/version", "GET", "", "", 200, "")
+	says("a name that is not its own", r.web, r.url+"/api/version", "GET", "grelot.example", "", 403, "host_not_allowed")
+	if to := says("the plain door", r.web, r.plain+"/api/version?x=1", "GET", "", "", 308, "").Get("Location"); to != r.url+"/api/version?x=1" {
+		t.Errorf("the plain door leads to %q", to)
+	}
+	says("a key at the plain door", r.web, r.plain+"/api/me", "GET", "", theKey, 403, "auth_https_required")
+	says("something sent to the plain door", r.web, r.plain+"/api/register", "POST", "", "", 403, "auth_https_required")
+	r.register("ann")
+}
 
-	t.Run("healthz answers ok once the sweeper has passed", func(t *testing.T) { waitHealthy(t, addr) })
-	t.Run("metrics name the running version", func(t *testing.T) {
-		resp, err := http.Get("http://" + addr + "/metrics")
+// "The server's version is the one that its image carries, else the one built in."
+func TestServe_environment(t *testing.T) {
+	dir, key := t.TempDir(), filepath.Join(t.TempDir(), "own", "a.key")
+	r := start(t, dir, "BUILD_VERSION=v3.2.1", "KEY_PATH="+key, "LOG_FORMAT=made-up")
+	got, err := r.on("one", "ann").send(t.Context(), "GET", "/api/version", nil)
+	if err != nil || got.header.Get("Grelot-Build") != "v3.2.1" {
+		t.Errorf("its build is %q, %v", got.header.Get("Grelot-Build"), err)
+	}
+	if first, rest, _ := strings.Cut(r.log.String(), "\n"); !strings.Contains(first, `"lifecycle.app.started"`) || !strings.Contains(rest, `"settings.value.refused","setting":"LOG_FORMAT"`) {
+		t.Errorf("the log begins with\n%s\n%s", first, rest)
+	}
+	if _, err := os.Stat(key); err != nil {
+		t.Errorf("its key is not where it should be: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "keys")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("there is a second key: %v", err)
+	}
+}
+
+func TestServe_ops(t *testing.T) {
+	r := start(t, "")
+	get := func(path string) (int, string) {
+		t.Helper()
+		resp, err := http.Get(r.ops + path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
-		page, _ := io.ReadAll(resp.Body)
-		if want := `grelot_build_info{version="` + buildVersion() + `"} 1`; !strings.Contains(string(page), want) {
-			t.Errorf("/metrics has no %s", want)
-		}
-	})
-	t.Run("grelot health probes LISTEN_ADDR", func(t *testing.T) {
-		t.Setenv("LISTEN_ADDR", addr)
-		var stderr bytes.Buffer
-		if code := run([]string{"health"}, &stderr); code != 0 {
-			t.Errorf("exit %d, want 0; stderr %q", code, stderr.String())
-		}
-	})
-
-	t.Run("grelot health passes while serving", func(t *testing.T) {
-		var stderr bytes.Buffer
-		if code := probeHealth(&stderr, addr, time.Second); code != 0 {
-			t.Errorf("exit %d, want 0; stderr %q", code, stderr.String())
-		}
-	})
-
-	cancel()
-	select {
-	case err := <-done:
+		b, err := io.ReadAll(resp.Body)
 		if err != nil {
-			t.Fatalf("serve returned %v after cancel, want nil", err)
+			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("serve did not return within 5 s of cancel")
+		return resp.StatusCode, string(b)
 	}
-	if !strings.Contains(logs.String(), `"msg":"stopped"`) {
-		t.Errorf("no stopped line; logs: %s", logs.String())
+	until(t, "the clockwork runs", func() bool { code, _ := get("/healthz"); return code == http.StatusOK })
+	if code, _ := get("/readyz"); code != http.StatusOK {
+		t.Errorf("/readyz answers %d", code)
 	}
-	if got := healthChanges(t, logs); len(got) != 2 || got[0]["level"] != "INFO" || got[0]["healthy"] != true ||
-		got[1]["level"] != "WARN" || got[1]["healthy"] != false || got[1]["draining"] != true {
-		t.Errorf("health state changed lines %v, want one INFO healthy=true then one WARN healthy=false draining=true", got)
+	ann, eve := r.register("ann"), r.register("eve")
+	ann.post(wire.NewItem{To: wire.Names{"eve"}})
+	<-eve.watch(t.Context(), long)
+	_, page := get("/metrics")
+	for _, want := range []string{
+		`grelot_build_info{version="v9.8.7-test"} 1`, `grelot_http_requests_total{code="201",method="POST",refusal="",route="/api/items"} 1`, `grelot_http_request_duration_seconds_count{method="POST",route="/api/items"} 1`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("/metrics does not say %s", want)
+		}
 	}
-	var stderr bytes.Buffer
-	if code := probeHealth(&stderr, addr, time.Second); code != 1 || !strings.Contains(stderr.String(), "unhealthy") {
-		t.Errorf("grelot health after stop: exit %d, stderr %q, want 1 and unhealthy", code, stderr.String())
+	command := func(env string, args ...string) (int, string) {
+		t.Helper()
+		c := exec.Command(program, args...)
+		c.Env = []string{atOnce, env, "DATA_DIR=" + t.TempDir()} // never the /data of whoever runs the test
+		out, err := c.CombinedOutput()
+		exit, failed := errors.AsType[*exec.ExitError](err)
+		if err != nil && !failed {
+			t.Fatal(err)
+		}
+		if failed {
+			return exit.ExitCode(), string(out)
+		}
+		return 0, string(out)
+	}
+	at := "OPS_LISTEN_ADDR=" + strings.TrimPrefix(r.ops, "http://")
+	if code, out := command(at, "health"); code != 0 {
+		t.Errorf("health: %d %s", code, out)
+	}
+	if code, out := command(at, "version"); code != 0 || out != "v9.8.7-test\n" {
+		t.Errorf("version: %d %q", code, out)
+	}
+	if code, out := command(at, "serve"); code != 64 || out != "grelotd: grelotd starts without a word: take `serve` out of `command:`\n" {
+		t.Errorf("the old word: %d %q", code, out)
+	}
+	for _, args := range [][]string{{"help"}, {"help", "help"}, {"help", "health"}, {"help", "version"}, {"help", "reset"}, {"help", "store"}} {
+		if code, out := command(at, args...); code != 0 || !strings.Contains(out, "grelotd ") || strings.Contains(out, "no command") {
+			t.Errorf("%v: %d %q", args, code, out)
+		}
+	}
+	if code, out := command(at, "help", "sing"); code != 2 || !strings.HasPrefix(out, "grelotd: there is no such command\nusage: ") || strings.Contains(out, "sing") {
+		t.Errorf("help for what is not there: %d %q", code, out)
+	}
+	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, "grelotd: there is no such command\nusage: ") || strings.Contains(out, "sing") {
+		t.Errorf("an unknown command: %d %q", code, out)
+	}
+	r.stop()
+	if code, out := command(at, "health"); code != 1 || out == "" {
+		t.Errorf("health of a server that has stopped: %d %q", code, out)
+	}
+	if !strings.Contains(r.log.String(), `"msg":"app.stop.finished"`) {
+		t.Errorf("it does not say that it has stopped:\n%s", r.log)
 	}
 }
 
-// The server names a release stamp as it is, and a stamp no client could
-// parse as the development version.
-func TestServe_namesTheWireVersion(t *testing.T) {
-	for stamped, want := range map[string]string{"v1.2.3-dev.4": "v1.2.3-dev.4", "v1.2.4-0.20261105101010-0123456789ab": "dev"} {
-		t.Run(stamped, func(t *testing.T) {
-			stamp(t, stamped)
-			addr, _, _, _ := startServe(t)
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/v1/version", http.NoBody)
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Authorization", "Bearer test-token")
-			req.Header.Set("Grelot-Version", "dev")
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp.Body.Close()
-			if got := resp.Header.Get("Grelot-Version"); resp.StatusCode != http.StatusOK || got != want {
-				t.Errorf("status %d, Grelot-Version %q; want 200 and %q", resp.StatusCode, got, want)
-			}
-		})
-	}
-}
-
-func TestProbeHealth(t *testing.T) {
+// A server that takes some seconds for its answer is slow and not ill.
+func TestHealth_slow(t *testing.T) {
 	t.Parallel()
-	t.Run("a live listener answering 503 fails", func(t *testing.T) {
-		t.Parallel()
-		st, err := store.Open(filepath.Join(t.TempDir(), "grelot.db"), &store.Options{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = st.Close() })
-		srv := server.New(&server.Options{Store: st, Logger: slog.New(slog.DiscardHandler), Config: *testConfig(t)})
-		ts := httptest.NewServer(srv.Handler())
-		t.Cleanup(ts.Close)
-		var stderr bytes.Buffer
-		if code := probeHealth(&stderr, ts.Listener.Addr().String(), time.Second); code != 1 || !strings.Contains(stderr.String(), "503") {
-			t.Errorf("before any sweep: exit %d, stderr %q, want 1 naming the 503", code, stderr.String())
-		}
-	})
-	t.Run("a wildcard listen address probes loopback", func(t *testing.T) {
-		t.Parallel()
-		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/healthz" {
-				w.WriteHeader(http.StatusNotFound)
-			}
-		}))
-		t.Cleanup(ts.Close)
-		_, port, _ := net.SplitHostPort(ts.Listener.Addr().String())
-		var stderr bytes.Buffer
-		if code := probeHealth(&stderr, ":"+port, time.Second); code != 0 {
-			t.Errorf("exit %d, want 0; stderr %q", code, stderr.String())
-		}
-	})
-	t.Run("a listener that accepts but never answers fails within the budget", func(t *testing.T) {
-		t.Parallel()
-		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = ln.Close() })
-		start := time.Now()
-		var stderr bytes.Buffer
-		if code := probeHealth(&stderr, ln.Addr().String(), 200*time.Millisecond); code != 1 {
-			t.Errorf("exit %d, want 1", code)
-		}
-		if took := time.Since(start); took > 2*time.Second {
-			t.Errorf("the probe took %v, want it cut at its 200 ms budget", took)
-		}
-	})
-	t.Run("an address with no port fails", func(t *testing.T) {
-		t.Parallel()
-		var stderr bytes.Buffer
-		if code := probeHealth(&stderr, "9737", time.Second); code != 1 || !strings.Contains(stderr.String(), `LISTEN_ADDR "9737"`) {
-			t.Errorf("exit %d, stderr %q, want 1 naming LISTEN_ADDR and its value", code, stderr.String())
-		}
-	})
-}
-
-func TestListenAddr_theImageAndComposeExampleNameItsPort(t *testing.T) {
-	for file, want := range map[string]string{"../../Dockerfile": "\nEXPOSE 9737\n", "../../compose.yaml": `- "9737:9737"`} {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(raw), want) {
-			t.Errorf("%s does not contain %q", file, want)
-		}
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(5 * time.Second) }))
+	defer slow.Close()
+	c := exec.Command(program, "health")
+	c.Env = []string{atOnce, "OPS_LISTEN_ADDR=" + slow.Listener.Addr().String()}
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Errorf("%v: %s", err, out)
 	}
 }
 
-// startServe runs serve on a free port until the returned cancel or the
-// test's end, and returns its address, its logs and serve's result.
-func startServe(t *testing.T) (addr string, logs *syncBuffer, cancel context.CancelFunc, done <-chan error) {
-	t.Helper()
-	return startServeWith(t, func(h slog.Handler) slog.Handler { return h })
-}
-
-// startServeWith is startServe logging through wrap's handler around the
-// JSON one.
-func startServeWith(t *testing.T, wrap func(slog.Handler) slog.Handler) (addr string, logs *syncBuffer, cancel context.CancelFunc, done <-chan error) {
-	t.Helper()
-	logs = &syncBuffer{}
-	cfg := testConfig(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	out := make(chan error, 1)
-	stopped := make(chan struct{})
-	go func() {
-		out <- serve(ctx, cfg, "127.0.0.1:0", slog.New(wrap(slog.NewJSONHandler(logs, nil))))
-		close(stopped)
-	}()
-	// Registered after the TempDir calls, so serve has returned and closed
-	// the store before they are removed.
-	t.Cleanup(func() { cancel(); <-stopped })
-	for deadline := time.Now().Add(5 * time.Second); addr == ""; time.Sleep(10 * time.Millisecond) {
-		if m := listeningAddr.FindStringSubmatch(logs.String()); m != nil {
-			addr = m[1]
-		} else if time.Now().After(deadline) {
-			t.Fatalf("no listening line within 5 s; logs: %s", logs.String())
+// "The server makes a key file on its first start, beside the store and readable for itself
+// alone, and never writes it anywhere else."
+func TestServe_key(t *testing.T) {
+	r := start(t, "")
+	file := filepath.Join(r.dir, "keys", "grelot.key")
+	made, err := os.ReadFile(file)
+	if err != nil || len(made) == 0 {
+		t.Fatalf("no key: %v", err)
+	}
+	for _, p := range []string{file, filepath.Dir(file)} {
+		if info, err := os.Stat(p); err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s is open to others: %v %v", p, info, err)
 		}
 	}
-	return addr, logs, cancel, out
-}
-
-// waitHealthy polls addr's /healthz until it answers ok, failing after 5 s.
-func waitHealthy(t *testing.T, addr string) {
-	t.Helper()
-	var status string
-	for deadline := time.Now().Add(5 * time.Second); status != "ok"; time.Sleep(10 * time.Millisecond) {
-		resp, err := http.Get("http://" + addr + "/healthz")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var body struct{ Status string }
-		_ = json.NewDecoder(resp.Body).Decode(&body)
-		resp.Body.Close()
-		status = body.Status
-		if time.Now().After(deadline) {
-			t.Fatalf("healthz status %q after 5 s, want ok", status)
-		}
+	r.stop()
+	r = start(t, r.dir)
+	r.stop()
+	if now, err := os.ReadFile(file); err != nil || !bytes.Equal(now, made) {
+		t.Errorf("the second start has another key (%v)", err)
 	}
-}
-
-// healthChanges returns serve's health state changed lines, in order.
-func healthChanges(t *testing.T, logs *syncBuffer) []map[string]any {
-	t.Helper()
-	var out []map[string]any
-	for line := range strings.Lines(logs.String()) {
-		var rec map[string]any
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			t.Fatalf("log line %q: %v", line, err)
+	secret := bytes.TrimSpace(made[bytes.LastIndexByte(bytes.TrimSpace(made), '\n')+1:])
+	if err := filepath.WalkDir(r.dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || p == file {
+			return err
 		}
-		if rec["msg"] == "health state changed" {
-			out = append(out, rec)
+		b, err := os.ReadFile(p)
+		if bytes.Contains(b, secret) {
+			t.Errorf("the key stands in %s too", p)
 		}
-	}
-	return out
-}
-
-// call sends one /v1 request from session, with key as its
-// Idempotency-Key when not empty, and returns its status and code.
-func call(t *testing.T, addr, method, path, session, key, body string) (status int, code string) {
-	t.Helper()
-	status, code, err := callErr(t.Context(), addr, method, path, session, key, body)
-	if err != nil {
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return status, code
+	if err := os.WriteFile(file, []byte("no key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = start(t, r.dir) // and the agents go on
+	r.register("ann")
+	r.unwell("key_file_unusable", "no key can be read from it")
+	if !strings.Contains(r.log.String(), `"msg":"key.file.unusable"`) {
+		t.Errorf("the log does not say why:\n%s", r.log)
+	}
+	r.stop()
+	if now, err := os.ReadFile(file); err != nil || string(now) != "no key" {
+		t.Errorf("it has written over the file: %q, %v", now, err)
+	}
 }
 
-// callErr is call returning its error instead of failing the test, so a
-// goroutine other than the test's may call it: t.Fatal must run on the
-// test's goroutine.
-func callErr(ctx context.Context, addr, method, path, session, key, body string) (status int, code string, err error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+addr+path, strings.NewReader(body))
-	if err != nil {
-		return 0, "", err
+// "No text of a message, no title and no key ever stands in the log."
+func TestLog(t *testing.T) {
+	c := newCast(t)
+	const text, title, word, name = "a-text-of-ann", "a-title-of-ann", "a-word-to-find", "nobody-of-that-name"
+	i := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: title, Text: text})
+	c.ann.list("at", "/", "q", word)
+	ask[wire.Posted](c.ann, "PUT", itemPath(i.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text(text + " again"))}, ifMatch(i.Tag))
+	c.eve.reads()
+	c.ann.refused("no_agent", "POST", "/api/items", wire.NewItem{To: wire.Names{name}, Title: title, Text: text})
+	c.ann.refused("bad_query", "GET", "/api/items?"+values(word, word), nil)
+	c.ann.refused("invalid_body", "POST", "/api/items", []string{text})
+	c.ann.refused("auth_key_invalid", "GET", "/api/me", nil, header{"Authorization", "Bearer " + word})
+	c.stop()
+	said := c.log.String()
+	if !strings.Contains(said, `"path":"/api/items"`) {
+		t.Fatalf("the log does not name the calls, so the test would see nothing:\n%s", said)
 	}
-	req.Header.Set("Authorization", "Bearer test-token")
-	req.Header.Set("Grelot-Version", "dev")
-	req.Header.Set("Grelot-Session", session)
-	if key != "" {
-		req.Header.Set("Idempotency-Key", key)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0, "", err
-	}
-	defer resp.Body.Close()
-	var out struct{ Code string }
-	_ = json.NewDecoder(resp.Body).Decode(&out)
-	return resp.StatusCode, out.Code, nil
-}
-
-// onDrainLine runs onDrain when the health drain line is logged, before
-// passing it on.
-type onDrainLine struct {
-	slog.Handler
-	onDrain func()
-}
-
-func (h onDrainLine) Handle(ctx context.Context, r slog.Record) error {
-	if r.Message == "health state changed" && r.Level == slog.LevelWarn {
-		h.onDrain()
-	}
-	return h.Handler.Handle(ctx, r)
-}
-
-func TestServe_aStopAnswersAnOpenWaitAndDrains(t *testing.T) {
-	t.Parallel()
-	// The sleep holds the drain line, so a wait released before BeginDrain
-	// is answered while drained is still false.
-	var drained atomic.Bool
-	addr, logs, cancel, done := startServeWith(t, func(h slog.Handler) slog.Handler {
-		return onDrainLine{Handler: h, onDrain: func() {
-			time.Sleep(300 * time.Millisecond)
-			drained.Store(true)
-		}}
-	})
-	const session = "test:session-a"
-	register := `{"name":"reader","paths":["/workspace/grelot"],"description":"reading","host":"host-a/app",` +
-		`"os":"linux","arch":"amd64","ttl":"1h","where":{"machine":"dmi:` + strings.Repeat("1", 32) +
-		`","environment":"` + strings.Repeat("a", 32) + `","checkouts":[]}}`
-	if status, code := call(t, addr, http.MethodPost, "/v1/register", session, `"register-key-0001"`, register); status != http.StatusCreated {
-		t.Fatalf("register: %d %s", status, code)
-	}
-	waitHealthy(t, addr)
-	type answer struct {
-		err    error
-		code   string
-		status int
-	}
-	waited := make(chan answer, 1)
-	ctx := t.Context()
-	go func() {
-		status, code, err := callErr(ctx, addr, http.MethodPost, "/v1/events/wait", session, "", `{"wait":"55s"}`)
-		waited <- answer{err: err, code: code, status: status}
-	}()
-	time.Sleep(200 * time.Millisecond)
-	cancel()
-	select {
-	case a := <-waited:
-		if a.err != nil {
-			t.Fatalf("the open wait: %v", a.err)
+	for _, secret := range []string{text, title, word, name, theKey} {
+		if strings.Contains(said, secret) {
+			t.Errorf("the log holds %q", secret)
 		}
-		if a.status != http.StatusServiceUnavailable || a.code != "shutting_down" {
-			t.Errorf("the open wait = %d %s, want 503 shutting_down", a.status, a.code)
-		}
-		if !drained.Load() {
-			t.Error("the open wait was answered before /healthz turned unhealthy")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the open wait got no answer within 5 s of the stop")
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("serve returned %v, want nil", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("serve did not return within 5 s of the stop")
-	}
-	if !strings.Contains(logs.String(), `"msg":"stopped"`) {
-		t.Errorf("no stopped line; logs: %s", logs.String())
-	}
-	if strings.Contains(logs.String(), `"level":"ERROR"`) {
-		t.Errorf("an ERROR line at a stop with a wait open; logs: %s", logs.String())
-	}
-}
-
-func TestServe_listenError(t *testing.T) {
-	t.Parallel()
-	err := serve(context.Background(), testConfig(t), "256.0.0.1:0", slog.New(slog.DiscardHandler))
-	if err == nil {
-		t.Fatal("serve on an invalid address returned nil")
-	}
-}
-
-func TestRun_serveRefusesAMissingToken(t *testing.T) {
-	for _, k := range []string{"GRELOT_TOKEN", "GRELOT_TOKEN_FILE"} {
-		t.Setenv(k, "")
-		if err := os.Unsetenv(k); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Should it ever start all the same, then not on the store and the port of whoever runs the test.
-	t.Setenv("STORE_PATH", filepath.Join(t.TempDir(), "grelot.db"))
-	t.Setenv("LISTEN_ADDR", "127.0.0.1:0")
-	prev := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	var stderr bytes.Buffer
-	if code := run([]string{"serve"}, &stderr); code != 1 {
-		t.Errorf("exit %d, want 1", code)
-	}
-	if !strings.Contains(stderr.String(), "GRELOT_TOKEN is not set: put the bearer token") {
-		t.Errorf("stderr %q does not say GRELOT_TOKEN is not set and where the token goes", stderr.String())
 	}
 }

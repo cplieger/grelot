@@ -13,4 +13,9 @@ func openRead(file string) (*os.File, error) {
 	return os.OpenFile(file, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 }
 
-func rename(root *os.Root, from, to string) error { return root.Rename(from, to) }
+func rename(root *os.Root, from, to string, same func() error) error {
+	if err := same(); err != nil {
+		return err
+	}
+	return root.Rename(from, to)
+}

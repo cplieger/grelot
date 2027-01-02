@@ -1,77 +1,15 @@
 package providers_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/transport"
 )
-
-// kiroStart is the workflow door's start line, which names where the
-// recipe is installed.
-const kiroStart = "start the grelot-watch workflow (~/.kiro/workflows/grelot-watch.workflow.json)"
-
-func TestKiroCLIWorkflowDoor(t *testing.T) {
-	door := kiroDoor(t, "kiro-cli")
-	if door.Transport != provider.TransportExit || door.Layer != 2 || door.Hold != 45*time.Second || door.Start != kiroStart {
-		t.Errorf("door %s: %s at layer %d holding %s, start %q; want an exit door at layer 2 holding 45s", door.Name, door.Transport, door.Layer, door.Hold, door.Start)
-	}
-	signal := transport.SignalLine(7, 2)
-	end := transport.EndLine(transport.EndEnded)
-	cases := []struct {
-		run  func(*transport.Watch) (transport.Step, error)
-		want map[string]any
-		name string
-	}{
-		{name: "a nudge", want: map[string]any{"outcome": "new-activity", "cursor": nil, "payload": signal}, run: func(w *transport.Watch) (transport.Step, error) {
-			return w.Nudge(t.Context(), &provider.Data{Line: signal})
-		}},
-		{name: "the hold lapsing", want: map[string]any{"outcome": "idle", "cursor": nil}, run: func(w *transport.Watch) (transport.Step, error) {
-			return w.Idle(t.Context(), &provider.Data{})
-		}},
-		{name: "the end", want: map[string]any{"outcome": "terminal-state", "cursor": nil, "payload": end}, run: func(w *transport.Watch) (transport.Step, error) {
-			return w.End(t.Context(), &provider.Data{Line: end})
-		}},
-	}
-	for _, c := range cases {
-		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
-			var out bytes.Buffer
-			w, err := transport.NewWatch(door, &out, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			step, err := c.run(w)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !step.Exit || step.Code != 0 {
-				t.Errorf("step %+v, want exit 0: the watch reads a non-zero exit as idle or a failure, never as this line", step)
-			}
-			if strings.Count(out.String(), "\n") != 1 || !strings.HasSuffix(out.String(), "\n") {
-				t.Errorf("stdout %q, want one line", out.String())
-			}
-			var got map[string]any
-			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
-				t.Fatalf("stdout %q is not JSON: %v", out.String(), err)
-			}
-			if len(got) != len(c.want) {
-				t.Errorf("result %v, want %v", got, c.want)
-			}
-			for k, v := range c.want {
-				if g, ok := got[k]; !ok || g != v {
-					t.Errorf("%s = %v, want %v", k, g, v)
-				}
-			}
-		})
-	}
-}
 
 func kiroDoor(t *testing.T, name string) *provider.Door {
 	t.Helper()
@@ -180,20 +118,4 @@ func TestKiroCLIWatchRecipe(t *testing.T) {
 			t.Errorf("grelot-notifier.md does not relay the line with send_message at info")
 		}
 	})
-}
-
-func TestKiroHookEvents(t *testing.T) {
-	wantEvents := []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}
-	for _, name := range []string{"kiro-cli", "kiro-ide"} {
-		t.Run(name, func(t *testing.T) {
-			want := wantWiring(t, name, nil)
-			var events []string
-			for _, w := range want {
-				events = append(events, w.Event)
-			}
-			if !slices.Equal(events, wantEvents) {
-				t.Errorf("the provider spells events %v, want %v", events, wantEvents)
-			}
-		})
-	}
 }

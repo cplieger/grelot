@@ -2,153 +2,169 @@ package cli
 
 import (
 	"context"
-	"errors"
+	_ "embed"
 	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
-	"time"
 
 	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
-	"github.com/cplieger/grelot/internal/proctree"
 	"github.com/cplieger/grelot/internal/update"
+	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// update installs the client of the version the server names: grelot
-// update [--check] [--downgrade]. It runs only when a person asks, never
-// from a hook, and changes no hook file: it prints the note for each
-// hook file of the detected host older than its provider file asks for.
-func (r *run) update(ctx context.Context, args []string) error {
-	fs := flags(r.verb)
-	check := fs.Bool("check", false, "")
-	downgrade := fs.Bool("downgrade", false, "")
-	rest, err := parse(fs, args)
-	if err != nil {
+// manual is grelot help: the whole of version 2, also what is still to come.
+//
+//go:embed manual.md
+var manual string
+
+// help is grelot help: it prints the manual, whatever stands behind it.
+func (r *run) help(_ context.Context, args []string) error {
+	if _, err := r.parse(r.flags(), args, 1); err != nil {
 		return err
 	}
-	if len(rest) > 0 {
-		return usagef(r.verb, "grelot update takes no arguments")
+	if r.asJSON {
+		return r.outJSON(map[string]string{"help": manual})
 	}
-	target, err := r.updateTarget(ctx)
-	if err != nil {
-		return err
-	}
-	plan, err := update.Decide(r.Version, target, *downgrade)
-	switch {
-	case err != nil:
-		return err
-	case !plan.Installs() && plan.Current == plan.Target():
-		fmt.Fprintln(r.Stdout, "grelot "+safe(target)+" is the server's version: nothing to update")
-	case !plan.Installs():
-		fmt.Fprintln(r.Stdout, "grelot "+safe(r.Version)+" is the release of the server's "+safe(target)+": nothing to update")
-	case *check:
-		how := "grelot update"
-		if plan.Downgrade {
-			how += " --downgrade"
-		}
-		fmt.Fprintln(r.Stdout, "this client is "+safe(r.Version)+" and the server "+safe(target)+": run "+how+" to install "+safe(target))
-	default:
-		return r.install(ctx, plan)
-	}
-	r.printHookFileNotes()
+	r.out.text(manual)
 	return nil
 }
 
-// updateTarget is the version the server names on GET /api/version, which
-// needs only the config's server, or, when that route names none to this
-// client, on GET /v1/version with the config's token: on its answer, or on
-// the 426 refusing this client, which names the server's version too. Any
-// other answer is named by its status alone.
-func (r *run) updateTarget(ctx context.Context) (string, error) {
-	settings, err := client.LoadSettings(r.ConfigDir)
-	if err != nil {
-		return "", err
+// version is grelot version: what this program is, and what the server is. Every line before
+// the one about the server is this program's own: grelot update passes them on.
+func (r *run) version(ctx context.Context, args []string) error {
+	if _, err := r.parse(r.flags(), args, 0); err != nil {
+		return err
 	}
-	rt, err := client.Transport(r.Lookup)
-	if err != nil {
-		return "", err
-	}
-	target, err := update.Discover(ctx, rt, settings.Server)
-	if !errors.Is(err, update.ErrNotPublic) {
-		return target, err
-	}
-	resp, err := r.serverVersion(ctx)
-	switch {
-	case resp.Version != "" && (resp.Code == http.StatusOK || resp.Code == http.StatusUpgradeRequired):
-		return resp.Version, nil
-	case resp.Code != 0:
-		return "", fmt.Errorf("the server answered %d to GET /v1/version, so grelot update cannot tell its version", resp.Code)
-	}
-	return "", err
-}
-
-// install replaces this binary with plan's target client, through an
-// Updater of this process, then reports it.
-func (r *run) install(ctx context.Context, plan update.Plan) error {
-	exe, err := os.Executable()
+	server, _, err := r.discover(ctx)
+	var keeps *keeping
 	if err == nil {
-		exe, err = filepath.EvalSymlinks(exe)
+		keeps = r.keeping(ctx)
+	}
+	if r.asJSON {
+		says := map[string]any{"client": r.Version, "client_api": wire.Version, "server": server.App, "server_api": server.API}
+		if keeps != nil {
+			says["keeping"] = keeps
+		}
+		return r.outJSON(says)
+	}
+	r.out.say("grelot client %s", r.Version)
+	for _, note := range r.hookFileNotes() {
+		r.out.say("%s", note)
 	}
 	if err != nil {
-		return fmt.Errorf("grelot update cannot find its own binary: %w", err)
-	}
-	rt, err := client.Transport(r.Lookup)
-	if err != nil {
-		return err
-	}
-	return r.installWith(ctx, plan, &update.Updater{
-		Transport: rt, Release: update.Release,
-		LookPath: exec.LookPath, Command: exec.CommandContext, Out: r.Stdout,
-		Exe: exe, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, PID: os.Getpid(),
-		Rename: os.Rename, Now: time.Now,
-	})
-}
-
-// installWith installs plan's target with u, then prints what the new
-// client's grelot version, run with this command's --provider, reports of
-// its own: proof that it runs, and its hook-file notes.
-func (r *run) installWith(ctx context.Context, plan update.Plan, u *update.Updater) error {
-	if err := u.Install(ctx, plan); err != nil {
-		return err
-	}
-	var globals []string
-	if r.providerFlag != "" {
-		globals = []string{"--provider", r.providerFlag}
-	}
-	installed := "grelot " + safe(plan.Target()) + " is installed in place of " + safe(plan.Current)
-	lines, ok := u.Verify(ctx, plan.Target(), globals...)
-	if !ok {
-		fmt.Fprintln(r.Stdout, installed+", but its grelot version did not confirm it: check both with grelot version")
+		r.out.say("grelot server unknown: %s", err)
 		return nil
 	}
-	fmt.Fprintln(r.Stdout, installed)
-	for _, line := range lines {
-		fmt.Fprintln(r.Stdout, line)
+	r.out.say("grelot server %s", server.App)
+	if keeps != nil {
+		r.out.say("%s", keeps)
+	}
+	switch {
+	case server.API != "" && !client.Fits(server.API):
+		r.out.say("The two do not fit together (the API is %s here and %s there): `grelot update`", wire.Version, server.API)
+	case r.Version != server.App && version.SkewOf(r.Version, server.App) != version.InStep:
+		r.out.say("They are of different builds: `grelot update --check` says what to do.")
 	}
 	return nil
 }
 
-// printHookFileNotes prints hookFileLine for each hook file of the
-// detected host, older than its provider file asks for, that ran on this
-// machine within the marks' life; with no host detected, or no client
-// config to read, it prints none. It chooses the host as every command
-// does but reads no token, so a token that would not load hides no note.
-func (r *run) printHookFileNotes() {
-	settings, err := client.LoadSettings(r.ConfigDir)
-	if err != nil {
-		return
+// keeping is how long things stay on the server, by its settings.
+type keeping struct {
+	Message  int64  `json:"message_days"`
+	Everyone int64  `json:"everyone_days"`
+	Work     int64  `json:"work_days"`
+	Record   *int64 `json:"record_days"`
+	Version  int64  `json:"version_days"`
+	Name     int64  `json:"name_hours"`
+	Waits    int64  `json:"name_waits_days"`
+}
+
+func (k *keeping) String() string {
+	record := "for ever"
+	if k.Record != nil {
+		record = "for " + count(int(*k.Record), "day")
 	}
-	p, err := client.Choose(r.Providers, r.providerFlag, settings.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
-	if err != nil {
-		return
+	return fmt.Sprintf("There a message stays for %s after its last word, one to everyone for %s, finished work for %s and its line %s, an older version for %s, and a name for %s without a sign of its agent. One that has ended can come back for %s.",
+		count(int(k.Message), "day"), count(int(k.Everyone), "day"), count(int(k.Work), "day"), record, count(int(k.Version), "day"), count(int(k.Name), "hour"), count(int(k.Waits), "day"))
+}
+
+// keeping asks the server, and gives none when it does not say it, as without a key.
+func (r *run) keeping(ctx context.Context) *keeping {
+	c := get("/api/settings/keeping")
+	c.Passive, c.Timeout = true, askRoot
+	var got struct {
+		Value keeping `json:"value"`
 	}
-	marks := hook.ReadMarks(r.ConfigDir, r.now)
-	for have := range p.Hooks.Version {
-		if marks.Has(markHookFile, hookFileKey(p.Name, have)) {
-			fmt.Fprintln(r.Stdout, hookFileLine(p, have))
+	if _, err := r.ask(ctx, c, &got); err != nil {
+		return nil
+	}
+	return &got.Value
+}
+
+// discover asks the server which version it is, and gives the way on which it was asked.
+func (r *run) discover(ctx context.Context) (server update.Server, rt *http.Transport, err error) {
+	cfg, err := r.settings()
+	if err == nil {
+		rt, err = client.Transport(r.Lookup)
+	}
+	if err == nil {
+		server, err = update.Discover(ctx, rt, cfg.Server)
+	}
+	return server, rt, err
+}
+
+// hookFileNotes says which hook files of this tool are older than the program. They ran on
+// this machine lately.
+func (r *run) hookFileNotes() (notes []string) {
+	if _, err := r.provider(); err != nil {
+		return nil
+	}
+	marks := hook.ReadMarks(r.ConfigDir, r.Now)
+	for have := range r.prov.Hooks.Version {
+		if marks.Has(markHookFile, hookFileKey(r.prov.Name, have)) {
+			notes = append(notes, hookFileLine(r.prov, have))
 		}
 	}
+	return notes
+}
+
+// update is grelot update: it puts the program of the server's version in the place of this
+// one. It runs only when somebody asks for it, and touches no hook file.
+func (r *run) update(ctx context.Context, args []string) error {
+	fs := r.flags()
+	check, downgrade := fs.Bool("check", false, ""), fs.Bool("downgrade", false, "")
+	if _, err := r.parse(fs, args, 0); err != nil {
+		return err
+	}
+	server, rt, err := r.discover(ctx)
+	if err != nil {
+		return err
+	}
+	target := server.App
+	plan, err := update.Decide(r.Version, target, *downgrade)
+	if err != nil {
+		return err
+	}
+	says := []string{fmt.Sprintf("grelot %s fits the server's %s: there is nothing to do.", r.Version, target)}
+	switch {
+	case plan.Installs() && *check:
+		says[0] = fmt.Sprintf("This is grelot %s, and the server is %s: `grelot update` installs that.", r.Version, target)
+	case plan.Installs():
+		more, err := update.Install(ctx, plan, rt, r.providerFlag)
+		if err != nil {
+			return err
+		}
+		says = append([]string{fmt.Sprintf("grelot %s is there in the place of %s.", target, r.Version)}, more...)
+	}
+	if *check || !plan.Installs() {
+		says = append(says, r.hookFileNotes()...)
+	}
+	if r.asJSON {
+		return r.outJSON(map[string]any{"client": r.Version, "server": target, "installed": plan.Installs() && !*check, "says": says})
+	}
+	for _, l := range says {
+		r.out.say("%s", l)
+	}
+	return nil
 }

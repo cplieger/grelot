@@ -22,12 +22,12 @@ func env(kv ...string) func(string) (string, bool) {
 // none, one that extends outer and so is chosen only by name, and one with
 // no session.
 var detectSet = files(
-	"outer", "name: outer\ndetect: {env: [OUTER_SESSION, OUTER_HOME]}\nsession: {env: OUTER_SESSION, process: [outer]}\n",
-	"inner", "name: inner\ndetect: {env: [INNER_THREAD, INNER_HOME]}\nsession: {env: INNER_THREAD, process: [inner, inner.exe]}\n",
-	"plain", "name: plain\ndetect: {env: [PLAIN_ID, PLAIN_HOME]}\nsession: {env: PLAIN_ID}\n",
-	"variant", "name: variant\nextends: outer\n",
-	"doorless", "name: doorless\ndetect: {env: [DOORLESS_ID]}\n",
-	"twin", "name: twin\ndetect: {env: [TWIN_ID, TWIN_HOME]}\nsession: {env: TWIN_ID, process: [outer]}\n",
+	"outer", `{"name": "outer", "detect": {"env": ["OUTER_SESSION", "OUTER_HOME"]}, "session": {"env": "OUTER_SESSION", "process": ["outer"]}}`,
+	"inner", `{"name": "inner", "detect": {"env": ["INNER_THREAD", "INNER_HOME"]}, "session": {"env": "INNER_THREAD", "process": ["inner", "inner.exe"]}}`,
+	"plain", `{"name": "plain", "detect": {"env": ["PLAIN_ID", "PLAIN_HOME"]}, "session": {"env": "PLAIN_ID"}}`,
+	"variant", `{"name": "variant", "extends": "outer"}`,
+	"doorless", `{"name": "doorless", "detect": {"env": ["DOORLESS_ID"]}}`,
+	"twin", `{"name": "twin", "detect": {"env": ["TWIN_ID", "TWIN_HOME"]}, "session": {"env": "TWIN_ID", "process": ["outer"]}}`,
 )
 
 func TestDetect(t *testing.T) {
@@ -88,7 +88,7 @@ func TestDetectRefuses(t *testing.T) {
 				t.Errorf("matched = %v, want %v", de.Matched, c.matched)
 			}
 			msg := err.Error()
-			for _, w := range append([]string{"--provider <name>", "provider: <name>"}, c.matched...) {
+			for _, w := range append([]string{"--provider <name>", `"provider": "<name>"`}, c.matched...) {
 				if !strings.Contains(msg, w) {
 					t.Errorf("line %q lacks %q", msg, w)
 				}
@@ -96,7 +96,7 @@ func TestDetectRefuses(t *testing.T) {
 		})
 	}
 	t.Run("an invalid file is named beside none matched", func(t *testing.T) {
-		broken := files("zeta", "name: zeta\ndetect: {env: [ZETA_ID]}\ncolour: red\n", "alpha", "name: alpha\nsurprise: 1\n")
+		broken := files("zeta", `{"name": "zeta", "detect": {"env": ["ZETA_ID"]}, "colour": "red"}`, "alpha", `{"name": "alpha", "surprise": 1}`)
 		_, err := mustSet(t, detectSet, broken).Detect("", env("ZETA_ID", "z"), nil)
 		de, ok := errors.AsType[*DetectError](err)
 		if !ok {
@@ -113,7 +113,7 @@ func TestDetectRefuses(t *testing.T) {
 		}
 	})
 	t.Run("one invalid file is named in the singular", func(t *testing.T) {
-		broken := files("alpha", "name: alpha\nsurprise: 1\n")
+		broken := files("alpha", `{"name": "alpha", "surprise": 1}`)
 		_, err := mustSet(t, detectSet, broken).Detect("", env("ZETA_ID", "z"), nil)
 		msg := err.Error()
 		for _, w := range []string{"; provider alpha invalid", "grelot provider check on its file"} {

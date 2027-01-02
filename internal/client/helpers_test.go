@@ -4,14 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
-
-	"github.com/cplieger/grelot/internal/provider"
 )
-
-// tokenKey is the server's token variable, whose file form is
-// EnvTokenFile; the client never reads it.
-const tokenKey = "GRELOT_TOKEN"
 
 // env is a lookup over kv pairs.
 func env(kv ...string) func(string) (string, bool) {
@@ -24,8 +17,6 @@ func env(kv ...string) func(string) (string, bool) {
 		return v, ok
 	}
 }
-
-func noHostname() (string, error) { return "", os.ErrNotExist }
 
 // writeConfig writes content as the client config under a fresh config dir
 // with mode, and returns the dir.
@@ -43,18 +34,4 @@ func writeConfig(t *testing.T, content string, mode os.FileMode) string {
 		t.Fatal(err)
 	}
 	return dir
-}
-
-// providerSet loads name, content pairs as one provider layer.
-func providerSet(t *testing.T, kv ...string) *provider.Set {
-	t.Helper()
-	fsys := fstest.MapFS{}
-	for i := 0; i+1 < len(kv); i += 2 {
-		fsys[kv[i]+".yaml"] = &fstest.MapFile{Data: []byte(kv[i+1])}
-	}
-	s, err := provider.LoadSet(fsys)
-	if err != nil {
-		t.Fatalf("LoadSet: %v", err)
-	}
-	return s
 }

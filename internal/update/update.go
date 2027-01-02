@@ -1,8 +1,7 @@
 // Package update replaces the running grelot client with the client of
-// the version its server names, for grelot update: from the release's
-// binary and checksum, or, when the version has no binary for this
-// system, with go install. It prints only text it writes itself, naming a
-// network failure by its class, and the installed client's local lines.
+// the version its server names, for grelot update: the finished program of
+// the version's page, once its checksum is right. Its errors hold only text
+// of its own, naming a network failure by its class.
 package update
 
 import (
@@ -19,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,75 +44,63 @@ const (
 	// staleLock is when a Windows update lock is taken as left behind by
 	// an update that died.
 	staleLock = 10 * time.Minute
+	moveTries = 10
 )
+
+// movePause is how long an update waits before it moves a file once more.
+var movePause = 500 * time.Millisecond
 
 // Release is where the client binaries of a release tag are published:
 // <Release><tag>/<asset>, and <asset>.sha256 beside each.
 const Release = "https://github.com/cplieger/grelot/releases/download/"
 
+// page is where a person sees what a version has.
+const page = "https://github.com/cplieger/grelot/releases/tag/"
+
 // releaseHosts are the hosts GitHub redirects a release download to.
 var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
-// ErrNotPublic is a server whose GET /api/version answers this caller no
-// version: one from before the route answers 404, and one whose limit this
-// caller's address has spent answers 429, which every client behind one
-// proxy shares. Its GET /v1/version, sent with the token, names it.
-var ErrNotPublic = errors.New("the server's GET /api/version named no version to this client")
-
-// errNoAsset is a version whose release has no client binary for this
-// system: every dev tag.
+// errNoAsset is a file that the version's page does not have.
 var errNoAsset = errors.New("no client binary")
 
-// Discover asks server's GET /api/version, which takes no token, through
-// rt, following no redirect: the version the server names.
-func Discover(ctx context.Context, rt http.RoundTripper, server string) (string, error) {
+// Server is what a server says of itself.
+type Server struct {
+	App string `json:"app"` // its version
+	API string `json:"api"`
+}
+
+// Discover asks a server which version it is. That takes no token, and follows no redirect.
+func Discover(ctx context.Context, rt http.RoundTripper, server string) (says Server, err error) {
 	ctx, cancel := context.WithTimeout(ctx, discoverTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server+"/api/version", http.NoBody)
 	if err != nil {
-		return "", err
+		return says, err
 	}
 	c := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("grelot update could not reach the server %s: %s", server, client.Failure(ctx, err))
+		return says, fmt.Errorf("the server %s cannot be reached: %s", server, client.Failure(ctx, err))
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound, http.StatusTooManyRequests:
-		return "", ErrNotPublic
-	default:
-		return "", fmt.Errorf("the server answered %d to GET /api/version", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		return says, fmt.Errorf("the server answered %d when it was asked for its version", resp.StatusCode)
 	}
-	var body struct {
-		Version string `json:"version"`
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionBody+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionBody))
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("grelot update could not read the answer to GET /api/version: %s", client.Failure(ctx, err))
-	case len(data) > maxVersionBody:
-		return "", fmt.Errorf("the server's answer to GET /api/version is over %d bytes", maxVersionBody)
-	case json.Unmarshal(data, &body) != nil || body.Version == "":
-		return "", errors.New("the server's answer to GET /api/version names no version")
+		return says, fmt.Errorf("the server's version cannot be read: %s", client.Failure(ctx, err))
+	case json.Unmarshal(data, &says) != nil || says.App == "":
+		return says, errors.New("the server does not say which version it is")
 	}
-	return body.Version, nil
+	return says, nil
 }
 
-// Plan is what update does for a client of version Current against the
-// server's version, Target. Only Decide makes one that installs.
+// Plan is what update does. Only Decide makes one that installs.
 type Plan struct {
-	Current string
-	target  string
-	// Downgrade is an install that needs --downgrade: Target is older
-	// than Current, or Current cannot be ordered against it.
-	Downgrade bool
-	install   bool
+	target  string // the server's version
+	install bool
 }
-
-// Target is the server's version, the one Install puts in place.
-func (p Plan) Target() string { return p.target }
 
 // Installs reports whether the plan replaces the client: false when the
 // two are in step.
@@ -127,7 +115,7 @@ func Decide(current, target string, downgrade bool) (Plan, error) {
 	if _, ok := version.Parse(target); !ok {
 		return Plan{}, errors.New("the server's version is not a release tag, so it names no client to install: install the client built from the same source as the server, then check both with grelot version")
 	}
-	p := Plan{Current: current, target: target}
+	p := Plan{target: target}
 	switch version.SkewOf(current, target) {
 	case version.InStep:
 		return p, nil
@@ -136,12 +124,10 @@ func Decide(current, target string, downgrade bool) (Plan, error) {
 		if !downgrade {
 			return Plan{}, fmt.Errorf("the server's %s is older than this client's %s: run grelot update --downgrade to install it", target, current)
 		}
-		p.Downgrade = true
 	case version.Unordered:
 		if !downgrade {
 			return Plan{}, fmt.Errorf("this client is %s, which grelot cannot order against the server's %s: run grelot update --downgrade to install %s anyway", current, target, target)
 		}
-		p.Downgrade = true
 	}
 	p.install = true
 	return p, nil
@@ -155,19 +141,35 @@ type Updater struct {
 	// Transport carries the release downloads, which follow redirects
 	// only to releaseHosts.
 	Transport http.RoundTripper
-	// LookPath and Command find and run go, and run the installed client.
-	LookPath func(file string) (string, error)
-	Command  func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// Command runs the new client.
+	Command func(ctx context.Context, name string, args ...string) *exec.Cmd
 	// Rename moves a file, os.Rename outside tests.
 	Rename func(oldpath, newpath string) error
 	Now    func() time.Time
-	Out    io.Writer
+	// Provider is the tool that somebody has chosen for this command, "" for the one that is found.
+	Provider string
 	// Release is the download prefix, the Release constant outside tests.
 	Release string
 	// Exe is the running client's resolved path; GOOS and GOARCH name its
 	// system, the release binary it takes, and PID the process.
 	Exe, GOOS, GOARCH string
 	PID               int
+}
+
+// Install puts a plan's program in the place of the one that runs, as [Updater.Install] says.
+func Install(ctx context.Context, plan Plan, rt http.RoundTripper, provider string) (says []string, err error) {
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("grelot cannot find its own program: %w", err)
+	}
+	u := Updater{
+		Transport: rt, Release: Release, Command: exec.CommandContext, Rename: os.Rename, Now: time.Now, Provider: provider,
+		Exe: exe, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, PID: os.Getpid(),
+	}
+	return u.Install(ctx, plan)
 }
 
 // redirectError is a redirect a download refuses. It names nothing of the
@@ -201,82 +203,84 @@ func (u *Updater) program(name string) string {
 	return name
 }
 
-// Install puts plan's target client in place of Exe: the release's binary
-// when it has one for this system, else a go install of it when go is on
-// PATH. A failure leaves Exe as it was, but for the Windows restore
-// failure, which names the file to put back.
-func (u *Updater) Install(ctx context.Context, plan Plan) error {
+// Install puts plan's target client in place of Exe: the version's binary for this system. The new program runs once before
+// that, and what it says of its own is returned. A failure leaves Exe as it was, but for the
+// Windows restore failure, which names the file to put back.
+func (u *Updater) Install(ctx context.Context, plan Plan) (says []string, err error) {
 	if !plan.Installs() {
-		return errors.New("grelot update has nothing to install")
+		return nil, errors.New("there is nothing to install")
 	}
 	staged, err := u.download(ctx, plan.target)
 	if errors.Is(err, errNoAsset) {
-		staged, err = u.goInstall(ctx, plan.target)
+		err = fmt.Errorf("grelot %s has no client binary for %s/%s, so nothing was changed: %s%s shows what there is", plan.target, u.GOOS, u.GOARCH, page, plan.target)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if u.GOOS == windows {
-		return u.replaceAside(staged)
+	says, err = u.try(ctx, staged, plan.target)
+	switch {
+	case err != nil:
+		_ = os.Remove(staged)
+		return nil, fmt.Errorf("the new grelot %s does not run on this machine (%w), so the old one stays", plan.target, err)
+	case u.GOOS == windows:
+		return says, u.replaceAside(staged)
 	}
 	if err := u.Rename(staged, u.Exe); err != nil {
 		_ = os.Remove(staged)
-		return fmt.Errorf("grelot update could not replace %s: %w", u.Exe, err)
+		return nil, fmt.Errorf("%s cannot be replaced: %w", u.Exe, err)
 	}
 	syncDir(filepath.Dir(u.Exe))
-	return nil
+	return says, nil
 }
 
 // serverLine starts the first line grelot version prints from the server's
 // answer; every line before it is the client's own.
 const serverLine = "grelot server "
 
-// Verify runs the installed client's grelot version, with globals before
-// the verb, and answers its local lines, each made safe: those between its
-// first line and its first serverLine, the hook-file notes of the new
-// client's own provider files. No line from the server's on is answered,
-// and a client that prints none, such as one from before hook-file
-// versions, answers no lines. ok is false when the client does not run,
-// its first line is not grelot client <target>, or its output passes
-// maxReport before a serverLine.
-func (u *Updater) Verify(ctx context.Context, target string, globals ...string) (lines []string, ok bool) {
+// try runs a new program's grelot version before it takes the place of the old one. It
+// returns what the program says of its own, between its first line and the one about the
+// server, each line made safe.
+func (u *Updater) try(ctx context.Context, program, target string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, verifyTimeout)
 	defer cancel()
 	out := &cappedBuffer{max: maxReport}
-	cmd := u.Command(ctx, u.Exe, slices.Concat(globals, []string{"version"})...)
+	args := []string{"version"}
+	if u.Provider != "" {
+		args = []string{"--provider", u.Provider, "version"}
+	}
+	cmd := u.Command(ctx, program, args...)
 	cmd.Stdout = out
 	cmd.WaitDelay = waitDelay
-	if cmd.Run() != nil {
-		return nil, false
+	if err := cmd.Run(); err != nil {
+		return nil, err
 	}
 	first, rest, _ := strings.Cut(string(out.data), "\n")
-	if first != "grelot client "+target {
-		return nil, false
+	if strings.TrimSpace(first) != "grelot client "+target {
+		return nil, errors.New("it says that it is another version")
 	}
-	local, _, found := strings.Cut("\n"+rest, "\n"+serverLine)
-	if !found {
-		return nil, !out.dropped
+	own, _, whole := strings.Cut("\n"+rest, "\n"+serverLine)
+	if !whole {
+		return nil, nil
 	}
-	lines = strings.Split(local, "\n")[1:]
-	for i, line := range lines {
-		lines[i] = safetext.Line(line)
+	var says []string
+	for l := range strings.Lines(own) {
+		if l = safetext.Line(strings.TrimSpace(l)); l != "" {
+			says = append(says, l)
+		}
 	}
-	return lines, true
+	return says, nil
 }
 
-// cappedBuffer keeps the first max bytes written to it and drops the rest,
-// noting that it did. It takes every write whole, so the child never sees
-// one fail.
+// cappedBuffer keeps the first max bytes written to it and drops the rest. It takes every
+// write whole, so the child never sees one fail.
 type cappedBuffer struct {
-	data    []byte
-	max     int
-	dropped bool
+	data []byte
+	max  int
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	room := max(b.max-len(b.data), 0)
 	b.data = append(b.data, p[:min(room, len(p))]...)
-	b.dropped = b.dropped || len(p) > room
 	return len(p), nil
 }
 
@@ -368,50 +372,15 @@ func parseSum(data []byte, asset string) (string, error) {
 	return string(m[1]), nil
 }
 
-// goInstall builds target's client with go install into a fresh folder
-// and stages it; with no go on PATH it answers the line to run instead.
-// go builds for its own system, as the user's own go install would, and
-// relays its module proxy's words, so its output is never printed.
-func (u *Updater) goInstall(ctx context.Context, target string) (string, error) {
-	pkg := version.Package(target)
-	what := fmt.Sprintf("grelot %s has no client binary for %s/%s", target, u.GOOS, u.GOARCH)
-	goPath, err := u.LookPath("go")
-	if err != nil {
-		return "", fmt.Errorf("%s and go is not on PATH; with Go installed, run: go install %s", what, pkg)
-	}
-	fmt.Fprintf(u.Out, "%s; building it with go install %s\n", what, pkg)
-	bin, err := os.MkdirTemp("", "grelot-update-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(bin)
-	cmd := u.Command(ctx, goPath, "install", pkg)
-	cmd.Env = append(os.Environ(), "GOBIN="+bin)
-	cmd.WaitDelay = waitDelay
-	if rerr := cmd.Run(); rerr != nil {
-		return "", fmt.Errorf("go install %s failed (%w); nothing was changed: run go install %s yourself to see why", pkg, rerr, pkg)
-	}
-	name := u.program("grelot")
-	src, err := os.Open(filepath.Join(bin, name))
-	if err != nil {
-		return "", fmt.Errorf("go install %s left no %s: %w", pkg, name, err)
-	}
-	defer src.Close()
-	return u.stage(func(f io.Writer) error {
-		_, err := io.Copy(f, src)
-		return err
-	})
-}
-
-// stage writes what fill writes into the new file .<exe>.update-<pid>
-// beside Exe, then gives it the running binary's mode and syncs it; the
+// stage writes what fill writes into the new file .update-<pid>-<exe>
+// beside Exe, whose name still ends as a program's does, then gives it the running binary's mode and syncs it; the
 // file is removed when any step fails.
 func (u *Updater) stage(fill func(io.Writer) error) (string, error) {
 	info, err := os.Stat(u.Exe)
 	if err != nil {
 		return "", err
 	}
-	staged := filepath.Join(filepath.Dir(u.Exe), "."+filepath.Base(u.Exe)+".update-"+strconv.Itoa(u.PID))
+	staged := filepath.Join(filepath.Dir(u.Exe), ".update-"+strconv.Itoa(u.PID)+"-"+filepath.Base(u.Exe))
 	f, err := os.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("grelot update could not write beside %s: %w", u.Exe, err)
@@ -444,21 +413,35 @@ func (u *Updater) replaceAside(staged string) error {
 		return err
 	}
 	defer release()
-	removeAsides(dir, name)
 	aside := filepath.Join(dir, name+".old-"+strconv.Itoa(u.PID)+"-"+strconv.FormatInt(u.Now().UnixNano(), 10))
-	if aerr := u.Rename(u.Exe, aside); aerr != nil {
+	if aerr := u.move(u.Exe, aside); aerr != nil {
 		_ = os.Remove(staged)
 		return fmt.Errorf("grelot update could not move %s aside: %w", u.Exe, aerr)
 	}
-	err = u.Rename(staged, u.Exe)
+	err = u.move(staged, u.Exe)
 	if err == nil {
+		removeAsides(dir, name) // no sooner: one of them can be the only program that is left
 		return nil
 	}
 	_ = os.Remove(staged)
-	if rerr := u.Rename(aside, u.Exe); rerr != nil {
+	if rerr := u.move(aside, u.Exe); rerr != nil {
 		return fmt.Errorf("grelot update could not put the new client in place (%w) nor the old one back (%w): the old client is %s; restore it with Move-Item -LiteralPath %s -Destination %s", err, rerr, aside, psQuote(aside), psQuote(u.Exe))
 	}
 	return fmt.Errorf("grelot update could not put the new client in place: %w; the old one is back", err)
+}
+
+// move renames a file, and tries for some seconds: a scanner can still hold a program that
+// has just run.
+func (u *Updater) move(from, to string) (err error) {
+	for n := range moveTries {
+		if n > 0 {
+			time.Sleep(movePause)
+		}
+		if err = u.Rename(from, to); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 // psQuote is s as a PowerShell literal string: each of PowerShell's

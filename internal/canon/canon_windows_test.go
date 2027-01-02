@@ -8,7 +8,7 @@ import (
 
 func TestPath_bothFormsOnWindows(t *testing.T) {
 	isolateGit(t)
-	r := New("/workspace", nil, nil)
+	r := New("/workspace", nil)
 	loc, err := r.Path(t.Context(), "/workspace/tool/x.go")
 	if err != nil || loc.Canonical != "/workspace/tool/x.go" {
 		t.Errorf("grelot form: got %q, %v; want /workspace/tool/x.go", loc.Canonical, err)

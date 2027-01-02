@@ -1,592 +1,188 @@
 //go:build linux
 
-package store
+package store_test
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
 )
 
-func sess(n string) string { return "kiro-cli:session-" + n }
-
-// keepFields is a post's identity fields, every one "no change".
-func keepFields() Fields {
-	return Fields{Name: NoChange, Description: NoChange, Paths: []string{NoChange}}
-}
-
-func posting(session string, to Target) Posting {
-	return Posting{Caller: Caller{Session: session}, To: to, Subject: "Start: one-engine refactor", Body: "body", Fields: keepFields()}
-}
-
-func mustPost(t *testing.T, s *Store, p Posting) Posted {
-	t.Helper()
-	got, _, err := s.Post(t.Context(), Keyed{}, &p)
-	if err != nil {
-		t.Fatalf("Post(%s, %+v): %v", p.Caller.Session, p.To, err)
-	}
-	return got
-}
-
-// regAt registers name from its own session in envA on paths.
-func regAt(t *testing.T, s *Store, name string, paths ...string) Identity {
-	t.Helper()
-	return mustRegister(t, s, registration(sess(name), name, envA(), paths...))
-}
-
-// deliveriesTo lists identity id's delivery rows in seq order, leaving out
-// the join and left cards that registrations beside it write.
-func deliveriesTo(t *testing.T, s *Store, id uint64) []deliveryRow {
-	t.Helper()
-	var out []deliveryRow
-	for _, d := range allDeliveriesTo(t, s, id) {
-		if d.Kind != kindJoin && d.Kind != kindLeft {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
-// allDeliveriesTo lists identity id's delivery rows in seq order.
-func allDeliveriesTo(t *testing.T, s *Store, id uint64) []deliveryRow {
-	t.Helper()
-	var out []deliveryRow
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
-		return s.t.deliveries.table.Scan(r, bolttable.Range{Prefix: be64(id)}, func(_ []byte, d *deliveryRow) (bool, error) {
-			out = append(out, *d)
-			return true, nil
-		})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func findMessage(t *testing.T, s *Store, id uint64) (messageRow, bool) {
-	t.Helper()
-	var out messageRow
-	var found bool
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
-		return s.t.messages.table.Scan(r, bolttable.Range{}, func(_ []byte, m *messageRow) (bool, error) {
-			if m.ID == id {
-				out, found = *m, true
-			}
-			return !found, nil
-		})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return out, found
-}
-
-func findThread(t *testing.T, s *Store, id uint64) (threadRow, bool) {
-	t.Helper()
-	var out threadRow
-	var found bool
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
-		var err error
-		out, found, err = s.t.threads.table.Get(r, id)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return out, found
-}
-
-func TestOpen_createsTheServerThreadsOnce(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "grelot.db")
-	for range 2 {
-		s, err := Open(path, &Options{Now: func() time.Time { return testNow }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		byKind := map[string][]threadRow{}
-		if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
-			return s.t.threads.table.Scan(r, bolttable.Range{}, func(_ uint64, v *threadRow) (bool, error) {
-				byKind[v.Kind] = append(byKind[v.Kind], *v)
-				return true, nil
-			})
-		}); err != nil {
-			t.Fatal(err)
-		}
-		for _, kind := range []string{kindAnnounce, kindCards} {
-			ths := byKind[kind]
-			if len(ths) != 1 {
-				t.Fatalf("%d %s threads, want 1", len(ths), kind)
-			}
-			if !ths[0].Lease.Expires.IsZero() {
-				t.Errorf("%s thread expires %v, want never", kind, ths[0].Lease.Expires)
-			}
-		}
-		if err := s.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestPost_announcementReachesEveryLiveAndDormantIdentityButTheSender(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	a := regAt(t, s, "alpha")
-	b := regAt(t, s, "bravo")
-	rc := registration(sess("charlie"), "charlie", envA())
-	rc.TTL = 15 * time.Minute
-	c := mustRegister(t, s, rc)
-	d := regAt(t, s, "delta")
-	editIdentity(t, s, d.ID, func(r *identityRow) {
-		r.State, r.DormantSince, r.Lease = stateDormant, testNow, lease{Expires: testNow.Add(time.Minute)}
-	})
-	// charlie is past its expiry and delta past its purge; no sweep ran.
-	clk.advance(20 * time.Minute)
-	got := mustPost(t, s, posting(sess("alpha"), Target{Announce: true}))
-	if got.Delivered != 2 {
-		t.Errorf("delivered %d, want 2 (bravo and the dormant charlie)", got.Delivered)
-	}
-	if st := getIdentity(t, s, c.ID).State; st != stateDormant {
-		t.Errorf("charlie is %s at the post, want dormant", st)
-	}
-	wantExpiry := clk.now().Add(7 * 24 * time.Hour)
-	for _, id := range []uint64{b.ID, c.ID} {
-		ds := deliveriesTo(t, s, id)
-		if len(ds) != 1 {
-			t.Fatalf("identity %d has %d deliveries, want 1", id, len(ds))
-		}
-		dv := ds[0]
-		if dv.Kind != kindAnnounce || dv.Message != got.Message || dv.Thread != got.Thread || dv.Sender != a.ID {
-			t.Errorf("delivery %+v, want an announcement of message %d in thread %d from %d", dv, got.Message, got.Thread, a.ID)
-		}
-		if !dv.Lease.Expires.Equal(wantExpiry) {
-			t.Errorf("delivery expires %v, want its message's, 7 days on: %v", dv.Lease.Expires, wantExpiry)
-		}
-	}
-	if ds := deliveriesTo(t, s, a.ID); len(ds) != 0 {
-		t.Errorf("the sender got %d deliveries of its own post", len(ds))
-	}
-	if ds := deliveriesTo(t, s, d.ID); len(ds) != 0 {
-		t.Errorf("a purged identity got %d deliveries", len(ds))
-	}
-	msg, found := findMessage(t, s, got.Message)
-	if !found || !msg.Lease.Expires.Equal(wantExpiry) {
-		t.Errorf("message found %v expires %v, want %v", found, msg.Lease.Expires, wantExpiry)
-	}
-	th, _ := findThread(t, s, got.Thread)
-	if th.Kind != kindAnnounce || !th.Lease.Expires.IsZero() {
-		t.Errorf("thread kind %q expires %v, want the announcements, never expiring", th.Kind, th.Lease.Expires)
-	}
-}
-
-func TestPost_pathReachesWorkPathsAtOrAboveItOnce(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	const p = "/workspace/marotte"
-	a := regAt(t, s, "alpha", "/workspace")
-	b := regAt(t, s, "bravo", p)
-	c := regAt(t, s, "charlie", "/workspace")
-	d := regAt(t, s, "delta", p+"/web")
-	e := regAt(t, s, "echo", "/workspace/marotte-old")
-	f := regAt(t, s, "foxtrot", "/workspace", p)
-	got := mustPost(t, s, posting(sess("alpha"), Target{Path: p}))
-	if got.Delivered != 3 {
-		t.Errorf("delivered %d, want 3", got.Delivered)
-	}
-	for id, label := range map[uint64]string{b.ID: p, c.ID: "/workspace", f.ID: p} {
-		ds := deliveriesTo(t, s, id)
-		if len(ds) != 1 {
-			t.Errorf("identity %d has %d deliveries, want 1", id, len(ds))
-			continue
-		}
-		if ds[0].Kind != kindPath || ds[0].Path != label || ds[0].Thread != got.Thread {
-			t.Errorf("identity %d: kind %q via %q in thread %d, want path via %q in %d", id, ds[0].Kind, ds[0].Path, ds[0].Thread, label, got.Thread)
-		}
-	}
-	for name, id := range map[string]uint64{"the sender": a.ID, "a subpath": d.ID, "a name prefix": e.ID} {
-		if ds := deliveriesTo(t, s, id); len(ds) != 0 {
-			t.Errorf("%s got %d deliveries", name, len(ds))
-		}
-	}
-	if th, _ := findThread(t, s, got.Thread); th.Kind != kindPath || th.Path != p {
-		t.Errorf("thread kind %q path %q, want a path thread at %s", th.Kind, th.Path, p)
-	}
-}
-
-func TestPost_followCoversItsPathAndTheThreadsUnderIt(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	const p = "/workspace/marotte/web"
-	regAt(t, s, "alpha", repoGrelot)
-	b := regAt(t, s, "bravo", "/workspace/marotte")
-	c := regAt(t, s, "charlie", repoGrelot)
-	d := regAt(t, s, "delta", repoGrelot)
-	e := regAt(t, s, "echo", repoGrelot)
-	f := regAt(t, s, "foxtrot", repoGrelot)
-	for id, follows := range map[uint64][]string{b.ID: {p}, c.ID: {p + "/sub"}, d.ID: {"/workspace/marotte"}, e.ID: {p}, f.ID: {"/workspace/marot"}} {
-		editIdentity(t, s, id, func(r *identityRow) { r.Follows = follows })
-	}
-	got := mustPost(t, s, posting(sess("alpha"), Target{Path: p}))
-	if got.Delivered != 3 {
-		t.Errorf("delivered %d, want 3", got.Delivered)
-	}
-	for id, via := range map[uint64]string{b.ID: p, e.ID: p, d.ID: "/workspace/marotte"} {
-		ds := deliveriesTo(t, s, id)
-		if len(ds) != 1 || ds[0].Path != via {
-			t.Errorf("identity %d: %+v, want one delivery labelled with the followed %s", id, ds, via)
-		}
-	}
-	for name, id := range map[string]uint64{"a subpath's follower": c.ID, "a name-prefix sibling's follower": f.ID} {
-		if ds := deliveriesTo(t, s, id); len(ds) != 0 {
-			t.Errorf("%s got %d deliveries", name, len(ds))
-		}
-	}
-}
-
-func TestPost_inAPathThreadFollowsNothingAndSaysHowRepliesArrive(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	const p = "/workspace/my notes"
-	a := regAt(t, s, "alpha", repoGrelot)
-	regAt(t, s, "bravo", p)
-	got := mustPost(t, s, posting(sess("alpha"), Target{Path: p}))
-	want := "you do not follow " + p + ": a reply reaches you only when it opens with '@alpha'; to get every post there, run grelot follow '" + p + "'"
-	if !slices.Contains(got.Notices, want) {
-		t.Errorf("notices %q, want %q among them", got.Notices, want)
-	}
-	if f := getIdentity(t, s, a.ID).Follows; len(f) != 0 {
-		t.Errorf("follows %v, want none", f)
-	}
-	mustPost(t, s, posting(sess("bravo"), Target{Path: p}))
-	reply := mustPost(t, s, addressed("bravo", p, "@alpha: yes"))
-	ds := deliveriesTo(t, s, a.ID)
-	if len(ds) != 1 || ds[0].Message != reply.Message || ds[0].Quiet {
-		t.Errorf("the poster's deliveries %+v, want only the reply naming it, %d, waking", ds, reply.Message)
-	}
-	own := mustPost(t, s, posting(sess("bravo"), Target{Path: p}))
-	if slices.ContainsFunc(own.Notices, func(n string) bool { return strings.HasPrefix(n, "you do not follow") }) {
-		t.Errorf("notices %q, want no follow line for a thread its work path reaches", own.Notices)
-	}
-}
-
-func TestPost_directThreadIsOneForBothDirections(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	a := regAt(t, s, "alpha")
-	b := regAt(t, s, "bravo")
-	c := regAt(t, s, "charlie")
-	ab := mustPost(t, s, posting(sess("alpha"), Target{Agent: "bravo"}))
-	ba := mustPost(t, s, posting(sess("bravo"), Target{Agent: "alpha"}))
-	toC := posting(sess("alpha"), Target{Agent: "charlie"})
-	toC.Subject = "another subject"
-	ac := mustPost(t, s, toC)
-	if ab.Thread != ba.Thread {
-		t.Errorf("A to B in thread %d, B to A in %d, want one thread", ab.Thread, ba.Thread)
-	}
-	if ac.Thread == ab.Thread {
-		t.Error("A to C shares A and B's thread")
-	}
-	for _, p := range []Posted{ab, ba, ac} {
-		if p.Delivered != 1 || len(p.Notices) != 0 {
-			t.Errorf("delivered %d notices %q, want 1 and none", p.Delivered, p.Notices)
-		}
-	}
-	for id, msg := range map[uint64]uint64{a.ID: ba.Message, b.ID: ab.Message, c.ID: ac.Message} {
-		ds := deliveriesTo(t, s, id)
-		if len(ds) != 1 || ds[0].Kind != kindDirect || ds[0].Message != msg {
-			t.Errorf("identity %d: %+v, want the one direct message %d", id, ds, msg)
-		}
-	}
-	if th, _ := findThread(t, s, ab.Thread); th.Kind != kindDirect {
-		t.Errorf("thread kind %q, want direct", th.Kind)
-	}
-	p := posting(sess("alpha"), Target{Agent: "zulu"})
-	_, _, err := s.Post(t.Context(), Keyed{}, &p)
-	wantRefusal(t, err, KindNotFound, "", "no identity zulu")
-	p = posting(sess("alpha"), Target{Agent: "alpha"})
-	_, _, err = s.Post(t.Context(), Keyed{}, &p)
-	wantRefusal(t, err, KindInvalid, "", "yourself")
-}
-
-func TestPost_dormantRecipientGetsItsMessagesAndTheSenderIsTold(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	regAt(t, s, "alpha", repoGrelot)
-	rb := registration(sessB, "bravo", envA(), "/workspace/marotte")
-	rb.TTL = 15 * time.Minute
-	b := mustRegister(t, s, rb)
-	clk.advance(20 * time.Minute)
-	mustSweep(t, s)
-	direct := mustPost(t, s, posting(sess("alpha"), Target{Agent: "bravo"}))
-	want := "@bravo is dormant since 2026-11-04 05:54 UTC; it gets this if it revives before 2026-11-07 05:54 UTC"
-	if direct.Delivered != 1 || !slices.Equal(direct.Notices, []string{want}) {
-		t.Errorf("delivered %d notices %q, want 1 and %q", direct.Delivered, direct.Notices, want)
-	}
-	mustPost(t, s, posting(sess("alpha"), Target{Path: "/workspace/marotte"}))
-	mustPost(t, s, posting(sess("alpha"), Target{Announce: true}))
-	var kinds []string
-	for _, d := range deliveriesTo(t, s, b.ID) {
-		kinds = append(kinds, d.Kind)
-	}
-	if !slices.Equal(kinds, []string{kindDirect, kindPath, kindAnnounce}) {
-		t.Errorf("the dormant identity got %v, want direct, path and announce", kinds)
-	}
-	w := envA()
-	got, _, err := s.Revive(t.Context(), Keyed{}, &Revival{Session: sessB, Where: &w, TTL: time.Hour})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Unread != 3 {
-		t.Errorf("unread after the revive %d, want the 3 posted while dormant", got.Unread)
-	}
-}
-
-func TestPost_countsRecipientsBySharedEnvironment(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	mine := Where{Machine: dmi("1"), Environment: hex32("a"), Checkouts: []Checkout{co(repoSubflux, "c")}}
-	mustRegister(t, s, registration(sess("alpha"), "alpha", mine))
-	for name, w := range map[string]Where{
-		"same-checkout":   mine,
-		"other-checkout":  {Machine: dmi("1"), Environment: hex32("a"), Checkouts: []Checkout{co(repoSubflux, "d")}},
-		"other-env":       {Machine: dmi("1"), Environment: hex32("b")},
-		"other-machine":   {Machine: dmi("2"), Environment: hex32("a")},
-		"unknown-machine": {},
-	} {
-		mustRegister(t, s, registration(sess(name), name, w))
-	}
-	got := mustPost(t, s, posting(sess("alpha"), Target{Announce: true}))
-	if got.Delivered != 5 || got.SameEnvironment != 2 || got.Other != 3 {
-		t.Errorf("delivered %d: %d same environment, %d other; want 5: 2 and 3", got.Delivered, got.SameEnvironment, got.Other)
-	}
-}
-
-func TestPost_messageKeepsTheSendersWhereAsItStoodAtThePost(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	a := regAt(t, s, "alpha")
-	regAt(t, s, "bravo")
-	atPost := Where{Machine: dmi("1"), Environment: hex32("a"), Checkouts: []Checkout{co(repoGrelot, "e")}}
-	p := posting(sess("alpha"), Target{Announce: true})
-	p.Fields.Paths, p.Where = []string{repoGrelot}, &atPost
-	p.Subject, p.Body = "For subflux: bolttable renames Scan", "the body\nin markdown"
-	got := mustPost(t, s, p)
-	check := func(when string) {
-		t.Helper()
-		m, found := findMessage(t, s, got.Message)
-		if !found {
-			t.Fatalf("%s: message %d not found", when, got.Message)
-		}
-		if m.Where.Machine != atPost.Machine || m.Where.Environment != atPost.Environment || !slices.Equal(m.Where.Checkouts, atPost.Checkouts) {
-			t.Errorf("%s: stored where %+v, want the one sent with the post %+v", when, m.Where, atPost)
-		}
-		if m.Sender != a.ID || m.SenderName != "alpha" || m.Host != "host-a/app" || m.OS != "linux" || m.Arch != "amd64" {
-			t.Errorf("%s: sender %d %q %q %s/%s, want alpha's labels", when, m.Sender, m.SenderName, m.Host, m.OS, m.Arch)
-		}
-		if m.Subject != p.Subject || m.Body != p.Body || m.Kind != kindAnnounce || !m.PostedAt.Equal(testNow) {
-			t.Errorf("%s: subject %q body %q kind %q posted %v", when, m.Subject, m.Body, m.Kind, m.PostedAt)
-		}
-	}
-	check("at the post")
-	moved := Where{Machine: dmi("2"), Environment: hex32("b")}
-	if _, err := s.Set(t.Context(), Keyed{}, Caller{Session: sess("alpha")}, Change{TTL: time.Hour, Where: &moved}); err != nil {
-		t.Fatal(err)
-	}
-	check("after the sender renewed from elsewhere")
-}
-
-func TestPost_threadsAndMessagesExpireFromTheirPosts(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	const p = "/workspace/marotte"
-	ra := registration(sess("alpha"), "alpha", envA(), repoGrelot)
-	ra.TTL = 24 * time.Hour
-	mustRegister(t, s, ra)
-	rb := registration(sess("bravo"), "bravo", envA(), p)
-	rb.TTL = 24 * time.Hour
-	b := mustRegister(t, s, rb)
-	first := mustPost(t, s, posting(sess("alpha"), Target{Path: p}))
-	dm := mustPost(t, s, posting(sess("alpha"), Target{Agent: "bravo"}))
-	clk.advance(time.Hour)
-	second := mustPost(t, s, posting(sess("alpha"), Target{Path: p}))
-	if second.Thread != first.Thread {
-		t.Fatalf("second post in thread %d, want the first's %d", second.Thread, first.Thread)
-	}
-	if th, _ := findThread(t, s, first.Thread); !th.Lease.Expires.Equal(testNow.Add(73 * time.Hour)) {
-		t.Errorf("path thread expires %v, want THREAD_TTL after its last post", th.Lease.Expires)
-	}
-	m1, _ := findMessage(t, s, first.Message)
-	m2, _ := findMessage(t, s, second.Message)
-	if !m1.Lease.Expires.Equal(testNow.Add(72*time.Hour)) || !m2.Lease.Expires.Equal(testNow.Add(73*time.Hour)) {
-		t.Errorf("messages expire %v and %v, want THREAD_TTL after each post", m1.Lease.Expires, m2.Lease.Expires)
-	}
-	for _, d := range deliveriesTo(t, s, b.ID) {
-		m, _ := findMessage(t, s, d.Message)
-		if !d.Lease.Expires.Equal(m.Lease.Expires) {
-			t.Errorf("delivery %d expires %v, want its message's %v", d.Seq, d.Lease.Expires, m.Lease.Expires)
-		}
-	}
-
-	clk.set(testNow.Add(72 * time.Hour))
-	mustSweep(t, s)
-	if _, found := findMessage(t, s, first.Message); found {
-		t.Error("the first message outlived its expiry")
-	}
-	if _, found := findMessage(t, s, second.Message); !found {
-		t.Error("the second message went before its expiry")
-	}
-	if _, found := findThread(t, s, first.Thread); !found {
-		t.Error("the path thread went before its last post's expiry")
-	}
-	if _, found := findThread(t, s, dm.Thread); found {
-		t.Error("the direct thread outlived its only post")
-	}
-	if ds := deliveriesTo(t, s, b.ID); len(ds) != 1 || ds[0].Message != second.Message {
-		t.Errorf("deliveries left %+v, want only the second post's", ds)
-	}
-
-	clk.set(testNow.Add(73 * time.Hour))
-	mustSweep(t, s)
-	if _, found := findThread(t, s, first.Thread); found {
-		t.Error("the path thread outlived its last post")
-	}
-	if _, found := findMessage(t, s, second.Message); found {
-		t.Error("the second message outlived its expiry")
-	}
-}
-
-func TestPost_identityFieldRule(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	regAt(t, s, "alpha")
-	b := regAt(t, s, "bravo")
-	for name, tc := range map[string]struct {
-		edit func(*Fields)
-		flag string
+func TestPost_refused(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	alone := c.agentOn("three", "alone")
+	inside := c.post("ann", atX, "").Item.ID
+	for name, b := range map[string]struct {
+		change func(*store.New)
+		code   errcode.Code
+		facts  store.Facts
 	}{
-		"no name":        {func(f *Fields) { f.Name = "" }, "--name"},
-		"no description": {func(f *Fields) { f.Description = "" }, "--desc"},
-		"no paths":       {func(f *Fields) { f.Paths = nil }, "--paths"},
+		"no place":                          {func(n *store.New) { n.Where = store.Where{} }, store.Invalid, store.Facts{Field: "path", Problem: errcode.FieldRequired}},
+		"two places":                        {func(n *store.New) { n.Where.Everyone = true }, store.Invalid, store.Facts{Field: "everyone", Problem: errcode.FieldDuplicate}},
+		"a path that is not whole":          {func(n *store.New) { n.Where.Path = "x" }, store.Invalid, store.Facts{Field: "path", Problem: errcode.FieldMalformed}},
+		"no title":                          {func(n *store.New) { n.Title = " " }, store.Invalid, store.Facts{Field: "title", Problem: errcode.FieldRequired}},
+		"a title of 201 characters":         {func(n *store.New) { n.Title = strings.Repeat("é", 201) }, store.Invalid, store.Facts{Field: "title", Problem: errcode.FieldRange, Most: 200, Of: errcode.RangeCharacters}},
+		"a title of two lines":              {func(n *store.New) { n.Title = "a\nb" }, store.Invalid, store.Facts{Field: "title", Problem: errcode.FieldMalformed}},
+		"a text over 64 KiB":                {func(n *store.New) { n.Text = strings.Repeat("a", 64<<10+1) }, store.Invalid, store.Facts{Field: "text", Problem: errcode.FieldRange, Most: 65536, Of: errcode.RangeBytes}},
+		"a text that is none":               {func(n *store.New) { n.Text = "\xff" }, store.Invalid, store.Facts{Field: "text", Problem: errcode.FieldMalformed}},
+		"a text with a zero in it":          {func(n *store.New) { n.Text = "a\x00b" }, store.Invalid, store.Facts{Field: "text", Problem: errcode.FieldMalformed}},
+		"to nobody who is there":            {func(n *store.New) { n.Where = store.Where{To: []string{"nobody", "none"}} }, store.NoAgent, store.Facts{Field: "to"}},
+		"into an item that is not there":    {func(n *store.New) { n.Where = store.Where{Inside: 99} }, store.NoItem, store.Facts{}},
+		"here, where nobody else is":        {func(n *store.New) { n.By.Agent, n.Where = alone, store.Where{Here: true} }, store.NoAgent, store.Facts{Field: "here"}},
+		"here, by the user":                 {func(n *store.New) { n.By.Agent, n.Where = rule.User, store.Where{Here: true} }, store.Invalid, store.Facts{Field: "here", Problem: errcode.FieldUnknown}},
+		"a time less than none":             {func(n *store.New) { n.Keep = -time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: errcode.FieldMalformed}},
+		"a time for something inside":       {func(n *store.New) { n.Where, n.Keep = store.Where{Inside: inside}, time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: errcode.FieldUnknown}},
+		"by nobody":                         {func(n *store.New) { n.By.Agent = 99 }, store.NotRegistered, store.Facts{}},
+		"by a helper that has no real name": {func(n *store.New) { n.By.Helper = "A b" }, store.Invalid, store.Facts{Field: "helper", Problem: errcode.FieldMalformed}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := posting(sess("alpha"), Target{Announce: true})
-			tc.edit(&p.Fields)
-			_, _, err := s.Post(t.Context(), Keyed{}, &p)
-			wantRefusal(t, err, KindInvalid, "", "required on every post", tc.flag, `"no change"`)
+			n := store.New{By: c.by("ann"), Where: atX, Title: "t", Text: "x"}
+			b.change(&n)
+			before := get[int64](c.home, "select count(*) from items")
+			_, err := c.Post(t.Context(), n)
+			says(t, err, b.code, b.facts)
+			if after := get[int64](c.home, "select count(*) from items"); after != before {
+				t.Errorf("%d items, there were %d", after, before)
+			}
 		})
 	}
-	if ds := deliveriesTo(t, s, b.ID); len(ds) != 0 {
-		t.Errorf("refused posts delivered %d messages", len(ds))
+	if _, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: strings.Repeat("é", 200), Text: strings.Repeat("a", 64<<10)}); err != nil {
+		t.Errorf("a title of 200 characters and a text of 64 KiB: %v", err)
 	}
 }
 
-func TestPost_changesTheIdentityFieldsItCarries(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	a := regAt(t, s, "alpha", repoSubflux)
-	regAt(t, s, "bravo")
-	clk.advance(10 * time.Minute)
-	p := posting(sess("alpha"), Target{Announce: true})
-	p.Fields = Fields{Name: "alpha-two", Description: "now moving the run surface", Paths: []string{repoSubflux, repoGrelot}}
-	_, _, err := s.Post(t.Context(), Keyed{}, &p)
-	wantRefusal(t, err, KindInvalid, "", "where is required")
-
-	w := Where{Machine: dmi("1"), Environment: hex32("a"), Checkouts: []Checkout{co(repoGrelot, "e")}}
-	p.Where = &w
-	got := mustPost(t, s, p)
-	if got.Identity.Name != "alpha-two" || got.Identity.Description != p.Fields.Description || !slices.Equal(got.Identity.Paths, p.Fields.Paths) {
-		t.Errorf("identity %+v, want the post's fields", got.Identity)
-	}
-	row := getIdentity(t, s, a.ID)
-	if !slices.Equal(row.Where.Checkouts, w.Checkouts) {
-		t.Errorf("checkouts %+v, want the post's %+v", row.Where.Checkouts, w.Checkouts)
-	}
-	if want := clk.now().Add(24 * time.Hour); !row.Lease.Expires.Equal(want) {
-		t.Errorf("expires %v, want a day from this post, %v", row.Lease.Expires, want)
-	}
-
-	p = posting(sess("alpha"), Target{Announce: true})
-	p.Fields.Name = "bravo"
-	_, _, err = s.Post(t.Context(), Keyed{}, &p)
-	wantRefusal(t, err, KindConflict, "", "bravo is held")
-}
-
-func TestPost_needsALiveIdentity(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	p := posting(sess("alpha"), Target{Announce: true})
-	_, _, err := s.Post(t.Context(), Keyed{}, &p)
-	wantRefusal(t, err, KindGone, "none", "grelot register")
-
-	r := registration(sess("alpha"), "alpha", envA())
-	r.TTL = 15 * time.Minute
-	mustRegister(t, s, r)
-	clk.advance(15 * time.Minute)
-	_, _, err = s.Post(t.Context(), Keyed{}, &p)
-	wantRefusal(t, err, KindGone, "dormant", "grelot revive")
-}
-
-func TestPost_clearsEnded(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	a := regAt(t, s, "alpha")
-	if err := s.EndSession(t.Context(), sess("alpha")); err != nil {
-		t.Fatal(err)
-	}
-	clk.advance(time.Minute)
-	mustPost(t, s, posting(sess("alpha"), Target{Announce: true}))
-	row := getIdentity(t, s, a.ID)
-	if row.Ended || !row.LastSeen.Equal(clk.now()) {
-		t.Errorf("ended %v last seen %v, want cleared and now", row.Ended, row.LastSeen)
-	}
-	if want := clk.now().Add(24 * time.Hour); !row.Lease.Expires.Equal(want) {
-		t.Errorf("expires %v, want the SessionEnd cap lifted, %v", row.Lease.Expires, want)
-	}
-}
-
-func TestPost_messageLimits(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	regAt(t, s, "alpha")
-	regAt(t, s, "bravo")
-	for name, tc := range map[string]struct {
-		edit func(*Posting)
+// "The same text to a second agent one by one: the answer says once that '@a,@b' reaches both."
+func TestPost_oneByOne(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	send := func(to ...string) string { t.Helper(); return c.post("ann", store.Where{To: to}, "the same").Same }
+	for i, b := range []struct {
+		to   []string
 		want string
-	}{
-		"no target":          {func(p *Posting) { p.To = Target{} }, "exactly one"},
-		"two targets":        {func(p *Posting) { p.To.Agent = "bravo" }, "exactly one"},
-		"no subject":         {func(p *Posting) { p.Subject = "" }, "subject"},
-		"121-rune subject":   {func(p *Posting) { p.Subject = strings.Repeat("é", 121) }, "1 to 120"},
-		"two-line subject":   {func(p *Posting) { p.Subject = "one\ntwo" }, "one line"},
-		"body over 64 KiB":   {func(p *Posting) { p.Body = strings.Repeat("a", 64<<10+1) }, "64 KiB"},
-		"body not UTF-8":     {func(p *Posting) { p.Body = "\xff" }, "UTF-8"},
-		"relative path":      {func(p *Posting) { p.To = Target{Path: "workspace/x"} }, "canonical"},
-		"path trailing /":    {func(p *Posting) { p.To = Target{Path: "/workspace/x/"} }, "canonical"},
-		"path with dot-dots": {func(p *Posting) { p.To = Target{Path: "/workspace/../x"} }, "canonical"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := posting(sess("alpha"), Target{Announce: true})
-			tc.edit(&p)
-			_, _, err := s.Post(t.Context(), Keyed{}, &p)
-			wantRefusal(t, err, KindInvalid, "", tc.want)
-		})
+	}{{[]string{"eve"}, ""}, {[]string{"eve"}, ""}, {[]string{"joe"}, "eve"}, {[]string{"far"}, ""}} {
+		if got := send(b.to...); got != b.want {
+			t.Errorf("post %d, to %v: %q, want %q", i+1, b.to, got, b.want)
+		}
 	}
-	p := posting(sess("alpha"), Target{Announce: true})
-	p.Subject, p.Body = strings.Repeat("é", 120), strings.Repeat("a", 64<<10)
-	mustPost(t, s, p)
+	c.post("ann", store.Where{To: []string{"eve"}}, "for an hour")
+	c.forward(time.Hour)
+	if p := c.post("ann", store.Where{To: []string{"joe"}}, "for an hour"); p.Same != "" {
+		t.Errorf("an hour later: %q had it too", p.Same)
+	}
+	send("eve")
+	for name, p := range map[string]store.Posted{
+		"another text":           c.post("ann", store.Where{To: []string{"joe"}}, "another"),
+		"at a path":              c.post("ann", atX, "the same"),
+		"to two":                 c.post("ann", store.Where{To: []string{"joe", "far"}}, "the same"),
+		"by another":             c.post("works", store.Where{To: []string{"joe"}}, "the same"),
+		"in answer to something": c.reply("ann", c.post("joe", store.Where{To: []string{"ann"}}, "").Item.ID, "the same"),
+	} {
+		if p.Same != "" {
+			t.Errorf("%s: %q had it too", name, p.Same)
+		}
+	}
 }
 
-func TestPost_seqIsPerRecipientAfterItsEvents(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
-	// Paths apart, so no join card takes a seq.
-	regAt(t, s, "alpha", "/workspace/a")
-	b := regAt(t, s, "bravo", "/workspace/b")
-	c := regAt(t, s, "charlie", "/workspace/c")
-	deliverEvents(t, s, b.ID, 1)
-	mustPost(t, s, posting(sess("alpha"), Target{Announce: true}))
-	seqs := func(id uint64) []uint64 {
-		var out []uint64
-		for _, d := range deliveriesTo(t, s, id) {
-			out = append(out, d.Seq)
+func TestPost_toSome(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	p := c.post("ann", store.Where{To: []string{"nobody", "eve", "eve/scout", "eve"}}, "")
+	if !slices.Equal(p.Missing, []string{"nobody"}) || len(p.Woken) != 1 {
+		t.Errorf("one of two is there: %+v", p)
+	}
+	if n := get[int64](c.home, "select count(*) from receivers where item = ?", p.Item.ID); n != 1 {
+		t.Errorf("%d receivers, want 1", n)
+	}
+}
+
+type spot struct {
+	parent, answers *int64
+	root            int64
+	depth           int
+}
+
+func (c *cast) lies(id int64) spot {
+	return spot{
+		get[*int64](c.home, "select parent from items where id = ?", id), get[*int64](c.home, "select answers from items where id = ?", id),
+		get[int64](c.home, "select root from items where id = ?", id), get[int](c.home, "select depth from items where id = ?", id),
+	}
+}
+
+func (s spot) is(root, parent, answers int64, depth int) bool {
+	same := func(p *int64, v int64) bool { return p == nil && v == 0 || p != nil && *p == v }
+	return s.root == root && same(s.parent, parent) && same(s.answers, answers) && s.depth == depth
+}
+
+// "An answer to an answer lies beside it, in the same item, and names the number
+// it answers. So only what is posted into something goes one level down, eight at
+// most."
+func TestReply_flat(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	root := c.post("ann", atX, "").Item.ID
+	one := c.reply("eve", root, "yes").Item.ID
+	two := c.reply("joe", one, "no").Item.ID
+	three := c.reply("eve", two, "why").Item.ID
+	inside := c.post("joe", store.Where{Inside: root}, "").Item.ID
+	in := c.reply("eve", inside, "yes").Item.ID
+	task := c.work(c.reply("eve", root, "somebody should").Item.ID, "joe")
+	ofTask := c.reply("ann", task, "good").Item.ID
+	for name, b := range map[string]struct {
+		id, parent, answers int64
+		depth               int
+	}{
+		"the root":                         {root, 0, 0, 0},
+		"an answer":                        {one, root, root, 1},
+		"an answer to it":                  {two, root, one, 1},
+		"and to that":                      {three, root, two, 1},
+		"put inside":                       {inside, root, 0, 1},
+		"an answer to what lies inside":    {in, inside, inside, 2},
+		"an answer that has become a task": {ofTask, task, task, 2},
+	} {
+		if at := c.lies(b.id); !at.is(root, b.parent, b.answers, b.depth) {
+			t.Errorf("%s lies at %+v, want %+v", name, at, b)
 		}
-		return out
 	}
-	if got := seqs(b.ID); !slices.Equal(got, []uint64{1, 2}) {
-		t.Errorf("bravo's seqs %v, want [1 2]", got)
+	at := root
+	for range 8 {
+		at = c.post("ann", store.Where{Inside: at}, "").Item.ID
 	}
-	if got := seqs(c.ID); !slices.Equal(got, []uint64{1}) {
-		t.Errorf("charlie's seqs %v, want [1]", got)
+	if got := c.lies(at); got.depth != 8 {
+		t.Fatalf("eight levels down is %d", got.depth)
 	}
-	if got := getIdentity(t, s, b.ID).Seq; got != 2 {
-		t.Errorf("bravo's highest seq %d, want 2", got)
+	_, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: store.Where{Inside: at}, Title: "t"})
+	says(t, err, store.TooDeep, store.Facts{Most: 8})
+	last := c.reply("eve", at, "can still be answered").Item.ID
+	if got := c.lies(last); !got.is(root, *c.lies(at).parent, at, 8) {
+		t.Errorf("an answer to the last level lies at %+v, want beside it", got)
 	}
-	if ds := deliveriesTo(t, s, b.ID); ds[1].Name != "bravo" {
-		t.Errorf("recipient name at fan-out %q, want bravo", ds[1].Name)
+}
+
+func TestReply_refused(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	open := c.post("ann", atX, "").Item.ID
+	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
+	for name, b := range map[string]struct {
+		r    store.Reply
+		code errcode.Code
+	}{
+		"nothing said":             {store.Reply{By: c.by("eve"), To: open, Text: "\n "}, store.Invalid},
+		"too much said":            {store.Reply{By: c.by("eve"), To: open, Text: strings.Repeat("a", 64<<10+1)}, store.Invalid},
+		"to nothing":               {store.Reply{By: c.by("eve"), To: 99, Text: "x"}, store.NoItem},
+		"to what it cannot read":   {store.Reply{By: c.by("joe"), To: private, Text: "x"}, store.NoItem},
+		"by one that is not there": {store.Reply{By: rule.Who{Agent: 99}, To: open, Text: "x"}, store.NotRegistered},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := c.Reply(t.Context(), b.r)
+			refused(t, err, b.code)
+		})
 	}
+	c.reply("user", private, "the user can")
 }

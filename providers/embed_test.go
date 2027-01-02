@@ -15,7 +15,7 @@ import (
 )
 
 func TestFS_everyShippedFileLoads(t *testing.T) {
-	files, err := fs.Glob(providers.FS, "*.yaml")
+	files, err := fs.Glob(providers.FS, "*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestFS_everyShippedFileLoads(t *testing.T) {
 	}
 	var want []string
 	for _, f := range files {
-		want = append(want, strings.TrimSuffix(f, ".yaml"))
+		want = append(want, strings.TrimSuffix(f, ".json"))
 	}
 	if got := set.Names(); !slices.Equal(got, want) {
 		t.Errorf("set names %v, want one per file %v", got, want)

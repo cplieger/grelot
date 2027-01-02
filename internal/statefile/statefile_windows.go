@@ -46,11 +46,15 @@ func longPath(p string) string {
 }
 
 // rename retries, for up to renameRetry, a rename another process's handle
-// refuses: an antivirus scan or an indexer can hold the file a moment.
-func rename(root *os.Root, from, to string) error {
+// refuses: an antivirus scan or an indexer can hold the file a moment, and an
+// editor that saves it.
+func rename(root *os.Root, from, to string, same func() error) error {
 	deadline := time.Now().Add(renameRetry)
 	for {
-		err := root.Rename(from, to)
+		err := same()
+		if err == nil {
+			err = root.Rename(from, to)
+		}
 		if err == nil || !transientRename(err) || time.Now().After(deadline) {
 			return err
 		}

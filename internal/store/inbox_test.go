@@ -1,433 +1,315 @@
 //go:build linux
 
-package store
+package store_test
 
 import (
-	"log/slog"
-	"path/filepath"
-	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
 )
 
-// direct posts n messages from one registered identity to another, the
-// subjects "1" to "n".
-func direct(t *testing.T, s *Store, from, to string, n int) {
-	t.Helper()
-	for i := range n {
-		p := posting(sess(from), Target{Agent: to})
-		p.Subject = string(rune('1' + i))
-		mustPost(t, s, p)
-	}
-}
+const plenty = 1 << 20
 
-func mustInbox(t *testing.T, s *Store, session string, limit int) Page {
-	t.Helper()
-	p, err := s.Inbox(t.Context(), Caller{Session: session}, limit)
+// give is a page of an inbox that nobody has printed yet.
+func (c *cast) give(name string, bytes int) store.Inbox {
+	c.t.Helper()
+	in, err := c.Inbox(c.t.Context(), c.id[name], store.Most{Bytes: bytes})
 	if err != nil {
-		t.Fatalf("Inbox(%s): %v", session, err)
+		c.t.Fatalf("the inbox of %s: %v", name, err)
 	}
-	return p
+	return in
 }
 
-func mustAck(t *testing.T, s *Store, session string, upto uint64) Acked {
-	t.Helper()
-	a, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: session}, upto, "")
-	if err != nil {
-		t.Fatalf("Ack(%s, %d): %v", session, upto, err)
-	}
-	return a
+func (c *cast) printed(name string, g store.Given) {
+	c.t.Helper()
+	ok(c.t, c.Printed(c.t.Context(), c.session(name), g))
 }
 
-// total counts every delivery in c, quiet ones included.
-func total(c Counts) int {
-	return c.Direct + c.Path + c.Announce + c.Identity + c.Reservation + c.Receipts + c.Cards + c.Copies + c.QuietPath
+// inbox is a page that was printed.
+func (c *cast) inbox(name string, bytes int) store.Inbox {
+	c.t.Helper()
+	in := c.give(name, bytes)
+	c.printed(name, in.Given)
+	return in
 }
 
-func subjects(es []Entry) []string {
-	out := make([]string, 0, len(es))
-	for _, e := range es {
-		out = append(out, e.Subject)
-	}
-	return out
+// read is all that is new for one, printed.
+func (c *cast) read(name string) store.Inbox { c.t.Helper(); return c.inbox(name, plenty) }
+
+func (c *cast) unread(name string) store.Unread {
+	c.t.Helper()
+	n, err := c.Unread(c.t.Context(), c.id[name])
+	ok(c.t, err)
+	return n
 }
 
-func TestInbox_showsUnreadMessagesUntilTheyAreAcked(t *testing.T) {
-	s, clk := openClockStore(t)
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	direct(t, s, "alpha", "bravo", 2)
+func numbers(in store.Inbox) []int64 {
+	ids := make([]int64, len(in.Entries))
+	for i, e := range in.Entries {
+		ids[i] = e.Item.ID
+	}
+	return ids
+}
 
-	page := mustInbox(t, s, sess("bravo"), 0)
-	if got := subjects(page.Entries); len(got) != 2 || got[0] != "1" || got[1] != "2" {
-		t.Fatalf("subjects %q, want [1 2]", got)
+// "`inbox` prints what woke first."
+func TestInbox_order(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	quiet1 := c.post("ann", atX, "").Item.ID
+	woke1 := c.post("ann", atX, "@works").Item.ID
+	quiet2 := c.post("ann", atX, "").Item.ID
+	woke2 := c.post("ann", store.Where{To: []string{"works"}}, "").Item.ID
+	if n := c.unread("works"); n != (store.Unread{Waking: 2, Quiet: 2}) {
+		t.Errorf("unread: %+v, want 2 that wake and 2 that do not", n)
 	}
-	e := page.Entries[0]
-	if e.Kind != kindDirect || e.Body != "body" || e.From != "alpha" || e.Host != "host-a/app" ||
-		e.OS != "linux" || e.Arch != "amd64" || e.Relation != "same environment" || !e.Wake || e.Message == 0 {
-		t.Errorf("entry %+v, want a wake direct message from alpha, same environment", e)
+	in := c.inbox("works", plenty)
+	if want := []int64{woke1, woke2, quiet1, quiet2}; !slices.Equal(numbers(in), want) {
+		t.Errorf("the inbox holds %v, want %v", numbers(in), want)
 	}
-	if page.Unread.Direct != 2 || page.Unread.Wake() != 2 || total(page.Unread) != 2 {
-		t.Errorf("unread %+v, want 2 direct, both wake", page.Unread)
+	if in.Left != (store.Unread{}) || c.unread("works") != (store.Unread{}) {
+		t.Errorf("left: %+v, unread: %+v, want nothing", in.Left, c.unread("works"))
 	}
+	if again := c.inbox("works", plenty); len(again.Entries) != 0 {
+		t.Errorf("a second time it holds %v, want nothing", numbers(again))
+	}
+	if n := c.unread("follows"); n.Waking != 3 {
+		t.Errorf("another agent has %+v unread, want its 3", n)
+	}
+}
 
-	clk.advance(time.Minute)
-	acked := mustAck(t, s, sess("bravo"), page.Entries[1].Seq)
-	if acked.Read != page.Entries[1].Seq || total(acked.Left) != 0 {
-		t.Errorf("ack %+v, want read %d and nothing left", acked, page.Entries[1].Seq)
+func TestInbox_entry(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	text := strings.Repeat("a long text ", 1000)
+	root, err := c.Post(t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: store.Where{To: []string{"joe", "eve"}}, Title: "the question", Text: text})
+	ok(t, err)
+	posted := c.now()
+	c.forward(time.Minute)
+	answer := c.reply("eve", root.Item.ID, "@joe the answer").Item.ID
+	in := c.inbox("joe", plenty)
+	if len(in.Entries) != 2 {
+		t.Fatalf("the inbox holds %v", numbers(in))
 	}
-	if again := mustInbox(t, s, sess("bravo"), 0); len(again.Entries) != 0 || total(again.Unread) != 0 {
-		t.Errorf("second inbox %+v, want nothing new", again)
+	q := in.Entries[0]
+	if i := q.Item; i.Author != "ann/scout" || i.Title != "the question" || i.Text != text || i.Size != len(text) || !i.Created.Equal(posted) || i.Parent != 0 || i.Root != root.Item.ID || q.Why != rule.Sent || !q.Wakes {
+		t.Errorf("the question is %+v", q)
 	}
-	row := getIdentity(t, s, bravo.ID)
-	if want := (seqRange{From: page.Entries[0].Seq, To: page.Entries[1].Seq}); row.LastPage != want {
-		t.Errorf("last_page %+v, want %+v", row.LastPage, want)
+	if at := q.Item.At; at.Path != "" || at.Everyone || !slices.Equal(at.To, []string{"eve", "joe"}) {
+		t.Errorf("it was sent to %+v, want eve and joe", at)
 	}
-	for _, d := range deliveriesTo(t, s, bravo.ID) {
-		if !d.ReadAt.Equal(testNow.Add(time.Minute)) {
-			t.Errorf("delivery %d read_at %v, want the ack's time", d.Seq, d.ReadAt)
+	a := in.Entries[1]
+	if i := a.Item; i.ID != answer || i.Author != "eve" || i.Title != "" || i.Text != "@joe the answer" || i.Parent != root.Item.ID || i.Answers != root.Item.ID || i.RootTitle != "the question" || a.Why != rule.Named {
+		t.Errorf("the answer is %+v", a)
+	}
+	at := c.post("ann", atX, "@joe")
+	if i := c.inbox("joe", plenty).Entries[0].Item; i.At.Path != "/workspace/x" || len(i.At.To) != 0 || i.ID != at.Item.ID {
+		t.Errorf("at a path: %+v", i)
+	}
+}
+
+// "up to a set length, and only what was printed counts as read"
+func TestInbox_pages(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	var ids []int64
+	for range 5 {
+		ids = append(ids, c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item.ID)
+	}
+	large := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 9000)).Item.ID
+	small := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
+	for i, want := range [][]int64{{ids[0], ids[1]}, {ids[2], ids[3]}, {ids[4]}, {large}, {small}, {}} {
+		in := c.inbox("eve", 2500)
+		if !slices.Equal(numbers(in), want) {
+			t.Errorf("page %d holds %v, want %v", i+1, numbers(in), want)
+		}
+		if left := c.unread("eve"); in.Left != left {
+			t.Errorf("page %d says %+v is left, and %+v is", i+1, in.Left, left)
 		}
 	}
-	if n := len(deliveriesTo(t, s, bravo.ID)); n != 2 {
-		t.Errorf("%d delivery rows after the read, want both kept", n)
+	for i := range 3 {
+		ids[i] = c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
 	}
-}
-
-func TestAck_neverRewindsAndStopsAtTheHighestSeq(t *testing.T) {
-	s, _ := openClockStore(t)
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	direct(t, s, "alpha", "bravo", 3)
-	seqs := []uint64{}
-	for _, e := range mustInbox(t, s, sess("bravo"), 0).Entries {
-		seqs = append(seqs, e.Seq)
-	}
-
-	if a := mustAck(t, s, sess("bravo"), seqs[1]); a.Read != seqs[1] || total(a.Left) != 1 {
-		t.Errorf("ack to the second: %+v, want read %d, 1 left", a, seqs[1])
-	}
-	for _, stale := range []uint64{0, seqs[0]} {
-		if a := mustAck(t, s, sess("bravo"), stale); a.Read != seqs[1] {
-			t.Errorf("stale ack %d moved read to %d, want %d", stale, a.Read, seqs[1])
+	for _, want := range [][]int64{ids[:2], ids[2:3]} {
+		in, err := c.Inbox(t.Context(), c.id["eve"], store.Most{Bytes: plenty, Items: 2})
+		ok(t, err)
+		if c.printed("eve", in.Given); !slices.Equal(numbers(in), want) || in.Left != c.unread("eve") {
+			t.Errorf("a page of two holds %v, want %v, and %+v is left", numbers(in), want, in.Left)
 		}
 	}
-	if row := getIdentity(t, s, bravo.ID); row.LastPage != (seqRange{From: seqs[0], To: seqs[1]}) {
-		t.Errorf("last_page %+v after stale acks, want the first page's", row.LastPage)
-	}
-	if a := mustAck(t, s, sess("bravo"), seqs[2]+50); a.Read != seqs[2] {
-		t.Errorf("ack past the highest seq: read %d, want %d", a.Read, seqs[2])
+	if in := c.inbox("eve", plenty); in.Left.Waking != 0 {
+		t.Errorf("left: %+v", in.Left)
 	}
 }
 
-func TestInbox_aPageSmallerThanTheUnreadAcksOnlyWhatItShowed(t *testing.T) {
-	s, clk := openClockStore(t)
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	direct(t, s, "alpha", "bravo", 3)
-
-	page := mustInbox(t, s, sess("bravo"), 2)
-	if got := subjects(page.Entries); len(got) != 2 || got[1] != "2" || total(page.Unread) != 3 {
-		t.Fatalf("page %q with %d unread, want [1 2] of 3", got, total(page.Unread))
-	}
-	acked := mustAck(t, s, sess("bravo"), page.Entries[1].Seq)
-	if total(acked.Left) != 1 || acked.Left.Direct != 1 {
-		t.Errorf("left %+v, want the one direct message not shown", acked.Left)
-	}
-	if d := deliveriesTo(t, s, bravo.ID)[2]; !d.ReadAt.IsZero() {
-		t.Errorf("the unshown delivery has read_at %v, want none until its own ack", d.ReadAt)
-	}
-	clk.advance(time.Hour)
-	rest := mustInbox(t, s, sess("bravo"), 2)
-	if got := subjects(rest.Entries); len(got) != 1 || got[0] != "3" {
-		t.Fatalf("next page %q, want [3]", got)
-	}
-	mustAck(t, s, sess("bravo"), rest.Entries[0].Seq)
-	ds := deliveriesTo(t, s, bravo.ID)
-	if !ds[0].ReadAt.Equal(testNow) || !ds[2].ReadAt.Equal(testNow.Add(time.Hour)) {
-		t.Errorf("read_at %v and %v, want each row's own ack time, kept by the later ack", ds[0].ReadAt, ds[2].ReadAt)
-	}
-	if row := getIdentity(t, s, bravo.ID); row.LastPage != (seqRange{From: ds[2].Seq, To: ds[2].Seq}) {
-		t.Errorf("last_page %+v, want the last page alone", row.LastPage)
-	}
-}
-
-func TestInbox_limit(t *testing.T) {
-	s, _ := openClockStore(t)
-	me := regAt(t, s, "bravo", "/workspace/bravo")
-	deliverEvents(t, s, me.ID, defaultInboxLimit+5)
-	if p := mustInbox(t, s, sess("bravo"), 0); len(p.Entries) != defaultInboxLimit || total(p.Unread) != defaultInboxLimit+5 {
-		t.Errorf("default page %d of %d, want %d of %d", len(p.Entries), total(p.Unread), defaultInboxLimit, defaultInboxLimit+5)
-	}
-	if p := mustInbox(t, s, sess("bravo"), maxInboxLimit); len(p.Entries) != defaultInboxLimit+5 {
-		t.Errorf("page of %d at the largest limit, want every one", len(p.Entries))
-	}
-	for _, bad := range []int{-1, maxInboxLimit + 1} {
-		_, err := s.Inbox(t.Context(), Caller{Session: sess("bravo")}, bad)
-		wantRefusal(t, err, KindInvalid, "", "limit", "1 to 100")
-	}
-}
-
-func TestInbox_anEventCarriesItsTextAndNoSender(t *testing.T) {
-	s, _ := openClockStore(t)
-	me := regAt(t, s, "bravo", "/workspace/bravo")
-	putRows(t, s, func(w *wtx) error { return w.writeEvent(me.ID, kindIdentityExpiring, "your identity bravo expires") })
-	e := mustInbox(t, s, sess("bravo"), 0).Entries[0]
-	if e.Kind != kindIdentityExpiring || e.Text != "your identity bravo expires" || e.From != "" ||
-		e.Relation != "" || e.Message != 0 || !e.Wake {
-		t.Errorf("event entry %+v, want its text, a wake event with no sender or relation", e)
-	}
-}
-
-func TestInbox_skipsAnExpiredDelivery(t *testing.T) {
-	s, clk := openClockStore(t)
-	me := regAt(t, s, "bravo", "/workspace/bravo")
-	putRows(t, s, func(w *wtx) error {
-		row, _, err := s.t.identities.table.Get(w.r, me.ID)
-		if err != nil {
-			return err
+// "only what was printed counts as read": a page that nobody printed is given again,
+// and one that was printed never is.
+func TestPrinted(t *testing.T) {
+	t.Parallel()
+	same := func(t *testing.T, what string, in store.Inbox, want ...int64) {
+		t.Helper()
+		if !slices.Equal(numbers(in), want) {
+			t.Errorf("%s holds %v, want %v", what, numbers(in), want)
 		}
-		return w.deliver(&row, &deliveryRow{Kind: kindIdentityExpiring, Text: "x", Lease: lease{Expires: w.now.Add(time.Minute)}})
+	}
+	long := strings.Repeat("a", 1000)
+	t.Run("a page that never arrived", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item.ID
+		c.forward(time.Minute)
+		c.give("eve", plenty)
+		if n := c.unread("eve"); n.Waking != 1 {
+			t.Errorf("unread: %+v, but nothing was printed", n)
+		}
+		if r := c.show("ann", id).Readers; len(r) != 1 || !r[0].Read.IsZero() {
+			t.Errorf("ann sees that eve has read it: %+v", r)
+		}
+		c.stop()
+		c.open()
+		in := c.give("eve", plenty)
+		same(t, "the page after a start", in, id)
+		c.printed("eve", in.Given)
+		same(t, "the next page", c.give("eve", plenty))
+		if r := c.show("ann", id).Readers; !r[0].Read.Equal(c.now()) {
+			t.Errorf("ann does not see that eve has read it: %+v", r)
+		}
 	})
-	deliverEvents(t, s, me.ID, 1)
-	clk.advance(time.Minute)
-	p := mustInbox(t, s, sess("bravo"), 0)
-	if len(p.Entries) != 1 || p.Entries[0].Seq != 2 || total(p.Unread) != 1 {
-		t.Errorf("page %+v, want only seq 2: a delivery at its expiry is gone, swept or not", p)
-	}
-}
-
-func TestInbox_relationIsReadFromTheMessageSnapshot(t *testing.T) {
-	s, _ := openClockStore(t)
-	sender := envA()
-	sender.Checkouts = []Checkout{co(repoSubflux, "d")}
-	reader := envA()
-	reader.Checkouts = []Checkout{co(repoSubflux, "c")}
-	mustRegister(t, s, registration(sess("alpha"), "alpha", sender, repoSubflux+"/cmd"))
-	mustRegister(t, s, registration(sess("bravo"), "bravo", reader, repoSubflux))
-	mustPost(t, s, posting(sess("alpha"), Target{Path: repoSubflux + "/internal"}))
-	if _, _, err := s.Retire(t.Context(), Keyed{}, Caller{Session: sess("alpha")}); err != nil {
-		t.Fatal(err)
-	}
-
-	e := mustInbox(t, s, sess("bravo"), 0).Entries[0]
-	if e.Kind != kindPath || e.From != "alpha" || e.ThreadPath != repoSubflux+"/internal" || e.Matched != repoSubflux {
-		t.Errorf("entry %+v, want alpha's post in the internal thread, matched by the work path", e)
-	}
-	if want := "same environment, other checkout of " + repoSubflux; e.Relation != want {
-		t.Errorf("relation %q after the sender retired, want %q", e.Relation, want)
-	}
-}
-
-func TestInbox_aCardIsQuietAndRelatedAtItsPath(t *testing.T) {
-	s, _ := openClockStore(t)
-	w := envA()
-	w.Checkouts = []Checkout{co(repoSubflux, "c")}
-	mustRegister(t, s, registration(sess("bravo"), "bravo", w, repoSubflux))
-	mustRegister(t, s, registration(sess("charlie"), "charlie", w, repoSubflux))
-
-	p := mustInbox(t, s, sess("bravo"), 0)
-	if len(p.Entries) != 1 {
-		t.Fatalf("%d entries, want charlie's join card", len(p.Entries))
-	}
-	e := p.Entries[0]
-	if e.Kind != kindJoin || e.Wake || e.From != "charlie" || e.Relation != "same checkout" || e.ThreadPath != repoSubflux {
-		t.Errorf("card %+v, want a quiet join card from charlie, same checkout", e)
-	}
-	if want := "@charlie is now active on " + repoSubflux; e.Subject != want {
-		t.Errorf("join card subject %q, want %q", e.Subject, want)
-	}
-	if p.Unread.Cards != 1 || p.Unread.Wake() != 0 {
-		t.Errorf("unread %+v, want one card and no wake event", p.Unread)
-	}
-
-	if _, _, err := s.Retire(t.Context(), Keyed{}, Caller{Session: sess("charlie")}); err != nil {
-		t.Fatal(err)
-	}
-	p = mustInbox(t, s, sess("bravo"), 0)
-	if len(p.Entries) != 2 || p.Entries[1].Kind != kindLeft || p.Entries[1].Wake || p.Unread.Cards != 2 || p.Unread.Wake() != 0 {
-		t.Fatalf("page %+v, want the join and left cards, both quiet", p)
-	}
-	if want := "@charlie has left " + repoSubflux; p.Entries[1].Subject != want {
-		t.Errorf("left card subject %q, want %q", p.Entries[1].Subject, want)
-	}
-}
-
-func TestHold_advancesShownOnlyOverAWakeEvent(t *testing.T) {
-	s, _ := openClockStore(t)
-	mustRegister(t, s, registration(sess("bravo"), "bravo", envA(), repoSubflux))
-	bravo := getIdentity(t, s, 1)
-	mustRegister(t, s, registration(sess("charlie"), "charlie", envA(), repoSubflux))
-
-	h, err := s.Hold(t.Context(), Caller{Session: sess("bravo")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h.Counts.Cards != 1 || h.Counts.Wake() != 0 || h.Shown != 0 {
-		t.Errorf("hold over a card alone %+v, want the card counted and shown left at 0", h)
-	}
-	direct(t, s, "charlie", "bravo", 1)
-	h, err = s.Hold(t.Context(), Caller{Session: sess("bravo")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h.Counts.Direct != 1 || h.Counts.Cards != 1 || h.Shown != 2 {
-		t.Errorf("hold %+v, want 1 direct and 1 card, shown 2", h)
-	}
-	h, err = s.Hold(t.Context(), Caller{Session: sess("bravo")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if total(h.Counts) != 0 || h.Shown != 2 {
-		t.Errorf("second hold %+v, want nothing new", h)
-	}
-	row := getIdentity(t, s, bravo.ID)
-	if row.Read != 0 || row.Shown != 2 {
-		t.Errorf("read %d shown %d, want a hold to leave read alone", row.Read, row.Shown)
-	}
-	if p := mustInbox(t, s, sess("bravo"), 0); len(p.Entries) != 2 {
-		t.Errorf("inbox after the holds shows %d, want both: shown is not delivery", len(p.Entries))
-	}
-}
-
-func TestHold_writesTheRowOnlyWhenItMovesSomething(t *testing.T) {
-	s, clk := openClockStore(t)
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	fullLease(t, s, bravo.ID)
-	before := getIdentity(t, s, bravo.ID)
-	start := commitCount(t, s)
-
-	for range 2 {
-		clk.advance(time.Minute)
-		h, err := s.Hold(t.Context(), Caller{Session: sess("bravo")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !h.Identity.LastSeen.Equal(clk.now()) {
-			t.Errorf("hold reports last seen %v, want the request at %v", h.Identity.LastSeen, clk.now())
-		}
-	}
-	if n := commitCount(t, s) - start; n != 0 {
-		t.Errorf("two holds with nothing new committed %d times, want none", n)
-	}
-	if got := getIdentity(t, s, bravo.ID); !reflect.DeepEqual(got, before) {
-		t.Errorf("two holds with nothing new rewrote the row:\n got %+v\nwant %+v", got, before)
-	}
-
-	clk.advance(time.Minute)
-	direct(t, s, "alpha", "bravo", 1)
-	if _, err := s.Hold(t.Context(), Caller{Session: sess("bravo")}); err != nil {
-		t.Fatal(err)
-	}
-	if row := getIdentity(t, s, bravo.ID); row.Shown != 1 || !row.LastSeen.Equal(testNow) {
-		t.Errorf("shown %d last seen %v, want shown 1 and last seen still %v", row.Shown, row.LastSeen, testNow)
-	}
-
-	clk.set(testNow.Add(5 * time.Minute))
-	if _, err := s.Hold(t.Context(), Caller{Session: sess("bravo")}); err != nil {
-		t.Fatal(err)
-	}
-	if row := getIdentity(t, s, bravo.ID); !row.LastSeen.Equal(clk.now()) {
-		t.Errorf("stored last seen %v after 5 minutes, want %v", row.LastSeen, clk.now())
-	}
-}
-
-func TestReads_renewTheLease(t *testing.T) {
-	s, clk := openClockStore(t)
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	mustPost(t, s, posting(sess("alpha"), Target{Path: "/workspace/alpha"}))
-	direct(t, s, "alpha", "bravo", 1)
-	ctx, me := t.Context(), sess("bravo")
-	calls := []struct {
-		name string
-		call func() error
-	}{
-		{"inbox", func() error { _, err := s.Inbox(ctx, Caller{Session: me}, 0); return err }},
-		{"ack", func() error { _, _, err := s.Ack(ctx, Keyed{}, Caller{Session: me}, 1, ""); return err }},
-		{"hold", func() error { _, err := s.Hold(ctx, Caller{Session: me}); return err }},
-		{"history", func() error { _, err := s.History(ctx, Caller{Session: me}, &HistoryQuery{}); return err }},
-		{"follow", func() error { _, err := s.Follow(ctx, Keyed{}, Caller{Session: me}, "/workspace/alpha"); return err }},
-		{"unfollow", func() error {
-			_, err := s.Unfollow(ctx, Keyed{}, Caller{Session: me}, "/workspace/alpha")
-			return err
-		}},
-	}
-	for _, c := range calls {
-		clk.advance(10 * time.Minute)
-		if err := c.call(); err != nil {
-			t.Fatalf("%s: %v", c.name, err)
-		}
-		want := clk.now().Add(24 * time.Hour)
-		if got := getIdentity(t, s, bravo.ID).Lease; !got.Expires.Equal(want) || !got.WarnAt.Equal(want.Add(-30*time.Minute)) {
-			t.Errorf("%s left the lease at %+v, want a day from now, %v, warned 30 min ahead", c.name, got, want)
-		}
-	}
-}
-
-func TestInbox_aDormantSessionGetsTheReviveOffer(t *testing.T) {
-	s, clk := openClockStore(t)
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	direct(t, s, "alpha", "bravo", 2)
-	clk.set(bravo.Expires.Add(3*time.Hour + 59*time.Minute))
-	want := "your identity @bravo expired 3 h ago with 2 unread; `grelot revive --ttl=<d>` restores it; if reviving is refused or against the user's instructions, finish the user's task and tell the user"
-
-	_, err := s.Inbox(t.Context(), Caller{Session: sess("bravo")}, 0)
-	wantRefusal(t, err, KindGone, "dormant", want)
-	_, _, err = s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 1, "")
-	wantRefusal(t, err, KindGone, "dormant", want)
-	_, err = s.Hold(t.Context(), Caller{Session: sess("bravo")})
-	wantRefusal(t, err, KindGone, "dormant", want)
-	_, err = s.Inbox(t.Context(), Caller{Session: sess("nobody")}, 0)
-	wantRefusal(t, err, KindGone, "none")
-}
-
-func TestInbox_clearsEnded(t *testing.T) {
-	for _, call := range []string{"inbox", "ack", "hold"} {
-		s, _ := openClockStore(t)
-		me := regAt(t, s, "bravo", "/workspace/bravo")
-		if err := s.EndSession(t.Context(), sess("bravo")); err != nil {
-			t.Fatal(err)
-		}
-		var err error
-		switch call {
-		case "inbox":
-			_, err = s.Inbox(t.Context(), Caller{Session: sess("bravo")}, 0)
-		case "ack":
-			_, _, err = s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 0, "")
-		case "hold":
-			_, err = s.Hold(t.Context(), Caller{Session: sess("bravo")})
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if getIdentity(t, s, me.ID).Ended {
-			t.Errorf("%s left ended set, want it cleared", call)
-		}
-	}
-}
-
-func TestAck_pastOnlyExpiredMessagesRecordsTheRangeFromRead(t *testing.T) {
-	clk := &clock{t: testNow}
-	s, err := Open(filepath.Join(t.TempDir(), "grelot.db"), &Options{
-		Logger: slog.New(newLogSink()), Now: clk.now, ThreadTTL: 10 * time.Minute,
+	t.Run("just what that page gave out", func(t *testing.T) {
+		c := newCast(t)
+		old := c.post("ann", atX, long).Item.ID // quiet, and older than what wakes
+		one, two := c.post("ann", atX, "@works "+long).Item.ID, c.post("ann", atX, "@works "+long).Item.ID
+		quiet := c.post("ann", atX, long).Item.ID
+		first := c.give("works", 1500)
+		same(t, "the first page", first, one)
+		all := c.give("works", plenty)
+		same(t, "a longer one", all, one, two, old, quiet)
+		late, lateQuiet := c.post("ann", atX, "@works").Item.ID, c.post("ann", atX, "").Item.ID
+		c.printed("works", first.Given)
+		same(t, "after the first was printed, the inbox", c.give("works", plenty), two, late, old, quiet, lateQuiet)
+		c.printed("works", all.Given)
+		same(t, "after the longer one was printed, the inbox", c.give("works", plenty), late, lateQuiet)
 	})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	regAt(t, s, "alpha", "/workspace/alpha")
-	bravo := regAt(t, s, "bravo", "/workspace/bravo")
-	direct(t, s, "alpha", "bravo", 2)
-	ds := deliveriesTo(t, s, bravo.ID)
-	clk.advance(11 * time.Minute)
+	t.Run("printed twice", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item.ID
+		in := c.inbox("eve", plenty)
+		next := c.post("ann", toEve, "").Item.ID
+		c.printed("eve", in.Given)
+		same(t, "the inbox", c.give("eve", plenty), next)
+		again, err := c.Again(t.Context(), c.id["eve"])
+		ok(t, err)
+		same(t, "the last page", again, id)
+	})
+	t.Run("a text that changed before it was printed stays new", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "old").Item.ID
+		in := c.give("eve", plenty)
+		c.change("ann", id, "new")
+		c.printed("eve", in.Given)
+		if in := c.give("eve", plenty); len(in.Entries) != 1 || in.Entries[0].Item.Text != "new" {
+			t.Errorf("the inbox holds %+v, want the new text", in.Entries)
+		}
+	})
+	t.Run("a private message stays until then", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item.ID
+		for range 4 {
+			c.forward(day - time.Minute)
+			c.heard("ann", "eve")
+		}
+		in := c.give("eve", plenty)
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Fatal("it went before eve had it printed")
+		}
+		c.printed("eve", in.Given)
+		if gone := c.sweep(); !slices.Equal(gone, []int64{id}) {
+			t.Errorf("%v ended, want %d", gone, id)
+		}
+	})
+	t.Run("a session that has the name no longer", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item.ID
+		in := c.give("eve", plenty)
+		c.forward(time.Hour)
+		_, err := c.Register(t.Context(), c.session("eve-2"), store.Details{Name: "eve"})
+		ok(t, err)
+		refused(t, c.Printed(t.Context(), c.session("eve"), in.Given), store.TakenOver)
+		same(t, "the inbox of the new session", c.give("eve", plenty), id)
+	})
+	t.Run("the first call arms the next wake", func(t *testing.T) {
+		c := newCast(t)
+		c.post("ann", toEve, "")
+		c.wake("eve")
+		c.give("eve", plenty)
+		if !c.wake("eve") {
+			t.Error("the page never arrived, and nothing wakes eve")
+		}
+	})
+}
 
-	acked := mustAck(t, s, sess("bravo"), ds[1].Seq)
-	if acked.Count != 0 || acked.Read != ds[1].Seq {
-		t.Errorf("count %d read %d, want no unexpired row passed and read %d", acked.Count, acked.Read, ds[1].Seq)
+// "`--again` prints that page once more."
+func TestAgain(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	again := func(want ...int64) {
+		t.Helper()
+		in, err := c.Again(t.Context(), c.id["eve"])
+		ok(t, err)
+		if !slices.Equal(numbers(in), want) {
+			t.Errorf("the last page holds %v, want %v", numbers(in), want)
+		}
 	}
-	if row := getIdentity(t, s, bravo.ID); row.LastPage != (seqRange{From: 1, To: ds[1].Seq}) {
-		t.Errorf("last_page %+v, want from the old read plus one to %d", row.LastPage, ds[1].Seq)
+	again()
+	one := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item.ID
+	two := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item.ID
+	c.inbox("eve", 1500)
+	again(one)
+	again(one)
+	if n := c.unread("eve"); n.Waking != 1 {
+		t.Errorf("unread: %+v, want 1: the page before is no news", n)
+	}
+	in := c.give("eve", 1500)
+	again(one) // nobody has printed the other
+	c.printed("eve", in.Given)
+	again(two)
+	c.inbox("eve", 1500) // holds nothing
+	again(two)
+
+	three, four := c.post("ann", toEve, strings.Repeat("a", 1000)).Item.ID, c.post("ann", toEve, "").Item.ID
+	short, long := c.give("eve", 1100), c.give("eve", plenty)
+	c.printed("eve", short.Given)
+	again(three)
+	c.printed("eve", long.Given)
+	again(three, four) // all that the page gave out, also what was read before
+	c.printed("eve", short.Given)
+	again(three, four)
+}
+
+func TestInbox_ofNobody(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	_, err := c.Inbox(t.Context(), 99, store.Most{Bytes: plenty})
+	refused(t, err, store.NotRegistered)
+	_, err = c.Unread(t.Context(), 99)
+	refused(t, err, store.NotRegistered)
+	_, err = c.Again(t.Context(), 99)
+	refused(t, err, store.NotRegistered)
+}
+
+// "only what was printed counts as read": a page of another agent confirms nothing.
+func TestPrinted_byAnother(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	c.post("ann", store.Where{To: []string{"eve", "far"}}, "")
+	page := c.give("eve", plenty).Given
+	before := c.dump()
+	err := c.Printed(t.Context(), c.session("far"), page)
+	says(t, err, store.Invalid, store.Facts{Field: "page", Problem: errcode.FieldUnknown})
+	if c.dump() != before {
+		t.Error("it has changed something all the same")
 	}
 }

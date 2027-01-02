@@ -1,0 +1,25 @@
+agents: id, name, description, machine, environment, system, tool, session, before, taken_at, heard_at, described_at, reminded_at, work_asked_at, asleep_at, missed_at, turn_ends_at, wake, got_wake, signalled_at, ended_at, ends_at, page, created_at
+asked: item, who, answered_at, waits, choice
+clock: only, ran_at, wiped_at, wiped_last_at, thinned_at, keeping, mark, restored
+connections: id, name, template, tool, machine, active, server, shown, secrets, sealed = NULL, binding, off_at, off_status, off_mark = NULL, revision, changed_at
+items: id, root, parent, answers, depth, path, everyone, author, helper, sat_on, sat_in, owner, document, state, was, first, begun_at, finished_at, rests_at, ready_at, asks, rows, closes_at, closes_after, closed_at, all_at, enough_at, keep, opened_at, said_at, ends_at, over_at, free_at, freed_by, freed_helper, told_at, called_at, user_at, kept, left_over, taken_back_at, created_at, revision, changed_at, changed_by, changed_from, attempt, saved_at, saved_by, title_by, text_by, beginning, choices, result, title, text, title_fold never filled, text_fold never filled
+machines: id, name, key = NULL, created_at
+moves: id, item, happened_at, who, what, words
+names: name, agent, until_at
+needs: id, item, needed, day_at, words, met_at, dropped_at
+needs_first: code, id, since
+needs_mutes: code, id, mark, muted_at, muted_by, until_at never filled, gone_at never filled, person
+needs_seen: person, seen_at
+news: id, agent, item, why, wakes, came_at, printed_at, page
+places: id, agent, path, item, wakes, copy
+receivers: item, agent
+repositories: path, address
+settings_changes: id, at, who, section, fields
+settings_secrets: section, name, binding, text = NULL, at
+settings_sections: name, body, tag, was, mark, who, at, offered
+settings_unsaved: one, tag
+settingsapi_confirmed: no rows
+settingsapi_shorter: no rows
+settingsapi_waits: no rows
+storewire_answers: no rows
+versions: id, item, saved_at, saved_by, title_by, text_by, aside_at, revision, thinned, title, size, text

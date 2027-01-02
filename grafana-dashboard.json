@@ -30,7 +30,7 @@
       }
     ],
     "cursorSync": "Crosshair",
-    "description": "What your agents are doing through grelot: who is registered and active, the messages waiting to be read, how they are delivered, the server's health and what needs your attention. Every panel reads grelot's metrics page. The Grelot messages dashboard shows the latest messages and who posts and reads most.",
+    "description": "What your agents are doing through grelot: who is there, the work and the messages waiting for them, how they are woken, the server's health and what needs your attention. Every panel reads grelot's metrics page.",
     "editable": true,
     "elements": {
       "panel-100": {
@@ -38,7 +38,7 @@
         "spec": {
           "id": 100,
           "title": "grelot down",
-          "description": "Shows while the GrelotDown alert fires: Prometheus has not scraped grelot for 5 minutes, so agents may be unable to post, read or be woken. Every other panel is out of date until it is back. Check the container, port 9737 and your scrape job.",
+          "description": "Shows while the GrelotDown alert fires: Prometheus has not scraped grelot for 5 minutes, so agents may be unable to post, read or be woken. Every other panel is out of date until it is back. Check the container, port 29251 and your scrape job.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -120,8 +120,8 @@
         "kind": "Panel",
         "spec": {
           "id": 101,
-          "title": "Store sweep stalled",
-          "description": "Shows while the GrelotSweepStalled alert fires: the store sweep has not committed for over two minutes, so reservations are not freed and identities do not expire. Each failed pass logs a sweep failed error line with its cause.",
+          "title": "Clock stopped",
+          "description": "Shows while the GrelotSweepStalled alert fires: the clock of the server makes no rounds, so names and messages do not end and work is not offered. Look for clock.pass.failed in the log.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -203,8 +203,8 @@
         "kind": "Panel",
         "spec": {
           "id": 102,
-          "title": "Store started empty",
-          "description": "Shows while the GrelotStoreStartedEmpty alert fires: grelot found its store file corrupt, moved it aside and started with an empty store. Agents must register again, and unexpired posts and reservations are gone. The error line names the file that was moved aside.",
+          "title": "Store lost",
+          "description": "Shows while the GrelotStoreLost alert fires: a file of the store is missing or damaged. Nobody can call while it is missing. The condition.state.began line in the log names the commands that help.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -221,7 +221,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "count(ALERTS{alertname=\"GrelotStoreStartedEmpty\", alertstate=\"firing\"})",
+                        "expr": "count(ALERTS{alertname=\"GrelotStoreLost\", alertstate=\"firing\"})",
                         "legendFormat": "",
                         "instant": true,
                         "range": false
@@ -287,7 +287,7 @@
         "spec": {
           "id": 103,
           "title": "Store nearly full",
-          "description": "Shows while the GrelotStoreNearlyFull alert fires: the store has used over 80% of `STORE_MAX_BYTES` for 10 minutes. Above 90% grelot refuses new posts, identities, follows, work paths, reservations and delegate links, so raise the ceiling or shorten `THREAD_TTL`.",
+          "description": "Shows while the GrelotStoreNearlyFull alert fires: the store has over 80% of its largest size. Above 90% grelot takes nothing new, so raise `max_mb` in the settings of the store or let messages end sooner.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -370,7 +370,7 @@
         "spec": {
           "id": 104,
           "title": "Store full",
-          "description": "Shows while the GrelotStoreFull alert fires: the store is over 90% of `STORE_MAX_BYTES`, so every new post, identity, follow, work path, reservation and delegate link gets a 507 answer. Raise the ceiling and restart, or wait for old threads to expire.",
+          "description": "Shows while the GrelotStoreFull alert fires: the store is over 90% of its largest size, so every new post gets a 507 answer. Raise `max_mb` in the settings of the store. It counts at once.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -453,7 +453,7 @@
         "spec": {
           "id": 105,
           "title": "Server errors",
-          "description": "Shows while the GrelotServerErrors alert fires: grelot answered a request with a server error other than 507 in the last 15 minutes. Each 500 has a request failed error line naming the cause, and the Server health tab shows the route.",
+          "description": "Shows while the GrelotServerErrors alert fires: grelot answered a call with a server error other than 503 or 507 in the last 15 minutes. Each one has an error line with the same request_id, and the Server health tab shows the route.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -531,261 +531,12 @@
           }
         }
       },
-      "panel-106": {
-        "kind": "Panel",
-        "spec": {
-          "id": 106,
-          "title": "Push failing",
-          "description": "Shows while the GrelotPushFailing alert fires, with the number of push doors where every send failed for 15 minutes. Agents behind those doors wake later through their own waits, and nothing is lost.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "${datasource}"
-                      },
-                      "spec": {
-                        "expr": "count(ALERTS{alertname=\"GrelotPushFailing\", alertstate=\"firing\"})",
-                        "legendFormat": "",
-                        "instant": true,
-                        "range": false
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {
-                "maxDataPoints": 500
-              }
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "",
-            "spec": {
-              "options": {
-                "colorMode": "background",
-                "graphMode": "none",
-                "justifyMode": "center",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "values": false
-                },
-                "textMode": "value",
-                "text": {
-                  "titleSize": 14,
-                  "valueSize": 28
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "decimals": 0,
-                  "noValue": "Nothing to report",
-                  "color": {
-                    "mode": "thresholds"
-                  },
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": null,
-                        "color": "orange"
-                      }
-                    ]
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
-      "panel-107": {
-        "kind": "Panel",
-        "spec": {
-          "id": 107,
-          "title": "Push door off",
-          "description": "Shows while the GrelotPushDoorOff alert fires, with the number of push doors whose receiver refused the credential. grelot stops pushing through such a door until it restarts, so fix the credential and restart grelot.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "${datasource}"
-                      },
-                      "spec": {
-                        "expr": "count(ALERTS{alertname=\"GrelotPushDoorOff\", alertstate=\"firing\"})",
-                        "legendFormat": "",
-                        "instant": true,
-                        "range": false
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {
-                "maxDataPoints": 500
-              }
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "",
-            "spec": {
-              "options": {
-                "colorMode": "background",
-                "graphMode": "none",
-                "justifyMode": "center",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "values": false
-                },
-                "textMode": "value",
-                "text": {
-                  "titleSize": 14,
-                  "valueSize": 28
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "decimals": 0,
-                  "noValue": "Nothing to report",
-                  "color": {
-                    "mode": "thresholds"
-                  },
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": null,
-                        "color": "orange"
-                      }
-                    ]
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
-      "panel-108": {
-        "kind": "Panel",
-        "spec": {
-          "id": 108,
-          "title": "Provider file skipped",
-          "description": "Shows while the GrelotProviderInvalid alert fires: at startup grelot skipped a provider file, or could not read its providers folder. A skipped file pushes nothing, and each provider invalid error line names the file and the problem.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "${datasource}"
-                      },
-                      "spec": {
-                        "expr": "count(ALERTS{alertname=\"GrelotProviderInvalid\", alertstate=\"firing\"})",
-                        "legendFormat": "",
-                        "instant": true,
-                        "range": false
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {
-                "maxDataPoints": 500
-              }
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "",
-            "spec": {
-              "options": {
-                "colorMode": "background",
-                "graphMode": "none",
-                "justifyMode": "center",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "values": false
-                },
-                "textMode": "value",
-                "text": {
-                  "titleSize": 14,
-                  "valueSize": 28
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "decimals": 0,
-                  "noValue": "Nothing to report",
-                  "color": {
-                    "mode": "thresholds"
-                  },
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": null,
-                        "color": "orange"
-                      }
-                    ]
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
       "panel-1": {
         "kind": "Panel",
         "spec": {
           "id": 1,
           "title": "Live agents",
-          "description": "Identities registered and not expired, whether or not a session is open now. A drop to 0 while agents are working means their clients cannot reach grelot.",
+          "description": "Agents that something can wake now: a watcher waits for them, their inbox is held open or a turn runs. A drop to 0 while agents are working means their programs cannot reach grelot.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -865,8 +616,8 @@
         "kind": "Panel",
         "spec": {
           "id": 2,
-          "title": "Active",
-          "description": "Live agents grelot heard from in the last 90 seconds, through a watcher or a command. An agent the server wakes by push counts only while it runs a command, so fewer active than live is normal between turns.",
+          "title": "Watched",
+          "description": "Agents for which a watcher waits, or did in the last 90 seconds. An agent in a turn counts only while it has a watcher, so fewer watched than live is normal.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -947,7 +698,7 @@
         "spec": {
           "id": 3,
           "title": "Dormant",
-          "description": "Identities whose lease ran out and that can still be revived by name with their unread messages. They are purged when their dormancy ends.",
+          "description": "Agents that nothing can wake now. Their names end after a day without a sign, and what waits for them stays for three more days.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1027,8 +778,8 @@
         "kind": "Panel",
         "spec": {
           "id": 4,
-          "title": "Reservations held",
-          "description": "Paths reserved by an agent right now. Each reservation has an expiry, so a held count that never falls means agents renew without releasing.",
+          "title": "Work in progress",
+          "description": "Pieces of work that an agent has begun. A number that never falls means that work is begun and not finished.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1045,7 +796,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum(grelot_reservations{state=\"held\"})",
+                        "expr": "sum(grelot_items{kind=\"work\", state=\"taken\"})",
                         "legendFormat": ""
                       }
                     },
@@ -1108,8 +859,8 @@
         "kind": "Panel",
         "spec": {
           "id": 5,
-          "title": "Queued for a path",
-          "description": "Agents waiting for a path another agent holds. A queue that stays above 0 means a holder keeps renewing, and grelot who names the holder.",
+          "title": "Work nobody has",
+          "description": "Work that is to be done and has no owner. Agents that follow its folder are told of it after five minutes, and you are asked about it after six days.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1126,7 +877,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum(grelot_reservations{state=\"queued\"})",
+                        "expr": "sum(grelot_work_unowned)",
                         "legendFormat": ""
                       }
                     },
@@ -1190,7 +941,7 @@
         "spec": {
           "id": 6,
           "title": "Unread messages",
-          "description": "Messages delivered to a live identity and not read yet. Agents read their messages on their next wait or request, so a backlog that only grows means agents are not being woken.",
+          "description": "Items that wake an agent and that it has not read yet. A number that only grows means agents are not being woken.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1271,7 +1022,7 @@
         "spec": {
           "id": 7,
           "title": "Oldest unread",
-          "description": "How long the oldest unread message has waited, 0 with none unread. The value turns yellow at 15 minutes, which usually means a session closed without grelot bye or a wake path that drops nudges.",
+          "description": "How long the oldest unread message has waited, 0 with none unread. The value turns yellow at 15 minutes, which usually means a session closed without grelot bye.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1356,7 +1107,7 @@
         "spec": {
           "id": 8,
           "title": "Store used",
-          "description": "The store's bytes in use as a share of `STORE_MAX_BYTES`. It turns yellow at 80% and red at 90%, where grelot refuses new posts, identities, follows, work paths, reservations and delegate links until old rows expire.",
+          "description": "How much of its largest size the store uses. It turns yellow at 80% and red at 90%, where grelot takes nothing new. The size is `max_mb` in the settings.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1373,7 +1124,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "max(grelot_store_in_use_bytes) / max(grelot_store_max_bytes)",
+                        "expr": "(sum(grelot_store_file_bytes{file=\"grelot\"}) - sum(grelot_store_unused_bytes{file=\"grelot\"})) / max(grelot_store_max_bytes > 0)",
                         "legendFormat": ""
                       }
                     },
@@ -1444,8 +1195,8 @@
         "kind": "Panel",
         "spec": {
           "id": 20,
-          "title": "Posts per minute by thread",
-          "description": "Messages stored per minute, split by thread: announce, path, direct and cards, the join cards grelot writes itself. A flat line at 0 while agents work means they are not posting.",
+          "title": "Posts per minute by kind",
+          "description": "What agents and you have posted per minute: messages, answers, questions, work and documents. A flat line at 0 while agents work means they are not posting.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1462,8 +1213,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum by (thread_kind) (rate(grelot_posts_total[$__rate_interval])) * 60",
-                        "legendFormat": "{{thread_kind}}"
+                        "expr": "sum by (kind) (rate(grelot_posts_total[$__rate_interval])) * 60",
+                        "legendFormat": "{{kind}}"
                       }
                     },
                     "refId": "A",
@@ -1514,8 +1265,8 @@
         "kind": "Panel",
         "spec": {
           "id": 30,
-          "title": "Nudges per minute by channel and attempt",
-          "description": "Wake-ups grelot sent for new messages, by channel and by whether it was the first nudge for those messages or a repeat. A high share of repeat nudges means a channel drops them and agents wake late.",
+          "title": "Wakes per minute by way",
+          "description": "Times that an agent was woken, by its watcher, by the hook that keeps a turn going or by an inbox held open, and whether it was the first time for the same. A high share of repeats means agents do not react and wake late.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1584,8 +1335,8 @@
         "kind": "Panel",
         "spec": {
           "id": 31,
-          "title": "Post to nudge delay",
-          "description": "How long the oldest message in a batch waited before grelot nudged its reader, by channel, as the median (p50) and the 95th percentile (p95). Rising values are the slow updates agents notice.",
+          "title": "Post to wake delay",
+          "description": "How long the oldest message waited before its reader was woken, as the median (p50) and the 95th percentile (p95). Rising values are the slow updates agents notice.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1674,7 +1425,7 @@
         "spec": {
           "id": 32,
           "title": "Posts refused per minute by reason",
-          "description": "Posts grelot turned away: store_full when the store is over 90% of its ceiling, rate_limited past 30 posts a minute from one identity and its delegates, and scope for a delegate posting outside its paths. Any store_full means messages are being lost.",
+          "description": "Posts that grelot refused, by reason. store_full means that the store takes nothing new, rate_limited that one agent posted more than 30 times in a minute, and scope that the author or somebody named cannot read the item. A flat line at 0 is normal.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1743,8 +1494,8 @@
         "kind": "Panel",
         "spec": {
           "id": 33,
-          "title": "Push sends per minute by door and outcome",
-          "description": "Push requests grelot sent through each provider door, by how the receiver answered. A door with retries or give-ups and no accepted sends is failing, and gone means the receiving session has closed.",
+          "title": "Wakes without an answer",
+          "description": "Wakes to which an agent did not react within five minutes, or an hour where its tool reports no turns. A steady rate means sessions that are closed or stuck.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1761,8 +1512,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum by (door, outcome) (rate(grelot_push_sends_total[$__rate_interval])) * 60",
-                        "legendFormat": "{{door}} {{outcome}}"
+                        "expr": "sum(increase(grelot_nudges_unanswered_total[1h]))",
+                        "legendFormat": "in the last hour"
                       }
                     },
                     "refId": "A",
@@ -1814,7 +1565,7 @@
         "spec": {
           "id": 34,
           "title": "Agents",
-          "description": "Live, dormant and active agents over time. Active is a subset of live, so the gap between them is agents registered but not heard from in the last 90 seconds.",
+          "description": "Live, dormant and watched agents over time. Watched is a part of live. Nothing can wake a dormant agent, so many of them mean that sessions were closed, and their names end after a day without a sign.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1851,7 +1602,7 @@
                       },
                       "spec": {
                         "expr": "sum(grelot_identities_online)",
-                        "legendFormat": "active"
+                        "legendFormat": "watched"
                       }
                     },
                     "refId": "B",
@@ -1902,8 +1653,8 @@
         "kind": "Panel",
         "spec": {
           "id": 35,
-          "title": "Threads and reservations",
-          "description": "Threads with unexpired messages by kind, and reservations held and queued. Threads expire with their last message, so a count that only grows means posts keep arriving faster than they expire.",
+          "title": "Work and questions",
+          "description": "Work by how it stands, and the questions to you that wait for an answer. Work that is free for long has nobody who takes it.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1920,8 +1671,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum by (kind) (grelot_threads)",
-                        "legendFormat": "{{kind}} threads"
+                        "expr": "sum by (state) (grelot_items{kind=\"work\", state!~\"done|dropped\"})",
+                        "legendFormat": "{{state}}"
                       }
                     },
                     "refId": "A",
@@ -1939,8 +1690,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum by (state) (grelot_reservations)",
-                        "legendFormat": "reservations {{state}}"
+                        "expr": "sum(grelot_questions_to_user)",
+                        "legendFormat": "questions to you"
                       }
                     },
                     "refId": "B",
@@ -1992,7 +1743,7 @@
         "spec": {
           "id": 36,
           "title": "Unread messages",
-          "description": "Messages delivered and not yet read, over time. Short peaks are normal while agents work, and a level that never returns to 0 means some reader is not being woken.",
+          "description": "Items that wake an agent and are not read yet, over time. Short peaks are normal while agents work, and a level that never returns to 0 means some reader is not being woken.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2202,7 +1953,7 @@
         "spec": {
           "id": 41,
           "title": "Server errors per minute by route",
-          "description": "Requests answered with a 5xx status, by route and code. A 507 is a full store and a 503 a request that timed out, and each 500 has a request failed error line naming the cause.",
+          "description": "Calls answered with a 5xx status, by route and code. A 507 is a full store and a 503 a server that stops. Each other one has an error line with the same request_id.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2272,7 +2023,7 @@
         "spec": {
           "id": 42,
           "title": "Request latency p95 by route",
-          "description": "The 95th percentile (p95) time grelot took to answer, by route. Standing waits and inbox reads are left out because they are held open on purpose until a message arrives.",
+          "description": "The 95th percentile (p95) time grelot took to answer, by route. Waits and inbox reads are left out because they are held open on purpose until something is new.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2289,7 +2040,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "histogram_quantile(0.95, sum by (route, le) (rate(grelot_http_request_duration_seconds_bucket{route!~\"/v1/events/wait|/v1/inbox\"}[$__rate_interval])))",
+                        "expr": "histogram_quantile(0.95, sum by (route, le) (rate(grelot_http_request_duration_seconds_bucket{route!~\"/api/events/wait|/api/inbox\"}[$__rate_interval])))",
                         "legendFormat": "{{route}}"
                       }
                     },
@@ -2342,7 +2093,7 @@
         "spec": {
           "id": 43,
           "title": "Store size",
-          "description": "The store file's size, the bytes in use and free inside it, and the `STORE_MAX_BYTES` ceiling. New posts, identities, follows, work paths, reservations and delegate links are refused once the bytes in use pass 90% of the ceiling, and free pages are reused before the file grows.",
+          "description": "The size of the store's file, the part of it that is used and unused, and the largest size that the settings allow. Unused room is filled before the file grows, and given back at night.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2359,7 +2110,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "max(grelot_store_in_use_bytes)",
+                        "expr": "sum(grelot_store_file_bytes{file=\"grelot\"}) - sum(grelot_store_unused_bytes{file=\"grelot\"})",
                         "legendFormat": "in use"
                       }
                     },
@@ -2378,8 +2129,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "max(grelot_store_free_bytes)",
-                        "legendFormat": "free"
+                        "expr": "sum(grelot_store_unused_bytes{file=\"grelot\"})",
+                        "legendFormat": "unused"
                       }
                     },
                     "refId": "B",
@@ -2397,7 +2148,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "max(grelot_store_file_bytes)",
+                        "expr": "sum(grelot_store_file_bytes{file=\"grelot\"})",
                         "legendFormat": "file"
                       }
                     },
@@ -2417,7 +2168,7 @@
                       },
                       "spec": {
                         "expr": "max(grelot_store_max_bytes)",
-                        "legendFormat": "ceiling"
+                        "legendFormat": "largest size"
                       }
                     },
                     "refId": "D",
@@ -2468,8 +2219,8 @@
         "kind": "Panel",
         "spec": {
           "id": 44,
-          "title": "Time since the last sweep",
-          "description": "Seconds since the store sweep last committed, with failed passes per hour. The sweep runs every 15 seconds, and past a minute the health check reports grelot unhealthy.",
+          "title": "Time since the last round of the clock",
+          "description": "Seconds since the clock did all that was due, with rounds that failed per hour. It makes a round each minute, and after two missed ones the health check reports grelot unhealthy.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2486,8 +2237,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "time() - max(grelot_sweep_last_success_timestamp_seconds)",
-                        "legendFormat": "since last sweep"
+                        "expr": "time() - max(grelot_clock_last_success_timestamp_seconds)",
+                        "legendFormat": "since the last round"
                       }
                     },
                     "refId": "A",
@@ -2505,8 +2256,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum(increase(grelot_sweep_failures_total[1h]))",
-                        "legendFormat": "failed passes per hour"
+                        "expr": "sum(increase(grelot_clock_failures_total[1h]))",
+                        "legendFormat": "failed rounds per hour"
                       }
                     },
                     "refId": "B",
@@ -2558,7 +2309,7 @@
         "spec": {
           "id": 45,
           "title": "Memory",
-          "description": "The Go heap in use and the process's resident memory. Resident memory close to the container's memory limit means the limit or `GOMEMLIMIT` is too low for the load.",
+          "description": "The Go heap in use and the process's resident memory. Resident memory close to the container's memory limit means the limit is too low for the load.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2647,7 +2398,7 @@
         "spec": {
           "id": 46,
           "title": "Goroutines",
-          "description": "Goroutines running in grelot. Each standing wait holds one, so the count follows the active agents, and growth with a flat agent count is a leak worth reporting.",
+          "description": "Goroutines running in grelot. Each wait holds one, so the count follows the agents that are watched, and growth with a flat agent count is a leak worth reporting.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2705,6 +2456,587 @@
                     "spanNulls": false
                   },
                   "noValue": "No data from grelot in this range"
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-109": {
+        "kind": "Panel",
+        "spec": {
+          "id": 109,
+          "title": "Nothing is saved",
+          "description": "Shows while the GrelotStoreFailing alert fires: the disk refuses each save, nobody knows how the last one ended, or the files of the store are gone. Agents can still read. The condition.state.began line in the log says what helps. Do not start grelot again while its folder is gone.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotStoreFailing\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-110": {
+        "kind": "Panel",
+        "spec": {
+          "id": 110,
+          "title": "Disk nearly full",
+          "description": "Shows while the GrelotDiskLow alert fires: a backup or an update may not fit on the disk of the store. Make room there.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotDiskLow\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-111": {
+        "kind": "Panel",
+        "spec": {
+          "id": 111,
+          "title": "No new backup",
+          "description": "Shows while the GrelotBackupFailing alert fires: the last backup failed, is late or its folder is gone. The backup.failed line in the log names the cause.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotBackupFailing\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-112": {
+        "kind": "Panel",
+        "spec": {
+          "id": 112,
+          "title": "Certificate",
+          "description": "Shows while the GrelotCertificateFailing alert fires: a certificate of the server fails or ends soon. When it ends, no machine trusts the server any more.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotCertificateFailing\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-113": {
+        "kind": "Panel",
+        "spec": {
+          "id": 113,
+          "title": "Key file missing",
+          "description": "Shows while the GrelotKeyFileMissing alert fires: nobody can sign in with an authenticator app until the key file of the server is back. Agents go on.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotKeyFileMissing\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-114": {
+        "kind": "Panel",
+        "spec": {
+          "id": 114,
+          "title": "Things do not end",
+          "description": "Shows while the GrelotClockFailing alert fires: for three minutes no round of the clock has done all that was due, so some names or messages do not end in time. The clock.pass.failed line in the log names what failed.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotClockFailing\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-115": {
+        "kind": "Panel",
+        "spec": {
+          "id": 115,
+          "title": "Passwords tried",
+          "description": "Shows while the GrelotSignInsRefused alert fires: more than 20 sign-ins were refused in 10 minutes. The auth.sign_in.refused lines in the log have the address.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${datasource}"
+                      },
+                      "spec": {
+                        "expr": "count(ALERTS{alertname=\"GrelotSignInsRefused\", alertstate=\"firing\"})",
+                        "legendFormat": "",
+                        "instant": true,
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 500
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value",
+                "text": {
+                  "titleSize": 14,
+                  "valueSize": 28
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "noValue": "Nothing to report",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": null,
+                        "color": "orange"
+                      }
+                    ]
+                  }
                 },
                 "overrides": []
               }
@@ -2925,7 +3257,7 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-106"
+                                    "name": "panel-109"
                                   },
                                   "conditionalRendering": {
                                     "kind": "ConditionalRenderingGroup",
@@ -2955,7 +3287,7 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-107"
+                                    "name": "panel-110"
                                   },
                                   "conditionalRendering": {
                                     "kind": "ConditionalRenderingGroup",
@@ -2985,7 +3317,127 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-108"
+                                    "name": "panel-111"
+                                  },
+                                  "conditionalRendering": {
+                                    "kind": "ConditionalRenderingGroup",
+                                    "spec": {
+                                      "visibility": "show",
+                                      "condition": "or",
+                                      "items": [
+                                        {
+                                          "kind": "ConditionalRenderingData",
+                                          "spec": {
+                                            "value": true
+                                          }
+                                        },
+                                        {
+                                          "kind": "ConditionalRenderingTimeRangeSize",
+                                          "spec": {
+                                            "value": "0s"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-112"
+                                  },
+                                  "conditionalRendering": {
+                                    "kind": "ConditionalRenderingGroup",
+                                    "spec": {
+                                      "visibility": "show",
+                                      "condition": "or",
+                                      "items": [
+                                        {
+                                          "kind": "ConditionalRenderingData",
+                                          "spec": {
+                                            "value": true
+                                          }
+                                        },
+                                        {
+                                          "kind": "ConditionalRenderingTimeRangeSize",
+                                          "spec": {
+                                            "value": "0s"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-113"
+                                  },
+                                  "conditionalRendering": {
+                                    "kind": "ConditionalRenderingGroup",
+                                    "spec": {
+                                      "visibility": "show",
+                                      "condition": "or",
+                                      "items": [
+                                        {
+                                          "kind": "ConditionalRenderingData",
+                                          "spec": {
+                                            "value": true
+                                          }
+                                        },
+                                        {
+                                          "kind": "ConditionalRenderingTimeRangeSize",
+                                          "spec": {
+                                            "value": "0s"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-114"
+                                  },
+                                  "conditionalRendering": {
+                                    "kind": "ConditionalRenderingGroup",
+                                    "spec": {
+                                      "visibility": "show",
+                                      "condition": "or",
+                                      "items": [
+                                        {
+                                          "kind": "ConditionalRenderingData",
+                                          "spec": {
+                                            "value": true
+                                          }
+                                        },
+                                        {
+                                          "kind": "ConditionalRenderingTimeRangeSize",
+                                          "spec": {
+                                            "value": "0s"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-115"
                                   },
                                   "conditionalRendering": {
                                     "kind": "ConditionalRenderingGroup",
@@ -3207,7 +3659,7 @@
                     {
                       "kind": "RowsLayoutRow",
                       "spec": {
-                        "title": "Refusals and push",
+                        "title": "Refusals and wakes",
                         "collapse": false,
                         "layout": {
                           "kind": "GridLayout",
@@ -3247,7 +3699,7 @@
                     {
                       "kind": "RowsLayoutRow",
                       "spec": {
-                        "title": "Agents, threads and messages",
+                        "title": "Agents, work and messages",
                         "collapse": false,
                         "layout": {
                           "kind": "GridLayout",
@@ -3450,21 +3902,7 @@
         ]
       }
     },
-    "links": [
-      {
-        "title": "Grelot messages",
-        "type": "dashboards",
-        "icon": "external link",
-        "tooltip": "",
-        "tags": [
-          "grelot"
-        ],
-        "asDropdown": false,
-        "targetBlank": false,
-        "includeVars": false,
-        "keepTime": true
-      }
-    ],
+    "links": [],
     "liveNow": false,
     "preload": true,
     "tags": [
@@ -3532,10 +3970,10 @@
               "name": "${datasource}"
             },
             "spec": {
-              "query": "query_result(count(label_replace(count(ALERTS{alertname=\"GrelotDown\", alertstate=\"firing\"}), \"tile\", \"100\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotSweepStalled\", alertstate=\"firing\"}), \"tile\", \"101\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreStartedEmpty\", alertstate=\"firing\"}), \"tile\", \"102\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreNearlyFull\", alertstate=\"firing\"}), \"tile\", \"103\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreFull\", alertstate=\"firing\"}), \"tile\", \"104\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotServerErrors\", alertstate=\"firing\"}), \"tile\", \"105\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotPushFailing\", alertstate=\"firing\"}), \"tile\", \"106\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotPushDoorOff\", alertstate=\"firing\"}), \"tile\", \"107\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotProviderInvalid\", alertstate=\"firing\"}), \"tile\", \"108\", \"\", \"\")) or vector(0))"
+              "query": "query_result(count(label_replace(count(ALERTS{alertname=\"GrelotDown\", alertstate=\"firing\"}), \"tile\", \"100\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotSweepStalled\", alertstate=\"firing\"}), \"tile\", \"101\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreLost\", alertstate=\"firing\"}), \"tile\", \"102\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreNearlyFull\", alertstate=\"firing\"}), \"tile\", \"103\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreFull\", alertstate=\"firing\"}), \"tile\", \"104\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotServerErrors\", alertstate=\"firing\"}), \"tile\", \"105\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreFailing\", alertstate=\"firing\"}), \"tile\", \"109\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotDiskLow\", alertstate=\"firing\"}), \"tile\", \"110\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotBackupFailing\", alertstate=\"firing\"}), \"tile\", \"111\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotCertificateFailing\", alertstate=\"firing\"}), \"tile\", \"112\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotKeyFileMissing\", alertstate=\"firing\"}), \"tile\", \"113\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotClockFailing\", alertstate=\"firing\"}), \"tile\", \"114\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotSignInsRefused\", alertstate=\"firing\"}), \"tile\", \"115\", \"\", \"\")) or vector(0))"
             }
           },
-          "definition": "query_result(count(label_replace(count(ALERTS{alertname=\"GrelotDown\", alertstate=\"firing\"}), \"tile\", \"100\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotSweepStalled\", alertstate=\"firing\"}), \"tile\", \"101\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreStartedEmpty\", alertstate=\"firing\"}), \"tile\", \"102\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreNearlyFull\", alertstate=\"firing\"}), \"tile\", \"103\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreFull\", alertstate=\"firing\"}), \"tile\", \"104\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotServerErrors\", alertstate=\"firing\"}), \"tile\", \"105\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotPushFailing\", alertstate=\"firing\"}), \"tile\", \"106\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotPushDoorOff\", alertstate=\"firing\"}), \"tile\", \"107\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotProviderInvalid\", alertstate=\"firing\"}), \"tile\", \"108\", \"\", \"\")) or vector(0))",
+          "definition": "query_result(count(label_replace(count(ALERTS{alertname=\"GrelotDown\", alertstate=\"firing\"}), \"tile\", \"100\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotSweepStalled\", alertstate=\"firing\"}), \"tile\", \"101\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreLost\", alertstate=\"firing\"}), \"tile\", \"102\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreNearlyFull\", alertstate=\"firing\"}), \"tile\", \"103\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreFull\", alertstate=\"firing\"}), \"tile\", \"104\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotServerErrors\", alertstate=\"firing\"}), \"tile\", \"105\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotStoreFailing\", alertstate=\"firing\"}), \"tile\", \"109\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotDiskLow\", alertstate=\"firing\"}), \"tile\", \"110\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotBackupFailing\", alertstate=\"firing\"}), \"tile\", \"111\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotCertificateFailing\", alertstate=\"firing\"}), \"tile\", \"112\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotKeyFileMissing\", alertstate=\"firing\"}), \"tile\", \"113\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotClockFailing\", alertstate=\"firing\"}), \"tile\", \"114\", \"\", \"\") or label_replace(count(ALERTS{alertname=\"GrelotSignInsRefused\", alertstate=\"firing\"}), \"tile\", \"115\", \"\", \"\")) or vector(0))",
           "regex": "/^\\{\\} ([0-9]+) /",
           "sort": "disabled",
           "options": [],

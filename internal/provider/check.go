@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"mime"
 	"strings"
 	"text/template/parse"
 )
@@ -13,20 +12,17 @@ import (
 // string holds a quote, a backslash, a newline and a control character, so a
 // value placed in JSON without json breaks the parse.
 var checkData = Data{
-	Line:      "[grelot:42] \"line\" \\ \n\x01",
-	Seq:       42,
-	Session:   "\"session\" \\ \n\x01",
-	Identity:  "\"agent\" \\ \n\x01",
-	DedupeKey: "\"key\" \\ \n\x01",
-	Reason:    "\"reason\" \\ \n\x01",
-	Context:   "\"context\" \\ \n\x01",
+	Line:    "[grelot:42] \"line\" \\ \n\x01",
+	Wake:    "42",
+	Session: "\"session\" \\ \n\x01",
+	Reason:  "\"reason\" \\ \n\x01",
+	Context: "\"context\" \\ \n\x01",
 }
 
 // Check validates one provider file as grelot provider check does: every key
 // and template as Load checks them, then every template meant as JSON
 // rendered and parsed. A template is meant as JSON when its literal text
-// starts with "{", or when it is the body of an http door whose Content-Type
-// header is a JSON media type. A file that fails Load answers its
+// starts with "{". A file that fails Load answers its
 // *LoadError; otherwise every JSON problem is one *LoadError, joined. No
 // problem quotes the file.
 func Check(name string, data []byte) error {
@@ -35,8 +31,8 @@ func Check(name string, data []byte) error {
 		return err
 	}
 	var errs []error
-	add := func(key string, t *compiled, always bool) {
-		if t == nil || (!always && !startsJSON(t)) {
+	add := func(key string, t *compiled) {
+		if t == nil || !startsJSON(t) {
 			return
 		}
 		out, err := t.render(&checkData)
@@ -49,20 +45,13 @@ func Check(name string, data []byte) error {
 	}
 	for i := range p.Doors {
 		d := &p.Doors[i]
-		key := fmt.Sprintf("doors[%d].", d.index)
-		switch d.Transport {
-		case TransportHTTP:
-			add(key+"body", d.tmpl.body, jsonContentType(d.Headers))
-		case TransportStdout, TransportExit:
-			add(key+keyLine, d.tmpl.line, false)
-			add(key+keyIdle, d.tmpl.idle, false)
-			add(key+keyEnd, d.tmpl.end, false)
-		case TransportExec:
-			// An argv entry is one process argument, never a JSON document.
-		}
+		key := fmt.Sprintf("doors[%d].", i)
+		add(key+keyLine, d.tmpl.line) // none in an exec door, whose argv is no JSON
+		add(key+keyIdle, d.tmpl.idle)
+		add(key+keyEnd, d.tmpl.end)
 	}
 	for _, o := range p.Hooks.outputs() {
-		add("hooks."+o.key+".text", o.tmpl, false)
+		add("hooks."+o.key+".text", o.tmpl)
 	}
 	return errors.Join(errs...)
 }
@@ -76,17 +65,4 @@ func startsJSON(t *compiled) bool {
 	}
 	text, ok := nodes[0].(*parse.TextNode)
 	return ok && strings.HasPrefix(strings.TrimLeft(string(text.Text), " \t\r\n"), "{")
-}
-
-// jsonContentType reports whether headers set a Content-Type of
-// application/json or a +json type (RFC 6839).
-func jsonContentType(headers map[string]string) bool {
-	for name, v := range headers {
-		if !strings.EqualFold(name, "Content-Type") {
-			continue
-		}
-		mt, _, err := mime.ParseMediaType(v)
-		return err == nil && (mt == "application/json" || strings.HasSuffix(mt, "+json"))
-	}
-	return false
 }

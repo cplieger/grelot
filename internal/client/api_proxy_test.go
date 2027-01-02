@@ -77,6 +77,7 @@ func newConnectProxy(t *testing.T, target string) *connectProxy {
 	t.Helper()
 	p := &connectProxy{}
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Wire-Version", "1.0")
 		if r.Method != http.MethodConnect {
 			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
 			return
@@ -117,7 +118,7 @@ func (p *connectProxy) authorities() []string {
 func proxyTestAPI(t *testing.T, srv *httptest.Server, lookup func(string) (string, bool)) (a *API, authority string) {
 	t.Helper()
 	authority = net.JoinHostPort(serverHost, strconv.Itoa(srv.Listener.Addr().(*net.TCPAddr).Port))
-	a, err := NewAPI(&Config{Server: "https://" + authority, Token: "test-token"}, lookup, "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: "https://" + authority, Key: "test-token"}, lookup)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -130,7 +131,7 @@ func TestNewAPI_sendsThroughTheHTTPSProxy(t *testing.T) {
 	dialed := reachAs(t, srv)
 	proxy := newConnectProxy(t, srv.Listener.Addr().String())
 	a, authority := proxyTestAPI(t, srv, env("HTTPS_PROXY", proxy.srv.URL))
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/version"}, nil); err != nil {
+	if _, err := a.Do(t.Context(), getMe(), nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
 	if got := proxy.authorities(); !slices.Equal(got, []string{authority}) {
@@ -148,7 +149,7 @@ func TestNewAPI_dialsDirectWithNoProxySet(t *testing.T) {
 	srv, hits := tlsServer(t)
 	dialed := reachAs(t, srv)
 	a, authority := proxyTestAPI(t, srv, env())
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/version"}, nil); err != nil {
+	if _, err := a.Do(t.Context(), getMe(), nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
 	if got := dialed(); !slices.Equal(got, []string{authority}) {

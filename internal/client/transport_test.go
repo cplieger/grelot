@@ -9,8 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -81,7 +81,8 @@ func TestFailureOf(t *testing.T) {
 		{name: "a DNS timeout", err: &net.DNSError{Err: "timeout", Name: "x", IsTimeout: true}, want: failDNS, transient: true},
 		{name: "an unknown authority", err: x509.UnknownAuthorityError{}, want: failUntrusted},
 		{name: "a proxy's unknown authority", err: &net.OpError{Op: "proxyconnect", Err: x509.UnknownAuthorityError{}}, want: failProxyCert},
-		{name: "a certificate for another name", err: x509.HostnameError{}, want: failTLS},
+		{name: "a certificate for another name", err: x509.HostnameError{}, want: failOtherName},
+		{name: "a proxy's certificate for another name", err: &net.OpError{Op: "proxyconnect", Err: x509.HostnameError{}}, want: failTLS},
 		{name: "a proxy that cannot be reached", err: &net.OpError{Op: "proxyconnect", Err: errors.New("x")}, want: failProxy, transient: true},
 		{name: "a SOCKS proxy's failure", err: &net.OpError{Op: "socks connect", Err: errors.New("unknown code: host unreachable")}, want: failProxy, transient: true},
 		{name: "a proxy answering 503 to CONNECT", err: &proxyAnswerError{status: 503}, want: failProxy, transient: true},
@@ -117,46 +118,30 @@ func (timeoutError) Timeout() bool   { return true }
 func (timeoutError) Temporary() bool { return true }
 
 // A Retry-After the server sends is waited out, but never past the call's
-// deadline: a wait that would pass it ends the call as a timeout.
+// deadline: a wait that would pass it ends the call.
 func TestDo_honoursRetryAfterWithinTheDeadline(t *testing.T) {
 	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if hits.Add(1) == 1 {
-			w.Header().Set("Retry-After", "1")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", r.URL.Query().Get("wait"))
+		w.Header().Set("Wire-Version", "1.0")
+		if hits.Add(1) == 1 || r.URL.Query().Get("wait") == "30" {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = io.WriteString(w, strings.Repeat("x", 1024))
 			return
 		}
 		_, _ = io.WriteString(w, `{}`)
 	}))
 	t.Cleanup(srv.Close)
-	a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, nil); err != nil {
-		t.Fatalf("Do: %v", err)
-	}
-	if took := time.Since(start); took < 900*time.Millisecond || hits.Load() != 2 {
-		t.Errorf("%d requests in %v, want 2 with the 1 s Retry-After between them", hits.Load(), took)
+	a := newTestAPI(t, srv.URL)
+	began := time.Now()
+	c := getMe()
+	c.Query = url.Values{"wait": {"1"}}
+	if _, err := a.Do(t.Context(), c, nil); err != nil || time.Since(began) < 900*time.Millisecond || hits.Load() != 2 {
+		t.Errorf("%d requests in %v, %v; want 2 with the 1 s Retry-After between them", hits.Load(), time.Since(began), err)
 	}
 	hits.Store(0)
-	short := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		w.Header().Set("Retry-After", "30")
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(short.Close)
-	b, err := NewAPI(&Config{Server: short.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	start = time.Now()
-	_, err = b.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me", Timeout: 500 * time.Millisecond}, nil)
-	var ue *UnreachableError
-	if !errors.As(err, &ue) || !ue.Timeout || time.Since(start) > 5*time.Second || hits.Load() != 1 {
-		t.Errorf("err %v after %v and %d requests, want a timeout at the call's 500 ms deadline after one", err, time.Since(start), hits.Load())
+	c.Query, c.Timeout = url.Values{"wait": {"30"}}, 500*time.Millisecond
+	if _, err := a.Do(t.Context(), c, nil); err == nil || hits.Load() != 1 || time.Since(began) > 10*time.Second {
+		t.Errorf("err %v after %d requests, want the end at the call's 500 ms deadline after one", err, hits.Load())
 	}
 }
 
@@ -170,54 +155,33 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 	}
 	proxyAddr := ln.Addr().String()
 	_ = ln.Close()
-	a, err := NewAPI(&Config{Server: "http://grelot.invalid:9737/base", Token: "test-token"},
-		env("http_proxy", "http://user:"+secret+"@"+proxyAddr), "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: "https://grelot.invalid:9737/base", Key: "test-token"}, env("https_proxy", "http://user:"+secret+"@"+proxyAddr))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me", Timeout: 5 * time.Second}, nil)
-	if err == nil {
-		t.Fatal("Do succeeded through a closed proxy port")
-	}
-	msg := err.Error()
-	if !strings.Contains(msg, "cannot reach the server http://grelot.invalid:9737/base: the proxy could not be reached") ||
-		strings.Contains(msg, secret) || strings.Contains(msg, proxyAddr) || strings.Contains(msg, "user") {
-		t.Errorf("err = %q, want the server's URL and a failure class, and no proxy detail", msg)
+	_, err = a.Do(t.Context(), getMe(), nil)
+	if err == nil || err.Error() != "the server https://grelot.invalid:9737/base cannot be reached: the proxy could not be reached" {
+		t.Errorf("err = %v, want the server's URL and a failure class, and no proxy detail", err)
 	}
 }
 
-// A discarded answer is read and closed before the next attempt, so its
-// connection serves the retry.
-func TestRetryTransport_drainsADiscardedAnswer(t *testing.T) {
-	var conns, hits atomic.Int32
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if hits.Add(1) == 1 {
-			w.WriteHeader(http.StatusBadGateway)
-			_, _ = io.WriteString(w, strings.Repeat("y", 4096))
-			return
+// A proxy that answers CONNECT with 503 failed on its side: the call is tried again.
+func TestDo_retriesAProxyThatIsUnavailable(t *testing.T) {
+	var connects atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			connects.Add(1)
 		}
-		_, _ = io.WriteString(w, "ok")
+		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
-	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
-		if s == http.StateNew {
-			conns.Add(1)
-		}
-	}
-	srv.Start()
-	t.Cleanup(srv.Close)
-	rt := &retryTransport{next: newTransport(nil), retry: retryAnswer, attempts: maxAttempts, delay: time.Millisecond}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+	t.Cleanup(proxy.Close)
+	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Key: "test-token"}, env("https_proxy", proxy.URL))
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := rt.RoundTrip(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if string(body) != "ok" || hits.Load() != 2 || conns.Load() != 1 {
-		t.Errorf("body %q after %d requests on %d connections, want ok after 2 on one", body, hits.Load(), conns.Load())
+	_, err = a.Do(t.Context(), getMe(), nil)
+	if gone, ok := errors.AsType[*UnreachableError](err); !ok || gone.failure != failProxy || connects.Load() != maxAttempts {
+		t.Errorf("err %v after %d CONNECTs, want the proxy failure after %d", err, connects.Load(), maxAttempts)
 	}
 }
 
@@ -230,74 +194,4 @@ func dialTimeout(t *testing.T) error {
 		t.Fatalf("the dial answered %v, want its own timeout", err)
 	}
 	return err
-}
-
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-// A dial that runs out of its own time is tried again while the call has
-// time left, and a call whose own deadline passed is not: it ends in the
-// dial's error, where a retry cut short by the deadline would end in the
-// context's.
-func TestRetryTransport_retriesADialTimeoutWithinTheCall(t *testing.T) {
-	dialErr := dialTimeout(t)
-	cases := []struct {
-		ctx   func(t *testing.T) context.Context
-		want  error
-		name  string
-		tries int32
-	}{
-		{name: "the call has time left", ctx: func(t *testing.T) context.Context { return t.Context() }, tries: 2},
-		{name: "the call's deadline passed", ctx: func(t *testing.T) context.Context {
-			ctx, cancel := context.WithDeadline(t.Context(), time.Now())
-			t.Cleanup(cancel)
-			return ctx
-		}, want: dialErr, tries: 1},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			var tries atomic.Int32
-			next := roundTripFunc(func(*http.Request) (*http.Response, error) {
-				if tries.Add(1) == 1 {
-					return nil, dialErr
-				}
-				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
-			})
-			rt := &retryTransport{next: next, retry: retryAnswer, attempts: maxAttempts, delay: time.Millisecond}
-			req, err := http.NewRequestWithContext(c.ctx(t), http.MethodGet, "http://grelot.invalid/v1/me", http.NoBody)
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp, err := rt.RoundTrip(req)
-			if resp != nil {
-				_ = resp.Body.Close()
-			}
-			if tries.Load() != c.tries || !errors.Is(err, c.want) {
-				t.Errorf("%d tries ending in %v, want %d ending in %v", tries.Load(), err, c.tries, c.want)
-			}
-		})
-	}
-}
-
-// A proxy that answers CONNECT with 503 failed on its side: the call is
-// tried again, as with the library.
-func TestDo_retriesAProxyThatIsUnavailable(t *testing.T) {
-	var connects atomic.Int32
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodConnect {
-			connects.Add(1)
-		}
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(proxy.Close)
-	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Token: "test-token"}, env("https_proxy", proxy.URL), "v1.1.0", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me", Timeout: 10 * time.Second}, nil)
-	var ue *UnreachableError
-	if !errors.As(err, &ue) || ue.failure != failProxy || connects.Load() != maxAttempts {
-		t.Errorf("err %v after %d CONNECTs, want the proxy failure after %d", err, connects.Load(), maxAttempts)
-	}
 }

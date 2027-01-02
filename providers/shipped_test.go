@@ -5,15 +5,44 @@ import (
 	"cmp"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cplieger/grelot/internal/provider"
 	"github.com/cplieger/grelot/providers"
 )
+
+// loadShipped loads the embedded provider set once for the test binary:
+// under -race its parse costs more than the command a test runs.
+var loadShipped = sync.OnceValues(func() (*provider.Set, error) { return provider.LoadSet(providers.FS) })
+
+// shippedSet is the embedded provider set. Every test shares it: one that
+// changed a provider in it would change it for every later test.
+func shippedSet(t *testing.T) *provider.Set {
+	t.Helper()
+	set, err := loadShipped()
+	if err != nil {
+		t.Fatalf("LoadSet: %v", err)
+	}
+	return set
+}
+
+// shipped is the named provider as the embedded set loads it.
+func shipped(t *testing.T, name string) *provider.Provider {
+	t.Helper()
+	p, err := shippedSet(t).Get(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
 
 // hookTimeouts are the hook-file timeouts, in seconds, that differ from
 // the 30 s every other hook line takes: Codex clamps a SessionEnd hook to
@@ -24,13 +53,13 @@ var hookTimeouts = map[string]map[string]int{"codex": {"SessionEnd": 3}}
 // shippedNames lists the shipped provider files by name.
 func shippedNames(t *testing.T) []string {
 	t.Helper()
-	files, err := fs.Glob(providers.FS, "*.yaml")
+	files, err := fs.Glob(providers.FS, "*.json")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("shipped files %v, %v", files, err)
 	}
 	names := make([]string, 0, len(files))
 	for _, f := range files {
-		names = append(names, strings.TrimSuffix(f, ".yaml"))
+		names = append(names, strings.TrimSuffix(f, ".json"))
 	}
 	return names
 }
@@ -40,7 +69,7 @@ func shippedNames(t *testing.T) []string {
 func TestShipped_checkNotesAndAssets(t *testing.T) {
 	for _, name := range shippedNames(t) {
 		t.Run(name, func(t *testing.T) {
-			data, err := fs.ReadFile(providers.FS, name+".yaml")
+			data, err := fs.ReadFile(providers.FS, name+".json")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +94,7 @@ func TestShipped_checkNotesAndAssets(t *testing.T) {
 
 // A file that spells hook roles ships a hook file wiring exactly those
 // roles, and only such a file does; every install folder belongs to a
-// shipped file.
+// shipped file, but webhooks, which has the files for the server's own calls.
 func TestShipped_hookFilesWireEveryRole(t *testing.T) {
 	names := shippedNames(t)
 	for _, name := range names {
@@ -90,7 +119,7 @@ func TestShipped_hookFilesWireEveryRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.IsDir() && e.Name() != "testdata" && !slices.Contains(names, e.Name()) {
+		if e.IsDir() && e.Name() != "testdata" && e.Name() != "webhooks" && !slices.Contains(names, e.Name()) {
 			t.Errorf("folder %s names no shipped provider file", e.Name())
 		}
 	}
@@ -134,9 +163,6 @@ func TestShipped_hookTimeoutsHoldTheBudget(t *testing.T) {
 		if hs.SubagentStop != nil {
 			roles[hs.SubagentStop.Event] = &hs.SubagentStop.Role
 		}
-		if hs.Guard != nil {
-			roles[hs.Guard.Event] = &hs.Guard.Role
-		}
 		if len(roles) == 0 {
 			continue
 		}
@@ -152,19 +178,16 @@ func TestShipped_hookTimeoutsHoldTheBudget(t *testing.T) {
 	}
 }
 
-// The wiring check fails a hook file that runs another role under an
-// event, gives a hook another timeout, runs the guard for other tools or
-// for every tool, or puts a matcher on another event.
+// The wiring check fails a hook file that runs another role under an event, gives a hook
+// another timeout, or puts a matcher on an event.
 func TestShipped_aMiswiredHookFileFails(t *testing.T) {
 	data := mustRead(t, "claude-code/hooks.json")
 	want := wantWiring(t, "claude-code", nil)
 	for name, edit := range map[string][2]string{
-		"another role at Stop":   {`"claude-code", "stop"`, `"claude-code", "session_end"`},
-		"no hook version":        {`"stop", "--hooks=1"]`, `"stop"]`},
-		"another timeout":        {`"timeout": 30`, `"timeout": 60`},
-		"a guard for reads too":  {`"matcher": "Edit|Write|NotebookEdit"`, `"matcher": "Edit|Write|NotebookEdit|Read"`},
-		"a guard for every tool": {`"matcher": "Edit|Write|NotebookEdit",`, ``},
-		"a matcher at Stop":      {"\"Stop\": [\n      {\n", "\"Stop\": [\n      {\n        \"matcher\": \"Edit\",\n"},
+		"another role at Stop": {`"claude-code", "stop"`, `"claude-code", "session_end"`},
+		"no hook version":      {`"stop", "--hooks=2"]`, `"stop"]`},
+		"another timeout":      {`"timeout": 30`, `"timeout": 60`},
+		"a matcher at Stop":    {"\"Stop\": [\n      {\n", "\"Stop\": [\n      {\n        \"matcher\": \"Edit\",\n"},
 	} {
 		t.Run(strings.ReplaceAll(name, " ", "_"), func(t *testing.T) {
 			if !bytes.Contains(data, []byte(edit[0])) {
@@ -178,51 +201,246 @@ func TestShipped_aMiswiredHookFileFails(t *testing.T) {
 	}
 }
 
-// Every shipped guard prints only additional context: one JSON object on
-// stdout with exit 0, holding hookSpecificOutput's hookEventName and
-// additionalContext and nothing that decides the call, since a decision
-// (permissionDecision, decision, continue) can deny, ask or stop it
-// (https://code.claude.com/docs/en/hooks, "PreToolUse decision control";
-// parse_pre_tool_use in codex-rs/hooks/src/engine/output_parser.rs at
-// rust-v0.169.0). Only the hosts with such a channel ship one.
-func TestShipped_guardNeverBlocks(t *testing.T) {
-	var guarded []string
-	const text = "grelot: @holder-dev holds /workspace/grelot/engine.go until 2026-11-05 10:00 UTC (it's \"quoted\"); your write goes ahead.\nsecond line"
-	for _, name := range shippedNames(t) {
-		g := shipped(t, name).Hooks.Guard
-		if g == nil {
-			continue
+// The rule file allows grelot, and grelot.exe as Windows names it, and
+// nothing that only starts with either name, so Codex runs it outside the
+// sandbox with no approval.
+func TestCodexRules(t *testing.T) {
+	const want = `prefix_rule(
+    pattern = [["grelot", "grelot.exe"]],
+    decision = "allow",
+    justification = "grelot messaging client",
+    match = ["grelot inbox", "grelot watch --door queue", "grelot.exe inbox"],
+    not_match = ["grelotx inbox", "grelot.exex inbox"],
+)
+`
+	got, err := os.ReadFile(filepath.Join("codex", "grelot.rules"))
+	if err != nil || string(got) != want {
+		t.Errorf("codex/grelot.rules is %q, %v; want exactly %q", got, err, want)
+	}
+}
+
+// wire is one command a hook file runs for a host event, and the matcher
+// of its group, "" for none.
+type wire struct {
+	Event   string
+	Command string
+	Matcher string
+	Timeout int
+}
+
+// kiroHookFile is the hook file format of the Kiro agent server: a v1 file
+// in ~/.kiro/hooks/.
+type kiroHookFile struct {
+	Version string `json:"version"`
+	Hooks   []struct {
+		Trigger string `json:"trigger"`
+		Matcher string `json:"matcher"`
+		Action  struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+		} `json:"action"`
+		Timeout int `json:"timeout"`
+	} `json:"hooks"`
+}
+
+// settingsHookFile is the hook file format Claude Code's settings and
+// plugins share: command groups per event name.
+type settingsHookFile struct {
+	Hooks map[string][]struct {
+		Matcher *string `json:"matcher"`
+		Hooks   []struct {
+			Type    string   `json:"type"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+			Timeout int      `json:"timeout"`
+		} `json:"hooks"`
+	} `json:"hooks"`
+}
+
+// flatHook is one command entry of a hook file that lists entries straight
+// under each event: Copilot CLI's and Cursor's (a version 1 file), and
+// Antigravity's named groups. timeout, in seconds, is the key all three
+// read (Copilot CLI's alias of timeoutSec).
+type flatHook struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
+
+// hookVersion is the --hooks argument the named provider's hook file passes,
+// "" for a provider file that asks for no version.
+func hookVersion(t *testing.T, name string) string {
+	t.Helper()
+	p, err := shippedSet(t).Get(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Hooks.Version == 0 {
+		return ""
+	}
+	return "--hooks=" + strconv.Itoa(p.Hooks.Version)
+}
+
+// hookWiring reads a provider's hook file, <provider>/hooks.json, as the
+// commands it runs per event, in event order then file order.
+func hookWiring(t *testing.T, name string) []wire {
+	t.Helper()
+	return parseWiring(t, name, mustRead(t, filepath.Join(name, "hooks.json")))
+}
+
+// parseWiring reads data, the named provider's hook file, as hookWiring
+// does.
+func parseWiring(t *testing.T, name string, data []byte) []wire {
+	t.Helper()
+	var head map[string]json.RawMessage
+	if err := json.Unmarshal(data, &head); err != nil {
+		t.Fatalf("%s/hooks.json: %v", name, err)
+	}
+	switch v := string(head["version"]); {
+	case strings.HasPrefix(v, `"`):
+		return kiroWiring(t, name, data)
+	case v == "1":
+		var f struct {
+			Hooks   map[string]json.RawMessage `json:"hooks"`
+			Version int                        `json:"version"`
 		}
-		guarded = append(guarded, name)
-		t.Run(name, func(t *testing.T) {
-			out := g.Outputs.Context
-			if out == nil {
-				t.Fatal("the guard has no context output")
-			}
-			if out.Stream != provider.StreamStdout || out.Exit != 0 {
-				t.Errorf("stream %s exit %d, want stdout and exit 0", out.Stream, out.Exit)
-			}
-			s, err := out.Render(&provider.Data{Context: text, Reason: text})
-			if err != nil {
-				t.Fatal(err)
-			}
-			dec := json.NewDecoder(strings.NewReader(s))
-			dec.DisallowUnknownFields()
-			var got struct {
-				HookSpecificOutput *struct {
-					HookEventName     string `json:"hookEventName"`
-					AdditionalContext string `json:"additionalContext"`
-				} `json:"hookSpecificOutput"`
-			}
-			if err := dec.Decode(&got); err != nil || dec.More() {
-				t.Fatalf("output %q is not one object of hookSpecificOutput alone: %v", s, err)
-			}
-			if h := got.HookSpecificOutput; h == nil || h.HookEventName != g.Event || h.AdditionalContext != text {
-				t.Errorf("output %q, want hookEventName %s and the text as additionalContext", s, g.Event)
-			}
-		})
+		strictJSON(t, name, data, &f)
+		return flatWiring(t, name, f.Hooks)
+	case v != "":
+		t.Fatalf("%s/hooks.json: version %s, want v1 or 1", name, v)
+	case head["hooks"] == nil:
+		// Antigravity's named groups. Its schema example lists SessionStart
+		// handlers flat and nests only tool events in matcher groups; the
+		// matcher is ignored for SessionStart and Stop
+		// (https://antigravity.google/docs/hooks, "Schema and file format").
+		var groups map[string]map[string]json.RawMessage
+		strictJSON(t, name, data, &groups)
+		var got []wire
+		for _, group := range slices.Sorted(maps.Keys(groups)) {
+			got = append(got, flatWiring(t, name, groups[group])...)
+		}
+		return got
 	}
-	if want := []string{"claude-code", "codex"}; !slices.Equal(guarded, want) {
-		t.Errorf("guards ship for %v, want %v: the hosts whose hook adds context without a decision", guarded, want)
+	var f settingsHookFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatalf("%s/hooks.json: %v", name, err)
 	}
+	var got []wire
+	for _, event := range slices.Sorted(maps.Keys(f.Hooks)) {
+		for _, g := range f.Hooks[event] {
+			var matcher string
+			if g.Matcher != nil {
+				if matcher = *g.Matcher; matcher == "" {
+					t.Errorf("%s/hooks.json: a %s group has an empty matcher, want none or the tool names", name, event)
+				}
+			}
+			for _, h := range g.Hooks {
+				if h.Type != "command" {
+					t.Errorf("%s/hooks.json: a %s hook has type %q, want command", name, event, h.Type)
+				}
+				// Claude Code on Windows without Git Bash stops a file write
+				// when a hook with no args times out.
+				if name == "claude-code" && len(h.Args) == 0 {
+					t.Errorf("%s/hooks.json: a %s hook has no args, want the program in command and its arguments in args", name, event)
+				}
+				command := strings.Join(append([]string{h.Command}, h.Args...), " ")
+				got = append(got, wire{Event: event, Command: command, Matcher: matcher, Timeout: h.Timeout})
+			}
+		}
+	}
+	return got
+}
+
+// flatWiring reads events, each a list of flatHook entries. A key a host
+// does not read, such as a matcher or a misspelt timeout, fails the test.
+func flatWiring(t *testing.T, name string, events map[string]json.RawMessage) []wire {
+	t.Helper()
+	var got []wire
+	for _, event := range slices.Sorted(maps.Keys(events)) {
+		var hooks []flatHook
+		strictJSON(t, name, events[event], &hooks)
+		for _, h := range hooks {
+			if h.Type != "command" {
+				t.Errorf("%s/hooks.json: a %s hook has type %q, want command", name, event, h.Type)
+			}
+			got = append(got, wire{Event: event, Command: h.Command, Timeout: h.Timeout})
+		}
+	}
+	return got
+}
+
+// strictJSON decodes data into v, failing the test on a key v has no field
+// for.
+func strictJSON(t *testing.T, name string, data []byte, v any) {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		t.Fatalf("%s/hooks.json: %v", name, err)
+	}
+}
+
+func kiroWiring(t *testing.T, name string, data []byte) []wire {
+	t.Helper()
+	var f kiroHookFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatalf("%s/hooks.json: %v", name, err)
+	}
+	if f.Version != "v1" {
+		t.Errorf("%s/hooks.json version %q, want v1", name, f.Version)
+	}
+	var got []wire
+	for _, h := range f.Hooks {
+		if h.Action.Type != "command" || h.Matcher != "" {
+			t.Errorf("%s/hooks.json: %s hook is a %q action with matcher %q, want a command for every call", name, h.Trigger, h.Action.Type, h.Matcher)
+		}
+		got = append(got, wire{Event: h.Trigger, Command: h.Action.Command, Timeout: h.Timeout})
+	}
+	return got
+}
+
+// sameWiring reports whether two wirings run the same commands for the same
+// events, whatever their order.
+func sameWiring(got, want []wire) bool {
+	order := func(a, b wire) int {
+		return cmp.Or(strings.Compare(a.Event, b.Event), strings.Compare(a.Command, b.Command), strings.Compare(a.Matcher, b.Matcher), a.Timeout-b.Timeout)
+	}
+	return slices.Equal(slices.SortedFunc(slices.Values(got), order), slices.SortedFunc(slices.Values(want), order))
+}
+
+// wantWiring is what a provider's hook file must run: grelot hook
+// <provider> <role> under each role's event, for every role the provider
+// spells and no other, with the timeout timeouts names for the event, or
+// 30 s. No group has a matcher.
+func wantWiring(t *testing.T, name string, timeouts map[string]int) []wire {
+	t.Helper()
+	set := shippedSet(t)
+	p, err := set.Get(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []wire
+	add := func(role, event string) {
+		want = append(want, wire{Event: event, Command: strings.TrimSpace("grelot hook " + name + " " + role + " " + hookVersion(t, name)), Timeout: cmp.Or(timeouts[event], 30)})
+	}
+	hs := &p.Hooks
+	if hs.SessionStart != nil {
+		add("session_start", hs.SessionStart.Event)
+	}
+	if hs.Prompt != nil {
+		add("prompt", hs.Prompt.Event)
+	}
+	if hs.Stop != nil {
+		add("stop", hs.Stop.Event)
+	}
+	if hs.TurnEnd != nil {
+		add("turn_end", hs.TurnEnd.Event)
+	}
+	if hs.SessionEnd != nil {
+		add("session_end", hs.SessionEnd.Event)
+	}
+	if hs.SubagentStop != nil {
+		add("subagent_stop", hs.SubagentStop.Event)
+	}
+	return want
 }

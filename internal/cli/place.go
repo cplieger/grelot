@@ -4,129 +4,126 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
 	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// noChange is the field value that keeps the identity's current one.
+// noChange is the answer that keeps what one has said before.
 const noChange = "no change"
 
-// canonical is each local path in grelot's form, with where each lies;
-// "no change" passes as it is.
-func (r *run) canonical(ctx context.Context, locals []string) ([]string, []canon.Location, error) {
-	res, err := r.paths()
-	if err != nil {
-		return nil, nil, err
+// spot is what a word of a command stands for: a path as everybody names it, some agents, an
+// item, or one of the words of its own.
+type spot struct {
+	path string
+	word string // everyone, here or mine
+	to   []string
+	item int64
+}
+
+func (s *spot) String() string {
+	switch {
+	case s.item != 0:
+		return digits(s.item)
+	case len(s.to) > 0:
+		return names(s.to)
+	case s.word != "":
+		return s.word
 	}
-	out := make([]string, 0, len(locals))
-	var locs []canon.Location
-	for _, p := range locals {
-		if p == noChange {
-			out = append(out, p)
-			continue
+	return s.path
+}
+
+// anyWord takes what is nothing else.
+const anyWord = "<word>"
+
+// spotOf reads a word that says where. words are those that can stand there beside a path,
+// a number and agents.
+func (r *run) spotOf(ctx context.Context, arg string, words ...string) (spot, error) {
+	for _, w := range words {
+		if arg == w {
+			return spot{word: w}, nil
 		}
-		loc, err := res.Path(ctx, p)
+	}
+	if n := number(arg); n != 0 {
+		r.asked.item = n
+		return spot{item: n}, nil
+	}
+	if strings.HasPrefix(arg, "@") {
+		var to list
+		_ = to.Set(arg)
+		for i := range to {
+			to[i] = strings.TrimPrefix(to[i], "@")
+		}
+		r.asked.names, r.asked.name = to, to[0]
+		return spot{to: to}, nil
+	}
+	res, err := r.paths(ctx)
+	if err != nil {
+		return spot{}, err
+	}
+	loc, err := res.Target(ctx, arg)
+	if errors.Is(err, canon.ErrStray) && arg != "" && slices.Contains(words, anyWord) {
+		return spot{word: arg}, nil
+	}
+	if errors.Is(err, canon.ErrStray) {
+		return spot{}, usagef("%q is no place that grelot knows. Write a path whole, as %s/<repository>, an agent as '@<name>'%s, or the number of an item", arg, r.root(), orOne(words))
+	}
+	if err != nil {
+		return spot{}, fmt.Errorf("grelot cannot name the path %s: %w", arg, err)
+	}
+	return spot{path: loc.Canonical}, nil
+}
+
+func orOne(words []string) string {
+	if len(words) == 0 {
+		return ""
+	}
+	return ", " + strings.Join(words, ", ")
+}
+
+// placement is a path where one works, with where its repository comes from.
+type placement struct {
+	wire.Place
+	remote string
+}
+
+// placesOf names the paths where an agent works, each with the working copy it lies in.
+func (r *run) placesOf(ctx context.Context, locals []string) (wire.Places, error) {
+	res, err := r.paths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := make(wire.Places, 0, len(locals))
+	r.asked.paths = nil
+	for _, local := range locals {
+		loc, err := res.Path(ctx, local)
 		if err != nil {
-			return nil, nil, fmt.Errorf("grelot cannot name the path %s: %w", p, err)
+			return nil, fmt.Errorf("grelot cannot name the path %s: %w", local, err)
 		}
-		out = append(out, loc.Canonical)
-		locs = append(locs, loc)
-	}
-	return out, locs, nil
-}
-
-// pathTarget is a thread or path argument in grelot form. A number is an id,
-// and an empty or relative path naming nothing in a clone is named by the
-// working directory alone, so both are refused before anything is sent with
-// a message ending on hint of the id, or <n> for a path.
-func (r *run) pathTarget(ctx context.Context, p string, hint func(id string) string) (string, error) {
-	res, err := r.paths()
-	if err != nil {
-		return "", err
-	}
-	why, id := safe(p)+" is an id, not a path", p
-	if !isID(p) {
-		loc, err := res.Target(ctx, p)
-		if !errors.Is(err, canon.ErrStray) {
-			if err != nil {
-				return "", fmt.Errorf("grelot cannot name the path %s: %w", p, err)
-			}
-			return loc.Canonical, nil
+		var p placement
+		p.Path = wire.Path(loc.Canonical)
+		if c := loc.Clone; c != nil && c.Repo != "" {
+			p.Copy = wire.Mark(where.Checkout(ctx, c.GitDir, c.Toplevel))
+			p.Repository, p.remote = wire.Address(where.Remote(c.Remote)), c.Remote
 		}
-		why, id = safe(p)+" is relative and names nothing in a clone here", "<n>"
-		if p == "" {
-			why = "an empty argument names no path"
-		}
+		r.asked.paths = append(r.asked.paths, p)
+		all = append(all, p.Place)
 	}
-	return "", usagef(r.verb, "%s: name the path in full, %s/<repo>/...%s", why, r.root, hint(id))
+	return all, nil
 }
 
-// threadHint, postHint and fileHint end pathTarget's refusal for a thread, a
-// post's target and a reserved file.
-func threadHint(id string) string {
-	return fmt.Sprintf("; run grelot history --thread %s to see a thread's path", id)
-}
-
-func postHint(id string) string { return " or post to '@name'" + threadHint(id) }
-
-func fileHint(string) string { return "; run grelot path <local path> to convert a local path" }
-
-// placeOf is this session's where with one checkout per repo the
-// locations lie in, the first location's working tree winning.
-func (r *run) placeOf(ctx context.Context, locs []canon.Location) client.Where {
-	w := r.machineAndEnvironment(ctx)
-	w.Checkouts = []client.Checkout{}
-	for _, loc := range locs {
-		c := r.checkoutOf(ctx, loc)
-		if c == nil || slices.ContainsFunc(w.Checkouts, func(o client.Checkout) bool { return o.Repo == c.Repo }) {
-			continue
-		}
-		w.Checkouts = append(w.Checkouts, *c)
-	}
-	return w
-}
-
-// checkoutOf is loc's checkout entry, nil outside a clone with a remote or
-// where the checkout key can neither be read nor created.
-func (r *run) checkoutOf(ctx context.Context, loc canon.Location) *client.Checkout {
-	if loc.Clone == nil || loc.Clone.Repo == "" {
-		return nil
-	}
-	id := where.Checkout(ctx, loc.Clone.GitDir, loc.Clone.Toplevel)
-	if id == "" {
-		return nil
-	}
-	return &client.Checkout{
-		Repo: path.Join(r.root, loc.Clone.Repo), ID: id, Remote: where.Remote(loc.Clone.Remote),
-	}
-}
-
-// placeHere is this session's where for a command that names no paths: the
-// working directory's checkout, when one of paths lies in its repo, since
-// the server keeps the entries of every other repo.
-func (r *run) placeHere(ctx context.Context, paths []string) client.Where {
-	w := r.machineAndEnvironment(ctx)
-	w.Checkouts = []client.Checkout{}
-	res, err := r.paths()
-	if err != nil {
-		return w
-	}
+// copiesHere is the working copy that the command runs in, none outside of one.
+func (r *run) copiesHere() []string {
 	wd, err := r.Getwd()
 	if err != nil {
-		return w
+		return nil
 	}
-	loc, err := res.Path(ctx, wd)
-	if err != nil {
-		return w
+	here, err := r.placesOf(context.Background(), []string{wd})
+	if err != nil || here[0].Copy == "" {
+		return nil
 	}
-	c := r.checkoutOf(ctx, loc)
-	if c != nil && slices.ContainsFunc(paths, func(p string) bool { return p == c.Repo || strings.HasPrefix(p, c.Repo+"/") }) {
-		w.Checkouts = append(w.Checkouts, *c)
-	}
-	return w
+	return []string{string(here[0].Copy)}
 }

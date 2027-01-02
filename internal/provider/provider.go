@@ -9,13 +9,11 @@ import (
 	"time"
 )
 
-// Transport is how a door delivers a nudge.
+// Transport is how a door delivers a wake.
 type Transport string
 
-// The four transports. An http door runs in the server; the others run in the
-// client's watcher.
+// The three transports, each of the client's watcher.
 const (
-	TransportHTTP   Transport = "http"
 	TransportExec   Transport = "exec"
 	TransportStdout Transport = "stdout"
 	TransportExit   Transport = "exit"
@@ -43,21 +41,24 @@ const (
 // Provider is one decoded provider file. Load fills the defaults the schema
 // names, so a zero field means the file left it out and the key has none.
 type Provider struct {
-	Hooks    Hooks `yaml:"hooks"`
+	Hooks    Hooks `json:"hooks"`
 	set      map[string]bool
-	Name     string   `yaml:"name"`
-	Extends  string   `yaml:"extends"`
-	Evidence Evidence `yaml:"evidence"`
-	Notes    string   `yaml:"notes"`
-	Detect   Detect   `yaml:"detect"`
-	Doors    []Door   `yaml:"doors"`
-	OneShot  OneShot  `yaml:"one_shot"`
-	Session  Session  `yaml:"session"`
+	Name     string   `json:"name"`
+	Extends  string   `json:"extends"`
+	Evidence Evidence `json:"evidence"`
+	Notes    string   `json:"notes"`
+	Detect   Detect   `json:"detect"`
+	Doors    []Door   `json:"doors"`
+	OneShot  OneShot  `json:"one_shot"`
+	Session  Session  `json:"session"`
+	// OutputLimit is how many characters of a command's output the host shows its agent, 0
+	// for grelot's own guess.
+	OutputLimit int `json:"output_limit"`
 }
 
 // Detect identifies the host from the agent's shell environment.
 type Detect struct {
-	Env []string `yaml:"env"`
+	Env []string `json:"env"`
 }
 
 // OneShot tells a one-shot run, one prompt with no person at the terminal,
@@ -66,94 +67,75 @@ type Detect struct {
 type OneShot struct {
 	// Env matches when any named variable of the hook's environment holds
 	// one of its listed values.
-	Env map[string][]string `yaml:"env"`
+	Env map[string][]string `json:"env"`
 	// Args are the arguments that mark a session.process ancestor as a
 	// one-shot run: an option (-p) matched whole; an option ending in "="
 	// (--prompt=) as a prefix; an option with its value (--format=json) as
 	// one argument or as the option followed by the value; and a word
 	// (exec) as the subcommand, the first argument that is not an option,
 	// when every option before it carries its value after "=".
-	Args []string `yaml:"args"`
+	Args []string `json:"args"`
 }
 
 // Session says where the host keeps its session id.
 type Session struct {
-	Record        *Record  `yaml:"record"`
-	Env           string   `yaml:"env"`
-	Stdin         string   `yaml:"stdin"`
-	Process       []string `yaml:"process"`
-	ProcessShared []string `yaml:"process_shared"`
+	Record  *Record  `json:"record"`
+	Env     string   `json:"env"`
+	Stdin   string   `json:"stdin"`
+	Process []string `json:"process"`
 	// HooksWithoutEnv says the host leaves Env out of hook processes, so a
 	// hook acts as its Stdin session and ignores an Env value it inherited.
 	// Without it, a hook with no Env is another host running this
 	// provider's hook lines, and it writes nothing.
-	HooksWithoutEnv bool `yaml:"hooks_without_env"`
+	HooksWithoutEnv bool `json:"hooks_without_env"`
 }
 
 // Record locates a session's own record in the host's state directory, read
 // when a hook's stdin session differs from its environment's.
 type Record struct {
 	tmpl          *compiled
-	DirEnv        string   `yaml:"dir_env"`
-	DirDefault    string   `yaml:"dir_default"`
-	Glob          string   `yaml:"glob"`
-	Parent        string   `yaml:"parent"`
-	Reason        string   `yaml:"reason"`
-	SameAgentNote string   `yaml:"same_agent_note"`
-	SameAgent     []string `yaml:"same_agent"`
+	DirEnv        string   `json:"dir_env"`
+	DirDefault    string   `json:"dir_default"`
+	Glob          string   `json:"glob"`
+	Parent        string   `json:"parent"`
+	Reason        string   `json:"reason"`
+	SameAgentNote string   `json:"same_agent_note"`
+	SameAgent     []string `json:"same_agent"`
 }
 
-// Door is one layer 1 or layer 2 wake. Which keys beyond the common ones a
-// door may carry depends on its transport (doorKeys).
+// Door is one way to wake a session. Which keys beyond the common ones a door may carry
+// depends on its transport (doorKeys).
 type Door struct {
-	tmpl         *doorTemplates
-	Headers      map[string]string `yaml:"headers"`
-	Match        Match             `yaml:"match"`
-	Name         string            `yaml:"name"`
-	Transport    Transport         `yaml:"transport"`
-	Start        string            `yaml:"start"`
-	Asset        string            `yaml:"asset"`
-	Notes        string            `yaml:"notes"`
-	URL          string            `yaml:"url"`
-	Body         string            `yaml:"body"`
-	Line         string            `yaml:"line"`
-	Idle         string            `yaml:"idle"`
-	End          string            `yaml:"end"`
-	Gone         []int             `yaml:"gone"`
-	Argv         []string          `yaml:"argv"`
-	Layer        int               `yaml:"layer"`
-	DedupeWindow time.Duration     `yaml:"dedupe_window"`
-	Hold         time.Duration     `yaml:"hold"`
-	EndExit      int               `yaml:"end_exit"`
-	// index is the door's place in its file, for problems found after the
-	// doors are sorted by layer.
-	index int
-}
-
-// Match picks the identities an http door serves: those of Provider (the
-// file's own name when left out) and, when Host is set, that host label.
-type Match struct {
-	Provider string `yaml:"provider"`
-	Host     string `yaml:"host"`
+	tmpl      *doorTemplates
+	Name      string        `json:"name"`
+	Transport Transport     `json:"transport"`
+	Start     string        `json:"start"`
+	Asset     string        `json:"asset"`
+	Notes     string        `json:"notes"`
+	Line      string        `json:"line"`
+	Idle      string        `json:"idle"`
+	End       string        `json:"end"`
+	Argv      []string      `json:"argv"`
+	Hold      time.Duration `json:"hold"`
+	EndExit   int           `json:"end_exit"`
 }
 
 // Hooks holds the hook roles a host offers. A role the file leaves out is nil.
 type Hooks struct {
-	SessionStart *SessionStartRole `yaml:"session_start"`
-	Prompt       *PromptRole       `yaml:"prompt"`
-	Stop         *StopRole         `yaml:"stop"`
-	TurnEnd      *LifecycleRole    `yaml:"turn_end"`
-	SessionEnd   *LifecycleRole    `yaml:"session_end"`
-	SubagentStop *SubagentStopRole `yaml:"subagent_stop"`
-	Guard        *GuardRole        `yaml:"guard"`
+	SessionStart *SessionStartRole `json:"session_start"`
+	Prompt       *PromptRole       `json:"prompt"`
+	Stop         *StopRole         `json:"stop"`
+	TurnEnd      *LifecycleRole    `json:"turn_end"`
+	SessionEnd   *LifecycleRole    `json:"session_end"`
+	SubagentStop *SubagentStopRole `json:"subagent_stop"`
 	// LostFix is the person's fix, a verb phrase ("re-trust ..."), for
 	// hooks the host stops running with no sign to the agent; "" for a
 	// host that never loses them that way.
-	LostFix string `yaml:"lost_fix"`
+	LostFix string `json:"lost_fix"`
 	// Version is the hook-file version the host's current hook file passes
 	// as grelot hook --hooks=<n>, 0 to MaxHooksVersion; 0, the default,
 	// asks for none.
-	Version int `yaml:"version"`
+	Version int `json:"version"`
 }
 
 // MaxHooksVersion is the highest hook-file version: a small count, so the
@@ -171,72 +153,67 @@ const DefaultBudget = 10 * time.Second
 type Role struct {
 	// When lets the role act only when each named stdin field holds one of
 	// its listed values.
-	When  map[string][]string `yaml:"when"`
-	Event string              `yaml:"event"`
+	When  map[string][]string `json:"when"`
+	Event string              `json:"event"`
 	// Budget bounds the role's lookups and request, set only when under
 	// DefaultBudget.
-	Budget time.Duration `yaml:"budget"`
-	// Once suppresses the role's output after its first print for a session.
-	Once bool `yaml:"once"`
+	Budget time.Duration `json:"budget"`
+	// Once runs the role a single time in the life of a session: until the server has answered it.
+	Once bool `json:"once"`
 }
 
 // Stdin names the hook stdin paths grelot reads at every role.
 type Stdin struct {
-	AgentID string `yaml:"agent_id"`
+	AgentID string `json:"agent_id"`
 }
 
 // PromptStdin adds the prompt text's path, read only at the prompt role.
 type PromptStdin struct {
-	AgentID string `yaml:"agent_id"`
-	Prompt  string `yaml:"prompt"`
+	AgentID string `json:"agent_id"`
+	Prompt  string `json:"prompt"`
 }
 
 // Output is how the host takes one output kind.
 type Output struct {
 	tmpl   *compiled
-	Text   string `yaml:"text"`
-	Stream Stream `yaml:"stream"`
-	Exit   int    `yaml:"exit"`
+	Text   string `json:"text"`
+	Stream Stream `json:"stream"`
+	Exit   int    `json:"exit"`
 }
 
 // SessionStartRole is the session_start role.
 type SessionStartRole struct {
-	Source  *Source      `yaml:"source"`
-	Stdin   Stdin        `yaml:"stdin"`
-	Outputs StartOutputs `yaml:"outputs"`
-	Role    `yaml:",inline"`
+	Source  *Source      `json:"source"`
+	Stdin   Stdin        `json:"stdin"`
+	Outputs StartOutputs `json:"outputs"`
+	Role
 	// ContextLimit is the most bytes of rendered context the host gives the
 	// model whole, 0 for no limit; over it the start leaves the manual out.
 	// Bytes never undercount a host that counts characters.
-	ContextLimit int `yaml:"context_limit"`
-	// TakeOverEveryStart says every start but a fork source may get the
-	// take-over hint, for a host that reports no source and starts a session
-	// in its process only for a chat with no history.
-	TakeOverEveryStart bool `yaml:"take_over_every_start"`
+	ContextLimit int `json:"context_limit"`
 }
 
-// Source names the stdin path of the start source and which of its values
-// mean a take-over or a fork.
+// Source names the stdin path of what started a session, and which of its values mean that
+// one goes on that has begun before.
 type Source struct {
-	Path     string   `yaml:"path"`
-	TakeOver []string `yaml:"take_over"`
-	Fork     []string `yaml:"fork"`
+	Path   string   `json:"path"`
+	GoesOn []string `json:"goes_on"`
 }
 
 // StartOutputs are the output kinds session_start can print.
 type StartOutputs struct {
-	Context *Output `yaml:"context"`
+	Context *Output `json:"context"`
 }
 
 // PromptRole is the prompt role, at turn start.
 type PromptRole struct {
 	signal  *regexp.Regexp
-	Outputs PromptOutputs `yaml:"outputs"`
-	Stdin   PromptStdin   `yaml:"stdin"`
+	Outputs PromptOutputs `json:"outputs"`
+	Stdin   PromptStdin   `json:"stdin"`
 	// Signal is an RE2 pattern over the whole prompt whose group "line"
 	// captures a signal line delivered inside a host's own wrapper.
-	Signal string `yaml:"signal"`
-	Role   `yaml:",inline"`
+	Signal string `json:"signal"`
+	Role
 }
 
 // SignalPattern is Signal compiled at load, or nil when the file sets none.
@@ -244,74 +221,46 @@ func (r *PromptRole) SignalPattern() *regexp.Regexp { return r.signal }
 
 // PromptOutputs are the output kinds the prompt role can print.
 type PromptOutputs struct {
-	Context *Output `yaml:"context"`
-	Block   *Output `yaml:"block"`
+	Context *Output `json:"context"`
+	Block   *Output `json:"block"`
 }
 
 // StopRole is the stop role, at turn end.
 type StopRole struct {
-	Outputs StopOutputs `yaml:"outputs"`
-	Stdin   Stdin       `yaml:"stdin"`
-	Role    `yaml:",inline"`
+	Outputs StopOutputs `json:"outputs"`
+	Stdin   Stdin       `json:"stdin"`
+	Role
 	// OncePerTurn says the host runs its stop hooks at most once per turn, so
 	// the hold closes the turn whether or not it blocks.
-	OncePerTurn bool `yaml:"once_per_turn"`
+	OncePerTurn bool `json:"once_per_turn"`
 }
 
 // StopOutputs are the output kinds the stop role can print.
 type StopOutputs struct {
-	Block  *Output `yaml:"block"`
-	Notice *Output `yaml:"notice"`
+	Block  *Output `json:"block"`
+	Notice *Output `json:"notice"`
 }
 
 // LifecycleRole is turn_end or session_end: each reports to the server and
 // prints nothing.
 type LifecycleRole struct {
-	Stdin Stdin `yaml:"stdin"`
-	Role  `yaml:",inline"`
+	Stdin Stdin `json:"stdin"`
+	Role
 }
 
-// SubagentStopRole is subagent_stop: it ends the delegate a subagent's own
-// session holds and prints nothing.
+// SubagentStopRole is subagent_stop: it reports the end of a session that a subagent has of
+// its own, and prints nothing.
 type SubagentStopRole struct {
-	Stdin SubagentStdin `yaml:"stdin"`
-	Role  `yaml:",inline"`
+	Stdin SubagentStdin `json:"stdin"`
+	Role
 }
 
 // SubagentStdin adds Session, the path of the session the subagent's own
 // shell carries, for a host whose subagent hooks name the parent's at
 // session.stdin; session.stdin when empty.
 type SubagentStdin struct {
-	AgentID string `yaml:"agent_id"`
-	Session string `yaml:"session"`
-}
-
-// GuardRole is the guard role, before a file-write tool: it names each other
-// agent holding a written file and never stops the write.
-type GuardRole struct {
-	Outputs GuardOutputs `yaml:"outputs"`
-	Stdin   GuardStdin   `yaml:"stdin"`
-	Role    `yaml:",inline"`
-	// ContextLimit is the most bytes of rendered context the host gives the
-	// model whole, 0 for no limit; over it the guard ends with a count of
-	// the holders it left out.
-	ContextLimit int `yaml:"context_limit"`
-}
-
-// GuardStdin names where the hook input spells the written files.
-type GuardStdin struct {
-	AgentID string `yaml:"agent_id"`
-	// Patch holds a patch whose headers name the files, relative ones under
-	// the directory at Cwd.
-	Patch string `yaml:"patch"`
-	Cwd   string `yaml:"cwd"`
-	// Paths each hold one file's path.
-	Paths []string `yaml:"paths"`
-}
-
-// GuardOutputs are the output kinds the guard role can print.
-type GuardOutputs struct {
-	Context *Output `yaml:"context"`
+	AgentID string `json:"agent_id"`
+	Session string `json:"session"`
 }
 
 // has reports whether the file set the top-level key itself, which extends

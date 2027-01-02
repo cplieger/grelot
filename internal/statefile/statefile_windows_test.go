@@ -1,17 +1,19 @@
 package statefile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A reader holding the file open never stops a Replace: Read opens it
 // sharing delete access, which the rename needs.
 func TestReplace_whileAReaderHoldsTheFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "state")
-	if err := Replace(file, []byte("first")); err != nil {
+	if err := Replace(file, nil, []byte("first")); err != nil {
 		t.Fatal(err)
 	}
 	f, err := openRead(file)
@@ -19,11 +21,35 @@ func TestReplace_whileAReaderHoldsTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := Replace(file, []byte("second")); err != nil {
+	if err := Replace(file, []byte("first"), []byte("second")); err != nil {
 		t.Fatalf("Replace with a reader open: %v", err)
 	}
 	if got, err := os.ReadFile(file); err != nil || string(got) != "second" {
 		t.Errorf("content %q, %v; want second", got, err)
+	}
+}
+
+// While an editor holds the file, the rename is tried again. What the editor saved by then stays. It holds the file to the end: between
+// the look at the file and the rename there is a moment in which one that lets go would not be seen.
+func TestReplace_editedWhileItWaits(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "state")
+	if err := os.WriteFile(file, []byte("seen"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	editor, err := os.OpenFile(file, os.O_RDWR, 0) // package os does not share the right to delete
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer editor.Close()
+	afterOpen = func(string) {
+		time.AfterFunc(renameRetry/4, func() { _, _ = editor.WriteString("edit") })
+	}
+	t.Cleanup(func() { afterOpen = func(string) {} })
+	if err := Replace(file, []byte("seen"), []byte("ours")); !errors.Is(err, ErrChanged) {
+		t.Errorf("Replace: %v, want that somebody has changed it", err)
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != "edit" {
+		t.Errorf("content %q, %v; want the edit", got, err)
 	}
 }
 
@@ -35,7 +61,7 @@ func TestReplace_aPathPastMaxPath(t *testing.T) {
 		dir = filepath.Join(dir, "a-folder-name-of-some-length")
 	}
 	file := filepath.Join(dir, "state")
-	if err := Replace(file, []byte("deep")); err != nil {
+	if err := Replace(file, nil, []byte("deep")); err != nil {
 		t.Fatalf("Replace: %v", err)
 	}
 	if got, err := Read(file, 64); err != nil || string(got) != "deep" {

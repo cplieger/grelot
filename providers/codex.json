@@ -1,0 +1,53 @@
+{
+  "name": "codex",
+  "evidence": "measured",
+  "detect": {"env": ["CODEX_THREAD_ID"]},
+  "session": {
+    "env": "CODEX_THREAD_ID",
+    "stdin": "session_id",
+    "hooks_without_env": true,
+    "process": ["codex", "codex.exe"]
+  },
+  "one_shot": {"args": ["exec", "e", "review"]},
+  "doors": [
+    {
+      "name": "queue",
+      "transport": "exec",
+      "start": "`grelot watch --door queue` in a background terminal",
+      "asset": "codex/grelot.rules",
+      "argv": ["codex", "queue", "--thread", "{{.Session}}", "--message", "{{.Line}}"],
+      "notes": "Start the watcher once per thread, as an exec_command you do not wait on, and again after /clear, /new or a resume. It runs until the thread unloads (60 seconds after its last TUI detaches from the daemon, or when a TUI without one quits), or until /stop. Install grelot.rules in ~/.codex/rules/ so grelot runs outside the sandbox with no approval."
+    }
+  ],
+  "hooks": {
+    "lost_fix": "re-trust grelot's hooks in /hooks",
+    "session_start": {
+      "event": "SessionStart",
+      "context_limit": 10000,
+      "outputs": {
+        "context": {"text": "{{.Context}}"}
+      }
+    },
+    "prompt": {
+      "event": "UserPromptSubmit",
+      "stdin": {"agent_id": "agent_id", "prompt": "prompt"},
+      "outputs": {
+        "context": {"text": "{{.Context}}"},
+        "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"}
+      }
+    },
+    "stop": {
+      "event": "Stop",
+      "outputs": {
+        "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"},
+        "notice": {"text": "{\"systemMessage\":{{json .Reason}}}"}
+      }
+    },
+    "session_end": {"event": "SessionEnd", "budget": "1s"},
+    "subagent_stop": {
+      "event": "SubagentStop",
+      "stdin": {"agent_id": "agent_id", "session": "agent_id"}
+    }
+  },
+  "notes": "docs/hosts/codex.md"
+}

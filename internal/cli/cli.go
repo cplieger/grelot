@@ -1,18 +1,20 @@
-// Package cli runs grelot's client verbs: it reads the command line, the
-// client config and the shell it runs in, sends the API calls, and prints
-// what an agent reads, the status line first.
+// Package cli is grelot's command line: it makes the calls of a command, and says in words
+// what the server has answered in facts.
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
-	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
-	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/proctree"
 	"github.com/cplieger/grelot/internal/provider"
 )
@@ -23,205 +25,247 @@ type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	// Lookup reads an environment variable.
-	Lookup   func(name string) (string, bool)
-	Hostname func() (string, error)
-	Getwd    func() (string, error)
-	// Home is the user's home directory, for a ~ in a provider's paths.
-	Home func() (string, error)
-	// Now is the clock of the hooks' marks, time.Now when nil.
-	Now func() time.Time
-	// Machine is the machine id, <kind>:<hex>, or "" when unknown.
-	Machine     func(context.Context) string
+	Lookup      func(name string) (string, bool)
+	Getwd       func() (string, error)
+	Home        func() (string, error)
+	Now         func() time.Time
 	InContainer func() bool
 	Providers   *provider.Set
-	// Processes is read for this process's ancestors; nil reads none.
-	Processes proctree.Table
+	Processes   proctree.Table
 	// CatchPipe makes a write to a closed pipe fail instead of killing the
 	// process until the func it answers runs; nil leaves the default.
 	CatchPipe func() (release func())
-	// ConfigDir is the user config dir; grelot's files are under its grelot
-	// folder.
+	// ConfigDir is the user config dir; grelot's files are in its grelot folder.
 	ConfigDir string
-	// Version is the Grelot-Version this client sends; Build is the
-	// version grelot version prints, which may be a pseudo-version.
-	Version string
-	Build   string
-	PID     int
-	// Timeout bounds each API call; zero takes the client's default.
-	Timeout time.Duration
+	Version   string
+	PID       int
 }
 
-// Exit codes: a refusal or failure is 1, a command line grelot cannot read
-// is 2.
+// Exit codes: a refusal or a failure is 1, a command line grelot cannot read is 2.
 const (
 	exitOK     = 0
 	exitFailed = 1
 	exitUsage  = 2
 )
 
-// verbs are the commands Run knows, by name. as is added in init, since
-// it dispatches through this map.
-var verbs = map[string]func(*run, context.Context, []string) error{
-	"register":     (*run).register,
-	"revive":       (*run).revive,
-	"me":           (*run).me,
-	"set":          (*run).set,
-	"renew":        (*run).renew,
-	"bye":          (*run).bye,
-	"who":          (*run).who,
-	"path":         (*run).path,
-	"help":         (*run).help,
-	"post":         (*run).post,
-	"inbox":        (*run).inbox,
-	"history":      (*run).history,
-	"receipts":     (*run).receipts,
-	"threads":      (*run).threads,
-	"follow":       (*run).follow,
-	"unfollow":     (*run).unfollow,
-	"reserve":      (*run).reserve,
-	"release":      (*run).release,
-	"reservations": (*run).reservations,
-	"delegate":     (*run).delegate,
-	"version":      (*run).version,
-	"update":       (*run).update,
-	"watch":        (*run).watch,
-	"wait":         (*run).wait,
-	verbHook:       (*run).hook,
+const (
+	cmdHook     = "hook"
+	cmdInbox    = "inbox"
+	cmdPost     = "post"
+	cmdReply    = "reply"
+	cmdRegister = "register"
+	cmdChange   = "change"
+	cmdTake     = "take"
+	cmdGive     = "give"
+	cmdDone     = "done"
+)
+
+// Words that stand for a place, and what a path is called everywhere.
+const (
+	wordHere     = "here"
+	wordEveryone = "everyone"
+	wordMine     = "mine"
+	wordPath     = "path"
+)
+
+var commands = map[string]func(*run, context.Context, []string) error{
+	cmdRegister: (*run).register,
+	"set":       (*run).set,
+	"bye":       (*run).bye,
+	"who":       (*run).who,
+	cmdInbox:    (*run).inbox,
+	"show":      (*run).show,
+	cmdPost:     (*run).post,
+	cmdReply:    (*run).reply,
+	cmdChange:   (*run).change,
+	"drop":      (*run).drop,
+	cmdTake:     (*run).take,
+	cmdGive:     (*run).give,
+	cmdDone:     (*run).done,
+	"follow":    (*run).follow,
+	"watch":     (*run).watch,
+	"update":    (*run).update,
+	"version":   (*run).version,
+	"help":      (*run).help,
+	cmdHook:     (*run).hook,
 }
 
-func init() { verbs["as"] = (*run).as }
-
-// Run runs the command args names, after the global flags --self and
-// --provider <name>, and returns the process exit code.
+// Run runs the command that args names and returns the exit code of the process.
 func Run(ctx context.Context, env *Env, args []string) int {
-	r := &run{Env: env}
-	args, err := r.globals(args)
-	if err != nil {
-		return r.fail(err)
+	r := &run{Env: env, release: func() {}, out: &printer{w: env.Stdout}, errs: &printer{w: env.Stderr}}
+	defer func() { r.release() }()
+	err := r.start(ctx, args)
+	if ended, ok := errors.AsType[*exitError](err); ok {
+		return ended.code
 	}
-	if len(args) == 0 {
-		return r.fail(usagef("", "name a command: grelot help lists them"))
+	if err == nil {
+		err = r.out.lost()
 	}
-	switch args[0] {
-	case "--help", "-h":
-		args[0] = "help"
-	case "--version", "-v":
+	return r.fail(err)
+}
+
+// start finds the command. What holds for all of them can stand before it, too.
+func (r *run) start(ctx context.Context, args []string) error {
+	if len(args) == 1 && args[0] == "--version" {
 		args[0] = "version"
 	}
-	fn, ok := verbs[args[0]]
+	fs := r.flags()
+	r.refuseEmpty(fs)
+	if err := fs.Parse(args); err != nil {
+		return r.unknown(fs, err)
+	}
+	args = fs.Args()
+	if len(args) == 0 {
+		return usagef("name a command: `grelot help` lists them")
+	}
+	r.command, args = args[0], args[1:]
+	if r.command == "serve" || r.command == "health" {
+		return fmt.Errorf("%s: the server is grelotd, in the image ghcr.io/cplieger/grelot. This is the program of the agents", r.command)
+	}
+	if r.command == cmdInbox && r.CatchPipe != nil { // nothing else has to know that its reader is gone
+		r.release = r.CatchPipe()
+	}
+	do, ok := commands[r.command]
 	if !ok {
-		return r.fail(usagef("", "unknown command %q: grelot help lists the commands", args[0]))
+		return usagef("there is no such command: `grelot help` lists them")
 	}
-	r.verb = args[0]
-	defer r.releasePipe()
-	if err := fn(r, ctx, args[1:]); err != nil {
-		if ee, ok := errors.AsType[*exitError](err); ok {
-			return ee.code
-		}
-		if errors.Is(err, errHelp) {
-			fmt.Fprint(r.Stdout, section(r.verb))
-			return exitOK
-		}
-		return r.fail(err)
-	}
-	return exitOK
+	return do(r, ctx, args)
 }
 
-// globals reads the flags before the command.
-func (r *run) globals(args []string) ([]string, error) {
+func (r *run) flags() *flag.FlagSet {
+	fs := flag.NewFlagSet(r.command, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {} // the manual has them all
+	fs.BoolVar(&r.asJSON, "json", r.asJSON, "")
+	fs.StringVar(&r.helper, "as", r.helper, "")
+	fs.StringVar(&r.providerFlag, "provider", r.providerFlag, "")
+	return fs
+}
+
+// parse reads the options wherever they stand among args, and returns the rest in order, at
+// most this many. What stands behind -- is no option.
+func (r *run) parse(fs *flag.FlagSet, args []string, most int) ([]string, error) {
+	r.refuseEmpty(fs)
+	var rest, literal []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, literal = args[:i], args[i+1:]
+	}
 	for len(args) > 0 {
-		a := args[0]
-		switch {
-		case a == "--self":
-			r.self = true
-			args = args[1:]
-		case a == "--provider":
-			if len(args) < 2 || args[1] == "" {
-				return nil, usagef("", "--provider needs a provider name")
-			}
-			r.providerFlag, args = args[1], args[2:]
-		case strings.HasPrefix(a, "--provider="):
-			if r.providerFlag = strings.TrimPrefix(a, "--provider="); r.providerFlag == "" {
-				return nil, usagef("", "--provider needs a provider name")
-			}
-			args = args[1:]
-		default:
-			return args, nil
+		if err := fs.Parse(args); err != nil {
+			return nil, r.unknown(fs, err)
+		}
+		if args = fs.Args(); len(args) > 0 {
+			rest, args = append(rest, args[0]), args[1:]
 		}
 	}
-	return args, nil
-}
-
-// usageError is a command line grelot cannot read; it exits 2.
-type usageError struct {
-	verb string
-	msg  string
-}
-
-func (e *usageError) Error() string {
-	if e.verb == "" {
-		return "grelot: " + e.msg
+	rest = append(rest, literal...)
+	if len(rest) > most {
+		return nil, usagef("%s is one word too many: put quotes around a text with spaces", rest[most])
 	}
-	return fmt.Sprintf("grelot %s: %s; run grelot %s --help", e.verb, e.msg, e.verb)
+	return rest, nil
 }
 
-func usagef(verb, format string, a ...any) error {
-	return &usageError{verb: verb, msg: fmt.Sprintf(format, a...)}
+func (r *run) unknown(fs *flag.FlagSet, err error) error {
+	if r.empty != "" {
+		return usagef("--%s has no value: give it one, or leave it out", r.empty)
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		r.out.text(manual)
+		return &exitError{exitOK}
+	}
+	name, missing := strings.CutPrefix(err.Error(), "flag provided but not defined: -")
+	name = strings.TrimPrefix(name, "-")
+	if missing {
+		return usagef("%s takes no option --%s: `grelot help` lists them", cmp.Or(fs.Name(), "grelot"), name)
+	}
+	return usagef("%s", err)
 }
 
-// exitError ends a command with code, its output already printed.
+// given is an option whose value has to be one. An empty one is that of a variable that nobody has set, and to pass over it would do
+// something else than was asked for.
+type given struct {
+	flag.Value
+	name string
+	r    *run
+}
+
+// Set notes the option that has no value.
+func (g given) Set(v string) error {
+	if strings.TrimFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) == "" {
+		g.r.empty = g.name
+		return errors.New("no value")
+	}
+	return g.Value.Set(v)
+}
+
+// IsBoolFlag is that of the option.
+func (g given) IsBoolFlag() bool {
+	b, ok := g.Value.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
+}
+
+// refuseEmpty has every option need a value, but for the needs of an item, which an empty one takes away.
+func (r *run) refuseEmpty(fs *flag.FlagSet) {
+	fs.VisitAll(func(f *flag.Flag) {
+		if f.Name != "needs" || r.command != cmdChange {
+			f.Value = given{f.Value, f.Name, r}
+		}
+	})
+}
+
+// list is an option that takes several values, with commas between them or given again.
+type list []string
+
+func (l *list) String() string { return strings.Join(*l, ",") }
+
+func (l *list) Set(v string) error {
+	for p := range strings.SplitSeq(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			*l = append(*l, p)
+		}
+	}
+	return nil
+}
+
+// span is a length of time as the manual writes it: 10m, 4h, 14d or 2w.
+type span time.Duration
+
+func (s *span) String() string { return time.Duration(*s).String() }
+
+func (s *span) Set(v string) error {
+	d, err := time.ParseDuration(v)
+	for unit, long := range map[string]time.Duration{"d": 24 * time.Hour, "w": 7 * 24 * time.Hour} {
+		if n, ok := strings.CutSuffix(v, unit); ok {
+			count, nerr := strconv.Atoi(n)
+			d, err = time.Duration(count)*long, nerr
+			if count > 3650 {
+				err = errors.New("too long")
+			}
+		}
+	}
+	if err != nil || d <= 0 {
+		return errors.New("write a length of time as 10m, 4h or 14d")
+	}
+	*s = span(d)
+	return nil
+}
+
+// number is the number of an item, 0 for a word that is none.
+func number(s string) int64 {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 1 || strings.HasPrefix(s, "+") {
+		return 0
+	}
+	return n
+}
+
+type usageError string
+
+func (e usageError) Error() string { return string(e) }
+
+func usagef(format string, args ...any) error { return usageError(fmt.Sprintf(format, args...)) }
+
+// exitError ends a command whose output is already out.
 type exitError struct{ code int }
 
-func (e *exitError) Error() string { return fmt.Sprintf("exit %d", e.code) }
-
-// joinedError is errors fail prints one after another, each by its own
-// rule, the first giving the exit code.
-type joinedError []error
-
-func (e joinedError) Error() string {
-	if err := errors.Join(e...); err != nil {
-		return err.Error()
-	}
-	return ""
-}
-
-func (e joinedError) Unwrap() []error { return e }
-
-// fail prints err and answers its exit code. A refusal leads with the
-// status line it carried, unless that line already says the same. Any
-// error can quote a server, a file or the network, so every line goes out
-// through safe().
-func (r *run) fail(err error) int {
-	if joined, ok := errors.AsType[joinedError](err); ok && len(joined) > 0 {
-		code := r.fail(joined[0])
-		for _, e := range joined[1:] {
-			r.fail(e)
-		}
-		return code
-	}
-	if ue, ok := errors.AsType[*usageError](err); ok {
-		fmt.Fprintln(r.Stderr, safe(ue.Error()))
-		return exitUsage
-	}
-	if ae, ok := errors.AsType[*client.APIError](err); ok {
-		line := r.statusLine(ae.Status)
-		msg := "grelot: " + ae.Msg
-		if ae.HTTP == http.StatusUnauthorized {
-			msg += fmt.Sprintf(" (%s, or the file %s names), then run grelot me", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
-		}
-		if line != "" && line != "grelot: "+ae.Msg && !r.statusShown {
-			fmt.Fprintln(r.Stdout, line)
-		}
-		fmt.Fprintln(r.Stderr, msg)
-		if ae.Upgrade != "" {
-			fmt.Fprintln(r.Stderr, "grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade)
-		}
-		return exitFailed
-	}
-	msg := safe(err.Error())
-	if !strings.HasPrefix(msg, "grelot") {
-		msg = "grelot: " + msg
-	}
-	fmt.Fprintln(r.Stderr, msg)
-	return exitFailed
-}
+func (e *exitError) Error() string { return "exit " + strconv.Itoa(e.code) }

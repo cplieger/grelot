@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "marotte",
+  "help": "The server hands each line to a chat of marotte by its notify route. Its key is the token of that route, which marotte's own page on waking a chat shows how to set.",
+  "link": "https://github.com/cplieger/marotte/blob/main/docs/configuration.md#waking-a-chat-from-another-service-marotte_notify_token",
+  "fields": [
+    {
+      "id": "address",
+      "kind": "address",
+      "name": "Address of marotte",
+      "help": "As the grelot server reaches it, without a path of its own.",
+      "example": "http://marotte:9847",
+      "needed": true
+    },
+    {
+      "id": "key",
+      "kind": "secret",
+      "name": "Key",
+      "needed": true
+    },
+    {
+      "id": "session",
+      "kind": "line",
+      "name": "Session",
+      "help": "The server fills it in.",
+      "needed": true
+    }
+  ],
+  "request": {
+    "address": "{{my.address}}/api/sessions/{{my.session}}/notify",
+    "headers": {
+      "Authorization": "Bearer {{my.key}}"
+    },
+    "body": {
+      "text": "{{text}}",
+      "source": "{{app}}",
+      "dedupe_key": "{{id}}"
+    }
+  }
+}

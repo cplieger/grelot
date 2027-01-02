@@ -1,4 +1,4 @@
-// Package canon maps local paths to grelot's canonical form and back. A path
+// Package canon maps local paths to grelot's canonical form. A path
 // inside a git clone with a remote is <root>/<repo>/<rel>, named by the
 // remote and never by where the clone sits, so every host names one file the
 // same way; any other path stays local, cleaned, in slash form.
@@ -7,7 +7,6 @@ package canon
 import (
 	"context"
 	"errors"
-	"iter"
 	"os"
 	"path"
 	"path/filepath"
@@ -49,7 +48,6 @@ type Resolver struct {
 	git    gitReader
 	isDir  func(string) bool
 	exists func(string) bool
-	clones *Clones
 	repos  map[string]string
 	root   string
 	system string
@@ -59,15 +57,13 @@ type Resolver struct {
 }
 
 // New is the Resolver for this host under the server's path root, with the
-// client config's repos aliases (normalized remote to <repo>). It records
-// each clone it meets in clones, which may be nil.
-func New(root string, repos map[string]string, clones *Clones) *Resolver {
+// client config's repos aliases (normalized remote to <repo>).
+func New(root string, repos map[string]string) *Resolver {
 	home, _ := os.UserHomeDir()
 	return &Resolver{
 		git:    execGit{},
 		isDir:  func(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() },
 		exists: func(p string) bool { _, err := os.Stat(p); return err == nil },
-		clones: clones,
 		repos:  repos,
 		root:   path.Clean(root),
 		system: runtime.GOOS,
@@ -106,7 +102,6 @@ func (r *Resolver) Path(ctx context.Context, local string) (Location, error) {
 	if c.Remote == "" {
 		return Location{Canonical: r.outside(p), Clone: &c}, nil
 	}
-	r.clones.record(c.Remote, c.Toplevel)
 	return Location{Canonical: path.Join(r.root, c.Repo, wt.Prefix, tail), Clone: &c}, nil
 }
 
@@ -114,7 +109,7 @@ func (r *Resolver) Path(ctx context.Context, local string) (Location, error) {
 // existing file or folder in a clone with a remote.
 var ErrStray = errors.New("a relative path that names nothing in a clone")
 
-// Target is Path for a path that names a thread or a reservation. An empty
+// Target is Path for a path that says where an item lies. An empty
 // local, or a relative one naming no existing file or folder in a clone with
 // a remote, answers ErrStray: the working directory alone would pick the
 // path.
@@ -139,73 +134,12 @@ func (r *Resolver) Target(ctx context.Context, local string) (Location, error) {
 	return loc, err
 }
 
-// Paths yields Path of each local in order, a failing one's error in its
-// place, asking git about each directory once.
-func (r *Resolver) Paths(ctx context.Context, locals []string) iter.Seq2[Location, error] {
-	return func(yield func(Location, error) bool) {
-		once := *r
-		once.git = &onceGit{git: r.git, seen: map[string]onceAnswer{}}
-		for _, local := range locals {
-			if !yield(once.Path(ctx, local)) {
-				return
-			}
-		}
-	}
-}
-
-// onceGit answers each directory's WorkTree from git's first answer there.
-type onceGit struct {
-	git  gitReader
-	seen map[string]onceAnswer
-}
-
-var _ gitReader = (*onceGit)(nil)
-
-type onceAnswer struct {
-	wt workTree
-	ok bool
-}
-
-func (g *onceGit) WorkTree(ctx context.Context, dir string) (workTree, bool, error) {
-	if a, ok := g.seen[dir]; ok {
-		return a.wt, a.ok, nil
-	}
-	wt, ok, err := g.git.WorkTree(ctx, dir)
-	if err != nil {
-		return workTree{}, false, err
-	}
-	g.seen[dir] = onceAnswer{wt: wt, ok: ok}
-	return wt, ok, nil
-}
-
 func (r *Resolver) clone(wt workTree) Clone {
 	c := Clone{Toplevel: wt.Toplevel, GitDir: wt.GitDir}
 	if norm, ok := NormalizeRemote(wt.Remote); ok {
 		c.Remote, c.Repo = norm, repoName(norm, r.repos)
 	}
 	return c
-}
-
-// From is file as a tool on this host resolves it from the folder dir: file
-// itself when absolute or, on Windows, drive-relative (C:x); on dir's volume
-// (see volume) when rooted with no drive (\x, which Windows reads on the
-// current volume); else under dir. ok is false when file is not absolute and
-// dir is "", or holds no volume for a rooted file.
-func (r *Resolver) From(file, dir string) (string, bool) {
-	p, d := r.slash(file), r.slash(dir)
-	switch {
-	case r.isAbs(p), r.windows() && hasDrive(p):
-		return file, true
-	case d == "":
-		return "", false
-	case strings.HasPrefix(p, "/"):
-		v := r.volume(d)
-		if v == "" {
-			return "", false
-		}
-		return r.clean(v + p), true
-	}
-	return r.clean(d + "/" + p), true
 }
 
 // absolute is local made absolute and cleaned, in slash form; a Windows path
@@ -237,16 +171,6 @@ func (r *Resolver) grelotForm(local string) (string, bool) {
 // msysMarker is the file that marks a folder as an MSYS install's root, the
 // folder an MSYS shell calls /: Git for Windows and MSYS2 both ship it.
 const msysMarker = "/usr/bin/msys-2.0.dll"
-
-// AsTyped is arg as the agent typed it: a grelot path under the root that an
-// MSYS shell rewrote is given back as that path (see unconverted), and any
-// other argument is returned unchanged.
-func (r *Resolver) AsTyped(arg string) string {
-	if p, ok := r.unconverted(arg); ok {
-		return p
-	}
-	return arg
-}
 
 // unconverted is the grelot form a path under the root had before an MSYS
 // shell rewrote it. Such a shell hands a native program the argument

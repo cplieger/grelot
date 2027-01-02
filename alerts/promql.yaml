@@ -1,7 +1,6 @@
 # Recommended alert rules for grelot, for Prometheus, Mimir or vmalert.
-# Scrape grelot's /metrics endpoint on port 9737 and load this group into
-# your ruler. Firing alerts go through your Alertmanager. grelot ships no
-# Loki rules: every alert it recommends is in this file.
+# Scrape grelot's /metrics endpoint on port 29251 and load this group into
+# your ruler. grelot ships no Loki rules: every alert it recommends is here.
 #
 # Thresholds, `for:` windows and severity labels are starting points.
 # Only GrelotDown reads the scrape `job` label, because it reads the `up`
@@ -25,124 +24,240 @@ groups:
             post, read or be woken, and every other rule here is blind. Check
             the container, the port and the scrape config.
 
-      # The store sweeps every 15 seconds. /healthz turns unhealthy after a
-      # minute without a committed sweep; this rule waits a little longer.
+      # The clock makes a round each minute and says by when the next one has
+      # to be over. /healthz turns unhealthy at the same time.
       - alert: GrelotSweepStalled
-        expr: time() - grelot_sweep_last_success_timestamp_seconds > 120
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: "grelot's store sweep has not committed for over two minutes"
-          description: >
-            Reservations are not freed, identities do not expire and hand-offs
-            do not fire. Each failed pass logs a sweep failed ERROR line with
-            the cause. With no such line, the process may be stuck.
-
-      # A corrupt store file is moved aside and grelot starts with an empty
-      # store. The counter stays above 0 until the next clean restart.
-      - alert: GrelotStoreStartedEmpty
-        expr: grelot_store_started_empty_total{reason="corrupt"} > 0
+        expr: time() > grelot_clock_deadline_timestamp_seconds + 60 and grelot_clock_deadline_timestamp_seconds > 0
         for: 0m
         labels:
-          severity: info
+          severity: warning
         annotations:
-          summary: "grelot found its store file corrupt and started empty"
+          summary: "grelot's clock has stopped"
           description: >
-            Agents must register again, and unexpired posts and reservations
-            are gone. The ERROR line names the file grelot moved aside, which
-            you can inspect or delete.
+            Names and messages do not end, and work is not offered.
+            Each round that fails logs a clock.pass.failed line with
+            the cause. With no such line, the process may be stuck.
 
-      - alert: GrelotStoreNearlyFull
-        expr: grelot_store_in_use_bytes / grelot_store_max_bytes > 0.8
-        for: 10m
+      - alert: GrelotStoreLost
+        expr: grelot_condition{code=~"store_not_open|accounts_not_open|store_damaged|store_lost"} == 1
+        for: 0m
         labels:
           severity: warning
         annotations:
-          summary: "grelot's store is over 80 % of STORE_MAX_BYTES"
+          summary: "grelot's store is missing or damaged"
           description: >
-            Above 90 % grelot refuses new posts, identities, follows, work
-            paths, reservations and delegate links. Raise STORE_MAX_BYTES,
-            or shorten THREAD_TTL so old threads expire sooner.
+            Nobody can call while it is missing, and nothing ends. The
+            condition.state.began line names the commands that take a backup
+            back or begin anew.
 
-      # Matches the server's own refusal: the writes the description lists
-      # get a 507 while the bytes in use are above 90 % of the ceiling, and
-      # are accepted again once rows expire below it.
-      - alert: GrelotStoreFull
-        expr: grelot_store_in_use_bytes / grelot_store_max_bytes > 0.9
+      - alert: GrelotStoreFailing
+        expr: grelot_condition{code=~"store_saves_failing|store_end_unknown|store_gone"} == 1
         for: 0m
         labels:
           severity: critical
         annotations:
-          summary: "grelot's store is full and new posts and follows are refused"
+          summary: "grelot saves nothing"
           description: >
-            The bytes in use are above 90 % of STORE_MAX_BYTES, so every new
-            post, identity, follow, work path, reservation and delegate link
-            gets a 507. Raise STORE_MAX_BYTES and restart, or wait for old
-            threads to expire.
+            Posts are refused, and agents can still read. The
+            condition.state.began line in the log says what helps. Do not start
+            grelot again while the folder of its store is gone, or
+            nobody can read either.
+
+      # What the server counts itself, so the rule and the server never differ.
+      - alert: GrelotStoreNearlyFull
+        expr: grelot_condition{code="store_limit_near"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot's store is over 80 % of its largest size"
+          description: >
+            Above 90 % grelot takes nothing new. Raise max_mb in the
+            settings of the store, or let messages end sooner.
+
+      - alert: GrelotStoreFull
+        expr: grelot_condition{code=~"store_takes_nothing_new|store_limit_reached"} == 1
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "grelot's store is full and new posts are refused"
+          description: >
+            Every new post and every longer text is refused until
+            there is room. Raise max_mb in the settings of the store.
+            It counts at once.
+
+      - alert: GrelotDiskLow
+        expr: grelot_condition{code="store_disk_low"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "the disk of grelot's store has little room left"
+          description: >
+            A backup or an update may not fit, and then the store
+            takes nothing. Make room on the disk.
+
+      - alert: GrelotBackupFailing
+        expr: >
+          grelot_condition{code=~"backup_failed|backup_late|backup_folder_gone"} == 1
+          or on (job, instance) (
+            grelot_backup_deadline_timestamp_seconds > 0
+            and time() > grelot_backup_deadline_timestamp_seconds
+          )
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot has no new backup"
+          description: >
+            The last try failed, the nightly backup is late or its
+            folder is gone. The backup.failed line in the log names
+            the cause. grelot tries again every 15 minutes.
+
+      - alert: GrelotCertificateFailing
+        expr: grelot_condition{code=~"tls_reissue_failed|tls_files_failing|tls_files_expiring|tls_root_expiring"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "a certificate of grelot fails or ends soon"
+          description: >
+            When it ends, no machine and no browser trusts the server
+            any more. The condition.state.began line says what to do.
+
+      - alert: GrelotKeyFileMissing
+        expr: grelot_condition{code=~"key_file_missing|key_file_foreign|key_file_older|key_file_unusable"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot's key file is missing or the wrong one"
+          description: >
+            Nobody can sign in with an authenticator app until the
+            right file is back. Agents go on. The condition.state.began line says
+            what to do.
+
+      - alert: GrelotKeyFileGone
+        expr: grelot_condition{code="key_file_gone"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot's key file has gone while it runs"
+          description: >
+            Put the file back before grelot stops. After a start without it
+            nobody can sign in with an authenticator app. The
+            condition.state.began line says where it has to be.
+
+      - alert: GrelotNeedsYou
+        expr: grelot_condition{code=~"settings_invalid|trusted_proxies_refused|trusted_proxies_unverifiable|host_list_empty|connection_key_missing"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot cannot use something in its settings"
+          description: >
+            {{ $labels.code }}{{ with $labels.id }} in {{ . }}{{ end }}. grelot
+            goes on without it until you put it right. GET /api/status and
+            the condition.state.began line in the log say what helps.
+
+      - alert: GrelotPushFailing
+        expr: grelot_condition{code="connection_failing"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot cannot wake agents through {{ $labels.id }}"
+          description: >
+            The tool takes no wake, so its agents wake later, through their own
+            watchers. Nothing is lost. The condition.state.began line in the log
+            says why.
+
+      - alert: GrelotPushDoorOff
+        expr: grelot_condition{code="connection_key_refused"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The tool refuses the key of {{ $labels.id }}"
+          description: >
+            Its agents wake later, through their own watchers. grelot tries the
+            key again after 5 and 30 minutes, then waits for you. Save the
+            connection with the right key.
+
+      - alert: GrelotProviderInvalid
+        expr: grelot_condition{code="connection_file_invalid"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot cannot use a file for a connection"
+          description: >
+            The file {{ $labels.id }} in the folder webhooks is broken, and
+            nothing is sent by it. The condition.state.began line in the log
+            says where and why.
+
+      - alert: GrelotClockFailing
+        expr: grelot_condition{code="clock_failing"} == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "some names or messages of grelot do not end"
+          description: >
+            For three minutes no round of the clock has done all that
+            was due. The clock.pass.failed line names what failed.
+
+      # One rule for every line at ERROR, whoever writes it. The lines about a
+      # condition are left out, because each condition has a rule above.
+      - alert: GrelotErrorsLogged
+        expr: >
+          increase(grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"}[15m]) > 0
+          or (grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} unless grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} offset 15m) > 0 and on (job, instance) grelot_errors_logged_total{event="other"} offset 15m
+          or grelot_errors_logged_total{event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot has logged an error"
+          description: >
+            {{ $labels.event }} stands in the log at ERROR, from the last 15
+            minutes. That line says what went wrong.
 
       # The second arm sees a route's first server error. A series created
       # by its first error has no earlier sample, so increase() reads 0 for
       # it. That arm also fires once when scraping starts against a server
-      # that already answered one. 507 is GrelotStoreFull's condition and
-      # /healthz is GrelotSweepStalled's. 503 is left out too: it is a
-      # request past its 15 s timeout, whose handler may still finish and
-      # store a post, or one refused while grelot was stopping, so it marks
-      # load or a restart, not a fault.
+      # that already answered one. 507 is GrelotStoreFull's condition. 503
+      # is a server that stops or has no store, which other rules see.
       - alert: GrelotServerErrors
         expr: >
-          sum(increase(grelot_http_requests_total{code=~"5..",code!~"503|507",route!="/healthz"}[15m])) > 0
+          sum(increase(grelot_http_requests_total{code=~"5..",code!~"503|507"}[15m])) > 0
           or sum(
-            grelot_http_requests_total{code=~"5..",code!~"503|507",route!="/healthz"}
-            unless grelot_http_requests_total{code=~"5..",code!~"503|507",route!="/healthz"} offset 15m
+            grelot_http_requests_total{code=~"5..",code!~"503|507"}
+            unless grelot_http_requests_total{code=~"5..",code!~"503|507"} offset 15m
           ) > 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "grelot answered requests with a server error"
+          summary: "grelot answered calls with a server error"
           description: >
-            grelot returned a 5xx other than 503 or 507 in the last 15m. Each
-            500 has a request failed ERROR line naming the cause.
+            grelot returned a 5xx other than 503 or 507 in the last
+            15m. Each one has an ERROR line in the log with the same
+            request_id.
 
-      # Retries and give-ups with no accepted send in the same window. A
-      # door that accepts some sends is working; `gone` is a closed session.
-      - alert: GrelotPushFailing
+      # A wrong password or code, and what the server slows down after some
+      # of them. A person mistypes a few times, and no more.
+      - alert: GrelotSignInsRefused
         expr: >
-          sum without (outcome) (increase(grelot_push_sends_total{outcome=~"retry|gave_up"}[15m])) > 0
-          unless sum without (outcome) (increase(grelot_push_sends_total{outcome="accepted"}[15m])) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "grelot cannot push to door {{ $labels.door }}"
-          description: >
-            Every push through this door failed for 15m, so agents it serves
-            wake later, through their own waits. Nothing is lost. The push
-            failed lines give the status the receiver answered.
-
-      # A 401 or 403 turns the door off for every identity it serves until
-      # grelot restarts, because they share the credential.
-      - alert: GrelotPushDoorOff
-        expr: grelot_push_door_up == 0
+          sum(increase(grelot_http_requests_total{route=~"/api/auth/login/password|/api/auth/login/code",code=~"401|403|429"}[10m])) > 20
         for: 0m
         labels:
           severity: warning
         annotations:
-          summary: "grelot turned push door {{ $labels.door }} off"
+          summary: "somebody tries passwords at grelot"
           description: >
-            The receiver refused the door's credential, so grelot stopped
-            pushing through it until restart. Agents it serves wake later,
-            through their own waits. Fix the credential, then restart grelot.
-
-      - alert: GrelotProviderInvalid
-        expr: grelot_providers_invalid > 0
-        for: 0m
-        labels:
-          severity: warning
-        annotations:
-          summary: "grelot skipped a provider file, or its providers folder, at startup"
-          description: >
-            A skipped file's doors push nothing, and an unreadable folder
-            leaves no door at all. Each provider invalid ERROR line names the
-            file or folder and the problem. Fix it, then restart grelot.
+            More than 20 sign-ins were refused in 10m. The
+            auth.sign_in.refused lines in the log have the address in
+            client_ip.

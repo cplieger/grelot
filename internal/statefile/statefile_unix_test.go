@@ -14,7 +14,7 @@ func TestReplace_mode0600UnderOpenUmask(t *testing.T) {
 	old := syscall.Umask(0)
 	t.Cleanup(func() { syscall.Umask(old) })
 	file := filepath.Join(t.TempDir(), "sub", "state")
-	if err := Replace(file, []byte("x")); err != nil {
+	if err := Replace(file, nil, []byte("x")); err != nil {
 		t.Fatalf("Replace: %v", err)
 	}
 	info, err := os.Stat(file)

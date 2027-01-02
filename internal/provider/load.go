@@ -1,24 +1,23 @@
 package provider
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
-	"github.com/cplieger/grelot/internal/yamlite"
+	"github.com/cplieger/grelot/internal/jsonfile"
 )
 
 const (
-	minDedupeWindow = 60 * time.Second
-	defaultLine     = "{{.Line}}"
-	defaultEndExit  = 1
+	defaultLine    = "{{.Line}}"
+	defaultEndExit = 1
 
 	keyName    = "name"
 	keyExtends = "extends"
@@ -28,11 +27,10 @@ const (
 	keyEndExit = "end_exit"
 	keyHold    = "hold"
 	keyIdle    = "idle"
-	keyURL     = "url"
-	keyHeaders = "headers"
 	keyOneShot = "one_shot"
 
-	keyDedupeWindow = "dedupe_window"
+	keyOutputLimit = "output_limit"
+	minOutput      = 2000
 
 	problemRequired  = "required"
 	problemEnvName   = "not an environment variable name"
@@ -44,12 +42,11 @@ var (
 	nameRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
 	envNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	stdinPathRE = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
-	headerRE    = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+	envRE       = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
 )
 
 // LoadError is a provider file refused at load. Key is where in the file the
-// problem is, empty for the whole file; Problem quotes no template or header
-// value, so the error is safe to log.
+// problem is, empty for the whole file; Problem quotes no template.
 type LoadError struct {
 	Provider string
 	Key      string
@@ -69,46 +66,33 @@ type doorKey struct {
 	optional []string
 }
 
-var commonDoorKeys = []string{keyName, "layer", "transport", "start", "asset", "notes"}
+var commonDoorKeys = []string{keyName, "transport", "start", "asset", "notes"}
 
 // doorKeys is the one list of transport keys; a key of another transport is
 // refused like an unknown one.
 var doorKeys = map[Transport]doorKey{
-	TransportHTTP:   {required: []string{keyURL, "body"}, optional: []string{"match", keyHeaders, keyDedupeWindow, "gone"}},
 	TransportExec:   {required: []string{"argv"}},
 	TransportStdout: {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
 	TransportExit:   {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
 }
 
-var doorLayer = map[Transport]int{
-	TransportHTTP: 1, TransportExec: 2, TransportStdout: 2, TransportExit: 2,
-}
-
-// loaded, when set, sees every file Load reads; the tests compare each
-// one's decoding with go-yaml's.
-var loaded func(data []byte)
-
 // Load decodes and checks one provider file. name is the file's name without
-// its .yaml extension, and must equal the file's name key. The file never
+// its .json extension, and must equal the file's name key. The file never
 // reads the environment: a ${…} reference in it is refused, named.
 func Load(name string, data []byte) (*Provider, error) {
 	fail := func(key, problem string) error { return &LoadError{Provider: name, Key: key, Problem: problem} }
-	if loaded != nil {
-		loaded(data)
-	}
+	data = jsonfile.Text(data)
 	p := &Provider{}
-	root, err := yamlite.Parse(data)
-	if err == nil {
-		err = root.Decode(p)
-	}
-	if err != nil {
+	if err := jsonfile.Decode(data, p); err != nil {
 		return nil, fail("", err.Error())
 	}
-	if unresolved := root.Refs(); len(unresolved) > 0 {
-		return nil, fail("", "environment references are not allowed: ${"+strings.Join(unresolved, "}, ${")+"}")
+	if ref := envRE.Find(data); ref != nil {
+		return nil, fail("", "environment references are not allowed: "+string(ref))
 	}
-	raw := presence(root)
+	raw := presence(data)
 	p.set = raw.top
+	at := -1
+	p.Doors = slices.DeleteFunc(p.Doors, func(Door) bool { at++; return raw.empty[at] })
 	if err := p.check(name, raw.doors); err != nil {
 		if le, ok := errors.AsType[*LoadError](err); ok {
 			le.Provider = name
@@ -122,10 +106,6 @@ func Load(name string, data []byte) (*Provider, error) {
 		}
 		return nil, err
 	}
-	for i := range p.Doors {
-		p.Doors[i].index = i
-	}
-	slices.SortStableFunc(p.Doors, func(a, b Door) int { return a.Layer - b.Layer })
 	return p, nil
 }
 
@@ -134,32 +114,23 @@ func Load(name string, data []byte) (*Provider, error) {
 type rawKeys struct {
 	top   map[string]bool
 	doors []map[string]bool
+	empty []bool // for each door in the file, whether null stands there
 }
 
-// presence reads the keys root spells: doors counts only when it holds a
-// list, so a null doors inherits as an absent one does.
-func presence(root *yamlite.Node) rawKeys {
-	r := rawKeys{top: map[string]bool{}}
-	for _, k := range root.Keys() {
-		if k != "doors" {
-			r.top[k] = true
-		}
+// presence reads which keys a file spells.
+func presence(data []byte) rawKeys {
+	r := rawKeys{top: jsonfile.Keys(data)}
+	var doors struct {
+		Doors []jsontext.Value `json:"doors"`
 	}
-	doors := root.Get("doors")
-	if doors.IsNull() {
-		return r
-	}
-	r.top["doors"] = true
-	for _, d := range doors.Content {
-		if d.IsNull() {
-			// The decoder leaves a null door out; its keys must line up.
-			continue
+	if json.Unmarshal(data, &doors) == nil {
+		for _, d := range doors.Doors {
+			r.empty = append(r.empty, d.Kind() == 'n')
+			if d.Kind() == 'n' {
+				continue
+			}
+			r.doors = append(r.doors, jsonfile.Keys(d))
 		}
-		keys := map[string]bool{}
-		for _, k := range d.Keys() {
-			keys[k] = true
-		}
-		r.doors = append(r.doors, keys)
 	}
 	return r
 }
@@ -172,6 +143,9 @@ func (p *Provider) check(name string, doorSets []map[string]bool) error {
 	case "", EvidenceMeasured, EvidenceDocumented, EvidenceUnverified:
 	default:
 		return &LoadError{Key: "evidence", Problem: "must be measured, documented or unverified"}
+	}
+	if p.OutputLimit != 0 && p.OutputLimit < minOutput {
+		return &LoadError{Key: keyOutputLimit, Problem: fmt.Sprintf("must be at least %d characters", minOutput)}
 	}
 	for i, v := range p.Detect.Env {
 		if !envNameRE.MatchString(v) {
@@ -204,7 +178,7 @@ func (p *Provider) checkName(name string) error {
 	case !nameRE.MatchString(p.Name):
 		return &LoadError{Key: keyName, Problem: "must match " + nameRE.String()}
 	case p.Name != name:
-		return &LoadError{Key: keyName, Problem: fmt.Sprintf("is %q but the file is named %q", p.Name, name+".yaml")}
+		return &LoadError{Key: keyName, Problem: fmt.Sprintf("is %q but the file is named %q", p.Name, name+jsonExt)}
 	case p.Extends != "" && !nameRE.MatchString(p.Extends):
 		return &LoadError{Key: keyExtends, Problem: "must match " + nameRE.String()}
 	case p.Extends == p.Name:
@@ -276,14 +250,6 @@ func (s *Session) checkProcesses() error {
 			return &LoadError{Key: fmt.Sprintf("session.process[%d]", i), Problem: "must be a process name with no directory"}
 		}
 	}
-	if len(s.ProcessShared) > 0 && len(s.Process) == 0 {
-		return &LoadError{Key: "session.process_shared", Problem: "needs session.process"}
-	}
-	for i, arg := range s.ProcessShared {
-		if arg == "" {
-			return &LoadError{Key: fmt.Sprintf("session.process_shared[%d]", i), Problem: problemNotEmpty}
-		}
-	}
 	return nil
 }
 
@@ -330,10 +296,7 @@ func (d *Door) check(set map[string]bool) error {
 	}
 	keys, ok := doorKeys[d.Transport]
 	if !ok {
-		return &LoadError{Key: "transport", Problem: "must be http, exec, stdout or exit"}
-	}
-	if want := doorLayer[d.Transport]; d.Layer != want {
-		return &LoadError{Key: "layer", Problem: fmt.Sprintf("a %s door is layer %d", d.Transport, want)}
+		return &LoadError{Key: "transport", Problem: "must be exec, stdout or exit"}
 	}
 	for k := range set {
 		if !slices.Contains(commonDoorKeys, k) && !slices.Contains(keys.required, k) && !slices.Contains(keys.optional, k) {
@@ -348,48 +311,10 @@ func (d *Door) check(set map[string]bool) error {
 	if d.Asset != "" && (!fs.ValidPath(d.Asset) || d.Asset == ".") {
 		return &LoadError{Key: "asset", Problem: "must be a relative path inside the providers folder"}
 	}
-	switch d.Transport {
-	case TransportHTTP:
-		return d.checkHTTP(set)
-	case TransportExec:
+	if d.Transport == TransportExec {
 		return d.checkExec()
-	default:
-		return d.checkLine(set)
 	}
-}
-
-func (d *Door) checkHTTP(set map[string]bool) error {
-	if d.URL == "" {
-		return &LoadError{Key: keyURL, Problem: problemNotEmpty}
-	}
-	if d.Body == "" {
-		return &LoadError{Key: "body", Problem: problemNotEmpty}
-	}
-	if d.Match.Provider != "" && !nameRE.MatchString(d.Match.Provider) {
-		return &LoadError{Key: "match.provider", Problem: "must match " + nameRE.String()}
-	}
-	seen := map[string]string{}
-	for _, h := range slices.Sorted(maps.Keys(d.Headers)) {
-		if !headerRE.MatchString(h) {
-			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q is not a header name", h)}
-		}
-		// RFC 9110 section 5.1: names are case-insensitive, so two spellings
-		// are one header whose value would depend on map order.
-		canon := http.CanonicalHeaderKey(h)
-		if other, ok := seen[canon]; ok {
-			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q and %q differ only in case and name one header", other, h)}
-		}
-		seen[canon] = h
-	}
-	if set[keyDedupeWindow] && d.DedupeWindow < minDedupeWindow {
-		return &LoadError{Key: keyDedupeWindow, Problem: "must be at least 60s, the longest gap between two tries of one key"}
-	}
-	for i, status := range d.Gone {
-		if status < 400 || status > 499 || status == 401 || status == 403 {
-			return &LoadError{Key: fmt.Sprintf("gone[%d]", i), Problem: "must be a 4xx other than 401 and 403, which mean the door's credential"}
-		}
-	}
-	return nil
+	return d.checkLine(set)
 }
 
 func (d *Door) checkExec() error {
@@ -427,7 +352,6 @@ func (h *Hooks) check() error {
 		{key: "turn_end", check: h.TurnEnd},
 		{key: "session_end", check: h.SessionEnd},
 		{key: "subagent_stop", check: h.SubagentStop},
-		{key: "guard", check: h.Guard},
 	}
 	if h.LostFix != "" && (strings.TrimSpace(h.LostFix) == "" || strings.ContainsFunc(h.LostFix, unicode.IsControl)) {
 		return &LoadError{Key: "hooks.lost_fix", Problem: "must be one line of text"}
@@ -452,9 +376,6 @@ func (r *SessionStartRole) check() error {
 	if r == nil {
 		return nil
 	}
-	if r.TakeOverEveryStart && r.Source != nil && len(r.Source.TakeOver) > 0 {
-		return &LoadError{Key: "take_over_every_start", Problem: "already covers every source; leave out source.take_over"}
-	}
 	if r.ContextLimit < 0 {
 		return &LoadError{Key: "context_limit", Problem: "must be a byte count, or 0 for no limit"}
 	}
@@ -465,7 +386,8 @@ func (r *StopRole) check() error {
 	if r == nil {
 		return nil
 	}
-	return firstErr(r.checkRole(), r.Stdin.check(), checkOutput("outputs.block", r.Outputs.Block), checkOutput("outputs.notice", r.Outputs.Notice))
+	return firstErr(r.checkRole(), r.Stdin.check(),
+		checkOutput("outputs.block", r.Outputs.Block), checkOutput("outputs.notice", r.Outputs.Notice))
 }
 
 func (r *LifecycleRole) check() error {
@@ -480,48 +402,6 @@ func (r *SubagentStopRole) check() error {
 		return nil
 	}
 	return firstErr(r.checkRole(), checkPath("stdin.agent_id", r.Stdin.AgentID), checkPath("stdin.session", r.Stdin.Session))
-}
-
-func (r *GuardRole) check() error {
-	if r == nil {
-		return nil
-	}
-	if len(r.When) == 0 {
-		return &LoadError{Key: "when", Problem: "required, the stdin values that mark the host's file-write tools"}
-	}
-	if r.ContextLimit < 0 {
-		return &LoadError{Key: "context_limit", Problem: "must be a byte count, or 0 for no limit"}
-	}
-	if err := firstErr(r.checkRole(), r.Stdin.check(), checkOutput("outputs.context", r.Outputs.Context)); err != nil {
-		return err
-	}
-	// The guard only informs, and only stdout at exit 0 carries context: a
-	// non-zero exit is how a hook blocks or denies the call, exit 2 alone on
-	// some hosts and any on others.
-	switch o := r.Outputs.Context; {
-	case o == nil:
-		return &LoadError{Key: "outputs.context", Problem: problemRequired}
-	case o.Exit != 0:
-		return &LoadError{Key: "outputs.context.exit", Problem: "must be 0, since the guard never stops the write"}
-	case o.Stream == StreamStderr:
-		return &LoadError{Key: "outputs.context.stream", Problem: "must be stdout, the stream a host reads context from"}
-	}
-	return nil
-}
-
-func (s GuardStdin) check() error {
-	if len(s.Paths) == 0 && s.Patch == "" {
-		return &LoadError{Key: "stdin", Problem: "needs paths or patch, where the written files are"}
-	}
-	for i, p := range s.Paths {
-		if !stdinPathRE.MatchString(p) {
-			return &LoadError{Key: fmt.Sprintf("stdin.paths[%d]", i), Problem: problemStdinPath}
-		}
-	}
-	if (s.Patch == "") != (s.Cwd == "") {
-		return &LoadError{Key: "stdin.cwd", Problem: "goes with patch, the directory its relative paths are under"}
-	}
-	return firstErr(checkPath("stdin.agent_id", s.AgentID), checkPath("stdin.patch", s.Patch), checkPath("stdin.cwd", s.Cwd))
 }
 
 func (r *PromptRole) check() error {
@@ -612,7 +492,7 @@ func firstErr(errs ...error) error {
 
 func (p *Provider) applyDefaults(doorSets []map[string]bool) {
 	for i := range p.Doors {
-		p.Doors[i].applyDefaults(p.Name, doorSets[i])
+		p.Doors[i].applyDefaults(doorSets[i])
 	}
 	for _, o := range p.Hooks.outputs() {
 		if o.Stream == "" {
@@ -627,24 +507,19 @@ type roleOutput struct {
 	key string
 }
 
-func (d *Door) applyDefaults(provider string, set map[string]bool) {
-	switch d.Transport {
-	case TransportHTTP:
-		if d.Match.Provider == "" {
-			d.Match.Provider = provider
-		}
-	case TransportStdout, TransportExit:
-		if !set[keyLine] {
-			d.Line = defaultLine
-		}
-		if !set[keyEnd] {
-			d.End = d.Line
-		}
-		if !set[keyEndExit] {
-			d.EndExit = defaultEndExit
-		}
-	case TransportExec:
-		// An exec door has no defaulted key: argv is required.
+// applyDefaults leaves an exec door as it is: its argv is required.
+func (d *Door) applyDefaults(set map[string]bool) {
+	if d.Transport == TransportExec {
+		return
+	}
+	if !set[keyLine] {
+		d.Line = defaultLine
+	}
+	if !set[keyEnd] {
+		d.End = d.Line
+	}
+	if !set[keyEndExit] {
+		d.EndExit = defaultEndExit
 	}
 }
 
@@ -660,9 +535,6 @@ func (h *Hooks) outputs() []roleOutput {
 	}
 	if r := h.Stop; r != nil {
 		out = append(out, roleOutput{r.Outputs.Block, "stop.outputs.block"}, roleOutput{r.Outputs.Notice, "stop.outputs.notice"})
-	}
-	if r := h.Guard; r != nil {
-		out = append(out, roleOutput{r.Outputs.Context, "guard.outputs.context"})
 	}
 	return slices.DeleteFunc(out, func(o roleOutput) bool { return o.Output == nil })
 }

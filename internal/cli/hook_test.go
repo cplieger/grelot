@@ -1,144 +1,158 @@
 package cli
 
 import (
+	"io"
 	"net/http"
-	"net/http/httptest"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// hookAlphaFile is alpha with a session_start hook: its stdin carries
-// session_id, agent_id and the start source, and each session's record
-// lives at <ALPHA_RECORDS>/<id>.json.
-const hookAlphaFile = `name: alpha
-detect: {env: [ALPHA_ID]}
-session:
-  env: ALPHA_ID
-  stdin: session_id
-  process: [alphacli]
-  process_shared: [--serve]
-  record:
-    dir_env: ALPHA_RECORDS
-    glob: "{{.HookSession}}.json"
-    parent: parent
-    reason: reason
-    same_agent: [rewind]
-    same_agent_note: "this chat is a rewind"
-hooks:
-  session_start:
-    event: Start
-    stdin: {agent_id: agent_id}
-    source: {path: source, take_over: [clear], fork: [branch]}
-    outputs: {context: {text: "{{.Context}}"}}
-`
+// words counts them without the dots between the parts.
+func words(line string) int { return len(strings.Fields(strings.ReplaceAll(line, "·", ""))) }
 
-// hooked gives a its hook provider files, with records under a temp dir.
-func hooked(t *testing.T, a *agent, files ...string) *agent {
-	t.Helper()
-	if len(files) == 0 {
-		files = []string{"alpha", hookAlphaFile}
-	}
-	a.env.Providers = providerSet(t, append(files, "beta", betaFile)...)
-	a.vars["ALPHA_RECORDS"] = t.TempDir()
-	return a
-}
-
-// hook runs grelot hook alpha <role> with stdin.
-func (a *agent) hook(role, stdin string) (code int, stdout, stderr string) {
-	a.env.Stdin = strings.NewReader(stdin)
-	defer func() { a.env.Stdin = strings.NewReader("") }()
-	return a.run("hook", "alpha", role)
-}
-
-// The hook fails open: when the server cannot say whether the session has
-// an identity, it prints one line and holds nothing.
-func TestHookSessionStart_failsOpen(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
+// "The first line of a turn has at most 30 words, also with the longest start line of a tool." What the agent is asked is in it
+// always, for that is asked once.
+func TestHook_thirtyWords(t *testing.T) {
+	files, _ := filepath.Glob("../../providers/*.json")
+	starts := []string{""}
+	for _, file := range files {
+		e, _, _ := env(t, "http://127.0.0.1:1")
+		p, err := e.Providers.Get(strings.TrimSuffix(filepath.Base(file), ".json"))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}))
-	t.Cleanup(slow.Close)
-	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"error":"store unavailable","code":"unavailable"}`))
-	}))
-	t.Cleanup(failing.Close)
-	closed := unreachableURL(t)
-
-	budgeted := strings.Replace(hookAlphaFile, "    event: Start\n", "    event: Start\n    budget: 300ms\n", 1)
-	cases := []struct {
-		name, url, why string
-	}{
-		{name: "unreachable", url: closed, why: "the server cannot be reached"},
-		{name: "a 5xx", url: failing.URL, why: "the server answered 503: store unavailable"},
-		{name: "over budget", url: slow.URL, why: "no answer within 300ms"},
+		for i := range p.Doors {
+			starts = append(starts, p.Doors[i].Start)
+		}
 	}
-	for _, c := range cases {
-		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
-			a := hooked(t, newAgent(t, &testServer{URL: c.url}, "s-1", ""), "alpha", budgeted)
-			start := time.Now()
-			code, out, _ := a.hook("session_start", `{"session_id":"s-1"}`)
-			want := "grelot: could not check this session's identity (" + c.why + "); nothing is held\n"
-			if code != 0 || out != want {
-				t.Errorf("exit %d, stdout %q; want 0 and %q", code, out, want)
+	if len(starts) < 6 {
+		t.Fatalf("%d ways to start a watcher", len(starts))
+	}
+	idle := time.Now()
+	for _, start := range starts {
+		for name, c := range map[string]struct {
+			s    wire.Status
+			want []string
+		}{
+			"all at once":        {wire.Status{Name: "a", New: 12, Waking: 3, Questions: 3, IdleSince: &idle, Asks: []wire.Ask{wire.AskDescription, wire.AskWork}}, []string{"12 new, 3 wake you", "--desc='no change'", "do your tasks still hold?"}},
+			"an old description": {wire.Status{Name: "a", New: 12, Waking: 3, IdleSince: &idle, Asks: []wire.Ask{wire.AskDescription}}, []string{"12 new", "--desc='no change'", "cannot be woken: " + start}},
+			"questions":          {wire.Status{Name: "a", New: 12, Waking: 1, Questions: 3, IdleSince: &idle}, []string{"1 wakes you", "cannot be woken: " + start, "3 questions for you"}},
+			"a helper":           {wire.Status{Name: "a/b", New: 2, IdleSince: &idle}, []string{"@a/b · 2 new"}},
+		} {
+			r := newRun(t, cmdHook)
+			r.prov = &provider.Provider{Doors: []provider.Door{{Transport: provider.TransportExit, Start: start}}}
+			h := &hookCall{run: r}
+			line := h.brief(&c.s)
+			if n := words(line); n > 30 || strings.Contains(line, "\n") {
+				t.Errorf("%s with %q: %d words: %s", name, start, n, line)
 			}
-			if d := time.Since(start); d > 3*time.Second {
-				t.Errorf("took %s, want the 300ms budget to end it", d)
+			for _, w := range c.want {
+				if !strings.Contains(line, w) {
+					t.Errorf("%s with %q: %s: without %q", name, start, line, w)
+				}
+			}
+		}
+	}
+}
+
+// An agent whose session begins has news, questions and no watcher yet. With that in the first line the whole manual still has to
+// fit into what each tool shows of a hook, or nobody but a new agent ever gets it.
+func TestHook_roomForTheManual(t *testing.T) {
+	files, _ := filepath.Glob("../../providers/*.json")
+	limits := 0
+	for _, file := range files {
+		e, _, _ := env(t, "http://127.0.0.1:1")
+		p, err := e.Providers.Get(strings.TrimSuffix(filepath.Base(file), ".json"))
+		if err != nil || p.Hooks.SessionStart == nil || p.Hooks.SessionStart.ContextLimit == 0 {
+			continue
+		}
+		limits++
+		r := newRun(t, cmdHook)
+		r.prov = p
+		h, idle := &hookCall{run: r}, time.Now().Add(-26*time.Hour)
+		line := h.stands(&wire.Status{Name: strings.Repeat("a", 30), New: 12, Waking: 3, Questions: 2, IdleSince: &idle})
+		if n, most := len(rendered(p.Hooks.SessionStart.Outputs.Context, line+"\n\n"+manual)), p.Hooks.SessionStart.ContextLimit; n > most {
+			t.Errorf("%s shows %d bytes, and the manual behind this line needs %d:\n%s", p.Name, most, n, line)
+		}
+	}
+	if limits < 2 {
+		t.Errorf("%d tools have a limit", limits)
+	}
+}
+
+// "The reminder to follow comes again once to who ignored it, and never to who has followed or posted before."
+func TestHook_followsNothing(t *testing.T) {
+	const again = "you follow nothing yet: `grelot follow <path>`"
+	for name, c := range map[string]struct {
+		does  []string
+		after time.Duration
+		want  []bool // for each turn behind that
+	}{
+		"it did nothing":        {nil, 31 * time.Minute, []bool{true, false}},
+		"it has some time":      {nil, 29 * time.Minute, []bool{false, false}},
+		"it follows":            {[]string{"follow", "/workspace/x"}, 31 * time.Minute, []bool{false}},
+		"it stopped following":  {[]string{"follow", "/workspace/x", "--stop"}, 31 * time.Minute, []bool{false}},
+		"it has a new name now": {[]string{"follow", "/workspace/x"}, 31 * time.Minute, []bool{false}},
+		"it posted at a path":   {[]string{"post", "/workspace/x", "t", "--desc=no change"}, 31 * time.Minute, []bool{false}},
+		"it wrote to somebody":  {[]string{"post", "@eve", "t", "--desc=no change"}, 31 * time.Minute, []bool{true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			called := "ann"
+			e, out, errs := env(t, "")
+			e.settings(t, `{"key": "sentinel", "server": "`+fake(t, "v1.3.0", func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				item := `, "item": {"id": 1}, "tag": "x"`
+				if strings.Contains(string(b), "/workspace/x") {
+					item = `, "item": {"id": 1, "path": "/workspace/x"}, "tag": "x"`
+				}
+				_, _ = io.WriteString(w, `{"status": {"name": "`+called+`", "agent": 7, "new": 0, "waking": 0}, "agent": {"name": "ann"}`+item+`}`)
+			})+`"}`)
+			now := time.Now()
+			e.Now = func() time.Time { return now }
+			e.Providers = with(t, `{"name": "claude-code", "detect": {"env": ["CLAUDECODE"]}, "session": {"env": "CLAUDE_CODE_SESSION_ID", "stdin": "session_id"}, "hooks": {"prompt": {"event": "P", "outputs": {"context": {"text": "{{.Context}}"}}}}}`)
+			give := func(stdin string, args ...string) string {
+				t.Helper()
+				out.Reset()
+				e.Stdin = strings.NewReader(stdin)
+				if code := Run(t.Context(), e, args); code != 0 {
+					t.Fatalf("%q ended with %d\n%s%s", args, code, out, errs)
+				}
+				return out.String()
+			}
+			if said := give("", "register", "ann", "--desc=x"); !strings.Contains(said, "You follow nothing yet") {
+				t.Errorf("it registers, and hears\n%s", said)
+			}
+			if c.does != nil {
+				give("text", c.does...)
+			}
+			if name == "it has a new name now" {
+				called = "anna"
+			}
+			now = now.Add(c.after)
+			for i, want := range c.want {
+				if said := give(`{"session_id": "s-1", "prompt": "go on"}`, "hook", "claude-code", "prompt"); strings.Contains(said, again) != want {
+					t.Errorf("turn %d begins with\n%swant the reminder: %t", i+1, said, want)
+				}
+			}
+			if said := give("", "register", "ann"); strings.Contains(said, "You follow nothing yet") != (c.want[0] || c.does == nil) {
+				t.Errorf("it registers again, and hears\n%s", said)
 			}
 		})
 	}
 }
 
-// A subagent's own session fails open like its parent: when its check gets
-// no answer it prints the one could-not-check line, within the role's
-// budget, and holds nothing.
-func TestHookSessionStart_aSubagentFailsOpen(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
-		}
-	}))
-	t.Cleanup(slow.Close)
-	closed := unreachableURL(t)
-
-	budgeted := strings.Replace(hookAlphaFile, "    event: Start\n", "    event: Start\n    budget: 300ms\n", 1)
-	const subagent = `{"session_id":"sub-1","agent_id":"x"}`
-	check := func(t *testing.T, a *agent, why string) {
-		t.Helper()
-		start := time.Now()
-		code, out, _ := a.hook("session_start", subagent)
-		want := "grelot: could not check this session's identity (" + why + "); nothing is held\n"
-		if code != 0 || out != want {
-			t.Errorf("exit %d, stdout %q; want 0 and %q", code, out, want)
-		}
-		if d := time.Since(start); d > 2*time.Second {
-			t.Errorf("took %s, want the 300ms budget to end it", d)
-		}
+// with is the tools with another file for one of them.
+func with(t *testing.T, file string) *provider.Set {
+	t.Helper()
+	set, err := provider.LoadSet(fstest.MapFS{"claude-code.json": {Data: []byte(file)}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Run("over_budget", func(t *testing.T) {
-		check(t, hooked(t, newAgent(t, &testServer{URL: slow.URL}, "s-1", ""), "alpha", budgeted), "no answer within 300ms")
-	})
-	t.Run("unreachable", func(t *testing.T) {
-		check(t, hooked(t, newAgent(t, &testServer{URL: closed}, "s-1", ""), "alpha", budgeted), "the server cannot be reached")
-	})
-	t.Run("no_client_config", func(t *testing.T) {
-		a := hooked(t, newAgent(t, &testServer{URL: closed}, "s-1", ""), "alpha", budgeted)
-		file := client.ConfigFile(a.env.ConfigDir)
-		if err := os.Remove(file); err != nil {
-			t.Fatal(err)
-		}
-		code, out, _ := a.hook("session_start", subagent)
-		if code != 0 || strings.Count(out, "\n") != 1 || !strings.HasPrefix(out, "grelot: could not check this session's identity (") ||
-			!strings.Contains(out, file) || !strings.HasSuffix(out, "); nothing is held\n") {
-			t.Errorf("exit %d, stdout %q; want 0 and one could-not-check line naming %s", code, out, file)
-		}
-	})
+	return set
 }

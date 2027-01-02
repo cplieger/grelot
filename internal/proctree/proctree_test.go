@@ -102,34 +102,6 @@ func TestNames(t *testing.T) {
 	}
 }
 
-func TestProc(t *testing.T) {
-	names := []string{"agentcli", "agentcli.exe"}
-	shared := []string{"serve-many"}
-	bash := Process{PID: 90, Name: "bash", Start: 9, Args: []string{"bash", "-c", "grelot"}}
-	tui := Process{PID: 4242, Name: "agentcli", Start: 777, Args: []string{"agentcli", "--no-daemon"}}
-	server := Process{PID: 4100, Name: "agentcli", Start: 700, Args: []string{"agentcli", "serve-many", "--listen", "unix://"}}
-	unreadable := Process{PID: 4200, Name: "agentcli", Start: 750}
-	tests := []struct {
-		name      string
-		ancestors []Process
-		names     []string
-		want      string
-	}{
-		{"the nearest named ancestor's pid and start time", []Process{bash, tui, server}, names, "4242:777"},
-		{"a shared server sends none and the next one up is never tried", []Process{bash, server, tui}, names, ""},
-		{"an unreadable command line counts as shared", []Process{bash, unreadable, tui}, names, ""},
-		{"no ancestor named", []Process{bash}, names, ""},
-		{"a provider naming no process", []Process{bash, tui}, nil, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := Proc(tt.ancestors, tt.names, shared); got != tt.want {
-				t.Errorf("Proc = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestHost(t *testing.T) {
 	claudeNames := []string{"claude", "claude.exe"}
 	codexNames := []string{"codex", "codex.exe"}
@@ -174,14 +146,6 @@ func TestHost(t *testing.T) {
 				t.Errorf("Host = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestProc_sharedNamesAnArgument(t *testing.T) {
-	// The listed word as the program itself is not an argument.
-	p := Process{PID: 5, Name: "serve-many", Start: 50, Args: []string{"serve-many", "--stdio"}}
-	if got := Proc([]Process{p}, []string{"serve-many"}, []string{"serve-many"}); got != "5:50" {
-		t.Errorf("Proc = %q, want %q", got, "5:50")
 	}
 }
 
