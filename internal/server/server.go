@@ -142,7 +142,12 @@ func New(c Config) (*Server, error) {
 	s.whole.Store(new(s.now()))
 	s.endNews = func() {}
 	if s.people == nil {
-		err = s.begin()
+		if s.store != nil { // its backups go on
+			s.calls, err = s.backupCalls(&c, s.store.Settings().Backups)
+		}
+		if err == nil {
+			err = s.begin()
+		}
 		return s, err
 	}
 	// A session makes some calls at once when it starts, and many can start at once.

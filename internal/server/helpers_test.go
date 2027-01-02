@@ -90,6 +90,7 @@ type data struct {
 	files  *store.Files
 	store  *store.Store
 	people *people.People
+	keep   func() bool // that all backups stay, nil for never
 }
 
 func openData(t *testing.T, c store.Config, key *sealed.Sealer) *data {
@@ -123,6 +124,7 @@ func openData(t *testing.T, c store.Config, key *sealed.Sealer) *data {
 func (d *data) config() Config {
 	d.t.Helper()
 	of := d.c.Backup(func() *sqlitestore.Set { return d.files.Set })
+	of.KeepAll = d.keep
 	backups, err := backup.New(of)
 	if err != nil {
 		d.t.Fatal(err)
@@ -148,8 +150,9 @@ func newLabIn(t *testing.T, dir string, backups bool, beats ...time.Duration) *l
 	log := &output{}
 	logger := slog.New(slog.NewJSONHandler(log, nil))
 	d := openData(t, store.Config{Dir: dir, Version: "test", Logger: logger}, sealed.NewEphemeral())
-	conf := d.config()
 	l := &lab{on: d, t: t, log: log, over: make(chan struct{}), began: time.Now()}
+	d.keep = func() bool { return l.KeepsBackups() }
+	conf := d.config()
 	l.got.Store("")
 	conf.Sealer, conf.Key = sealed.NewEphemeral(), l.keyFile.Load
 	conf.Secrets, conf.Webhooks = sealed.New([32]byte{1}), filepath.Join(dir, "webhooks")

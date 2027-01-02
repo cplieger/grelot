@@ -47,7 +47,7 @@ var noSignIn = []string{health.KeyFileMissing().Name, health.KeyFileForeign().Na
 // go on without the key, and the work of one that is gone has to become free.
 func (s *Server) KeepsBackups() bool {
 	c := s.key()
-	return s.unread.Load() || c != nil && slices.Contains(noSignIn, c.Code)
+	return s.people == nil || s.unread.Load() || c != nil && slices.Contains(noSignIn, c.Code)
 }
 
 // late says that no round has ended without a fault for three beats, also while one hangs.
@@ -68,20 +68,16 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
-// watcher can wake. Beside that the backups of the nights are made and the file of the store is kept small. While nobody has an
-// account, or nobody can tell, it does nothing of all that: the first save after it gives the time back.
+// watcher can wake. While nobody has an account, or nobody can tell, it does nothing of all that: the first save after it gives the
+// time back. Beside that the backups of the nights are made and the file of the store is kept small, also when nobody can tell: the
+// library writes down that all backups stay ([Server.KeepsBackups]) only while its nights run, and a restart would forget it.
 func (s *Server) Run(ctx context.Context) error {
-	if s.store == nil || s.people == nil {
-		for {
-			_ = s.notice(ctx) // the log has the error
-			if !rests(ctx, s.beat) {
-				return nil
-			}
-		}
-	}
-	s.numbers.due(s.now().Add(2 * s.beat)) // the first round can hang too
 	t := time.NewTicker(s.beat)
 	defer t.Stop()
+	if s.store == nil || s.people == nil {
+		return s.runClosed(ctx, t)
+	}
+	s.numbers.due(s.now().Add(2 * s.beat)) // the first round can hang too
 	ctx, stop := context.WithCancel(ctx)
 	var tools sync.WaitGroup
 	defer tools.Wait()
@@ -91,9 +87,9 @@ func (s *Server) Run(ctx context.Context) error {
 	defer nights.end()
 	for {
 		if s.pass(ctx) {
-			nights.begin(ctx, s)
-		} else {
 			nights.stop()
+		} else {
+			nights.begin(ctx, s)
 		}
 		if err := s.untilBeat(ctx, t); err != nil || ctx.Err() != nil {
 			return err
@@ -101,19 +97,38 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
+// runClosed is Run while the store or the accounts do not open: what is wrong is said, and a store that is open has its nights.
+func (s *Server) runClosed(ctx context.Context, t *time.Ticker) error {
+	var nights nightWork
+	defer nights.end()
+	if s.store != nil {
+		nights.begin(ctx, s)
+	}
+	for {
+		_ = s.notice(ctx) // the log has the error
+		if err := s.untilBeat(ctx, t); err != nil || ctx.Err() != nil {
+			return err
+		}
+	}
+}
+
 func (s *Server) untilBeat(ctx context.Context, t *time.Ticker) error {
+	var stopped <-chan struct{}
+	if s.store != nil {
+		stopped = s.store.Stopped()
+	}
 	select {
 	case <-t.C:
 	case <-ctx.Done():
-	case <-s.store.Stopped():
+	case <-stopped:
 		return errStopped
 	}
 	return nil
 }
 
-// pass is one round, and says whether somebody has an account. Without one, or when nobody can tell, a round is what is wrong, and
-// nothing else.
-func (s *Server) pass(ctx context.Context) (inhabited bool) {
+// pass is one round, and says whether it is certain that nobody has an account. Without one, or when nobody can tell, a round is what is
+// wrong, and nothing else.
+func (s *Server) pass(ctx context.Context) (empty bool) {
 	inhabited, err := s.people.Inhabited(ctx)
 	if ctx.Err() != nil { // the server stops
 		return false
@@ -143,7 +158,7 @@ func (s *Server) pass(ctx context.Context) (inhabited bool) {
 	if tells {
 		s.saves(took) // behind it, or a start with something wrong would be healthy for a moment
 	}
-	return inhabited
+	return tells && !inhabited
 }
 
 // saves notes whether the store has taken what a round saved. That it has refused one alone is a blink, and changes nothing yet.
@@ -169,7 +184,7 @@ func (s *Server) ends(ctx context.Context) (took bool, err error) {
 	return err == nil, errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
 }
 
-// nightWork is the work of the nights, which stops while nobody has an account.
+// nightWork is the work of the nights.
 type nightWork struct {
 	cancel context.CancelFunc
 	made   chan struct{} // closed when no backup is being made any more
@@ -193,9 +208,7 @@ func (n *nightWork) begin(ctx context.Context, s *Server) {
 	n.made, n.over = made, over
 	go func() {
 		defer close(made)
-		if s.calls != nil {
-			s.nightly(ctx, s.calls.Night)
-		}
+		s.nightly(ctx, s.calls.Night)
 	}()
 	go func() {
 		defer close(over)

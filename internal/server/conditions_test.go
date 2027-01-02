@@ -28,6 +28,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/grelot/internal/people"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
@@ -387,7 +388,7 @@ func TestRun_accountsLost(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(50 * time.Hour)
 		synctest.Wait()
-		if got := l.told("condition.state.began", "agents.name.ended", "backup.made", "backup.removed"); !slices.Contains(got, "condition.state.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.state.began") }) {
+		if got := l.told("condition.state.began", "agents.name.ended", "backup.removed"); !slices.Contains(got, "condition.state.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.state.began") }) {
 			t.Errorf("without the accounts it says %v", got)
 		}
 		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "account") {
@@ -403,6 +404,45 @@ func TestRun_accountsLost(t *testing.T) {
 		if code, says := l.health(); code != http.StatusOK {
 			t.Errorf("its health is %d %s", code, says)
 		}
+	})
+}
+
+// "All backups stay while nobody can sign in, and for a day after that", also over a start, and also while nobody can read who has an
+// account. The store has its backup each night then.
+func TestBackups_accountsUnreadable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		l := newLabIn(t, dir, true, slow)
+		defer func() { l.end() }()
+		time.Sleep(time.Second) // or it is no later than the yes to the settings of the start
+		if w := saves(l, "user", "backups", backupapi.Settings{Hour: 2, Nightly: 1, ByHand: 7, ByKey: 3}); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		stored(l, "update settingsapi_shorter set saved_at = 1, again_at = 1") // the day after such a save is long over
+		if err := l.takeOver(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		after := func(long time.Duration, want int) {
+			t.Helper()
+			time.Sleep(long)
+			synctest.Wait()
+			if made, err := filepath.Glob(filepath.Join(dir, "backups", "grelot-2*.db")); err != nil || len(made) != want {
+				t.Errorf("there are %v, %v, want %d", made, err, want)
+			}
+		}
+		after(48*time.Hour, 1)
+		accounts, err := l.on.files.DB(people.FileName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		undo := storetest.FailReads(t, accounts, errors.New("the disk is gone"))
+		after(24*time.Hour, 2)
+		undo()
+		time.Sleep(time.Hour)
+		l.end()
+		l = newLabIn(t, dir, true, slow)
+		after(23*time.Hour, 3)
+		after(24*time.Hour, 1)
 	})
 }
 

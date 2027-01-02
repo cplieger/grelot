@@ -175,9 +175,7 @@ func (s *Server) takeOver(ctx context.Context) error {
 		return err
 	}
 	s.set.Store(&set)
-	if s.calls != nil {
-		err = s.calls.Apply(ctx)
-	}
+	err = s.calls.Apply(ctx)
 	s.store.Limit(set.MaxMB)
 	s.level(ctx, set.Level)
 	return err

@@ -678,71 +678,80 @@ func TestStore_keepsAsManyAsSet(t *testing.T) {
 }
 
 // "For a day after a save with fewer, all backups stay": the command does not know when a start of the server has given that day, so it
-// removes none, however long ago the save was. Nor does the server while nobody can sign in, as without its key file, and for a day after
-// that, over a start too, since most often a start ends it.
+// removes none, however long ago the save was. Nor does the server while nobody can sign in, as without its key file or the accounts, and
+// for a day after that, over a start too, since most often a start ends it. The store has its backup of the night all the while.
 func TestBackups_stay(t *testing.T) {
-	t.Parallel()
-	r := start(t, "", plainly)
-	r.stop()
-	for range 2 {
-		saved(t, r.dir)
-		time.Sleep(time.Second) // their names have the second
-	}
-	s, err := store.Open(t.Context(), peopletest.Config(r.dir, "v9.8.7-test"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := s.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand = 1; return nil })
-		if err == nil {
-			ago := time.Now().Add(-72 * time.Hour).UnixMilli()
-			_, err = tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('backups', ?1, ?1)", ago)
-		}
-		return err
-	})
-	accounts, lost := s.Files().DB(people.FileName)
-	if err = errors.Join(err, lost); err == nil { // somebody has an authenticator app, which needs the key
-		err = accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := tx.ExecContext(ctx, "insert into access_totp(user_id, sealed, last_step) select id, 'sentinel', 0 from access_users")
-			return err
+	for name, file := range map[string]string{"without the key file": "keys/grelot.key", "without the accounts": "sqlite-live/accounts.db"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := start(t, "", plainly)
+			r.stop()
+			if err := os.RemoveAll(filepath.Join(r.dir, "backups")); err != nil { // so that one is due at the next start
+				t.Fatal(err)
+			}
+			for range 2 {
+				saved(t, r.dir)
+				time.Sleep(time.Second) // their names have the second
+			}
+			s, err := store.Open(t.Context(), peopletest.Config(r.dir, "v9.8.7-test"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := s.Settings().Backups.Change(ctx, tx, "user", func(b *backupapi.Settings) error { b.ByHand = 1; return nil })
+				if err == nil {
+					ago := time.Now().Add(-72 * time.Hour).UnixMilli()
+					_, err = tx.ExecContext(ctx, "insert or replace into settingsapi_shorter values('backups', ?1, ?1)", ago)
+				}
+				return err
+			})
+			accounts, lost := s.Files().DB(people.FileName)
+			if err = errors.Join(err, lost); err == nil { // somebody has an authenticator app, which needs the key
+				err = accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+					_, err := tx.ExecContext(ctx, "insert into access_totp(user_id, sealed, last_step) select id, 'sentinel', 0 from access_users")
+					return err
+				})
+			}
+			if err = errors.Join(err, s.Close(t.Context())); err != nil {
+				t.Fatal(err)
+			}
+			saved(t, r.dir)
+			if n := kept(t, r.dir, "by_hand"); n != 3 {
+				t.Errorf("of the two backups and the one that the command has made there are %d", n)
+			}
+
+			file, away := filepath.Join(r.dir, file), filepath.Join(r.dir, "away")
+			if err := os.Rename(file, away); err != nil {
+				t.Fatal(err)
+			}
+			r = start(t, r.dir, plainly)
+			until(t, "the store has its backup of the night", func() bool { return kept(t, r.dir, "nightly") == 1 })
+			r.stop() // what the night removes is gone then
+			if n := kept(t, r.dir, "by_hand"); n != 3 {
+				t.Errorf("nobody can sign in, and of the three there are %d", n)
+			}
+			if err := os.Rename(away, file); err != nil {
+				t.Fatal(err)
+			}
+			r = start(t, r.dir, plainly)
+			r.makes()
+			time.Sleep(time.Second)
+			r.makes() // once the one before is over, and with it what that one removes
+			until(t, "the file is back, and all of them stay for a day", func() bool { return kept(t, r.dir, "by_hand") == 5 })
+			r.stop()
+			ago := time.Now().Add(-25 * time.Hour).UTC().Format(time.RFC3339)
+			if err := os.WriteFile(filepath.Join(r.dir, "sqlite-live", "keep-all.json"), []byte(`{"over":"`+ago+`"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			r = start(t, r.dir, plainly)
+			r.makes()
+			until(t, "after that day the older ones go by the number", func() bool { return kept(t, r.dir, "by_hand") == 1 })
 		})
 	}
-	if err = errors.Join(err, s.Close(t.Context())); err != nil {
-		t.Fatal(err)
-	}
-	saved(t, r.dir)
-	if n := kept(t, r.dir, "by_hand"); n != 3 {
-		t.Errorf("of the two backups and the one that the command has made there are %d", n)
-	}
+}
 
-	file := filepath.Join(r.dir, "keys", "grelot.key")
-	makes := func(r *running) {
-		t.Helper()
-		until(t, "a backup is made, once that of the night is", func() bool { return r.asPerson("POST", "/api/backups/make", nil).status == http.StatusAccepted })
-	}
-	if err := os.Rename(file, file+".away"); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(time.Second)
-	r = start(t, r.dir, plainly)
-	makes(r)
-	until(t, "the backup is there beside the three", func() bool { return kept(t, r.dir, "by_hand") == 4 })
-	r.stop()
-	if err := os.Rename(file+".away", file); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(time.Second)
-	r = start(t, r.dir, plainly)
-	makes(r)
-	time.Sleep(time.Second)
-	makes(r) // once the one before is over, and with it what that one removes
-	until(t, "the key is back, and all of them stay for a day", func() bool { return kept(t, r.dir, "by_hand") == 6 })
-	r.stop()
-	ago := time.Now().Add(-25 * time.Hour).UTC().Format(time.RFC3339)
-	if err := os.WriteFile(filepath.Join(r.dir, "sqlite-live", "keep-all.json"), []byte(`{"over":"`+ago+`"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	r = start(t, r.dir, plainly)
-	makes(r)
-	until(t, "after that day the older ones go by the number", func() bool { return kept(t, r.dir, "by_hand") == 1 })
+// makes asks for a backup by hand, which is refused while another one is made.
+func (r *running) makes() {
+	r.t.Helper()
+	until(r.t, "a backup is made, once that of the night is", func() bool { return r.asPerson("POST", "/api/backups/make", nil).status == http.StatusAccepted })
 }
