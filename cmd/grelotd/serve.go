@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -39,9 +38,8 @@ func serve(ctx context.Context, c config, version string) (again bool, code int)
 	app := lifecycle.Config{}
 	stage, err := open(run, &app, c, version, func() { asked.Store(true); end() })
 	if err != nil {
-		for _, end := range slices.Backward(app.Close) {
-			err = errors.Join(err, end(context.WithoutCancel(ctx)))
-		}
+		end()
+		err = errors.Join(err, lifecycle.Run(run, app)) // no part is there yet, and what is open has as long to close as in a stop
 		if ctx.Err() != nil {
 			slog.Info("app.start.cancelled", "stage", stage, "error", err.Error())
 			return false, 0

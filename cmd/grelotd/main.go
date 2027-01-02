@@ -138,12 +138,12 @@ func serveUntilStopped(stderr io.Writer) int {
 	var errs atomic.Pointer[measure.LabeledCounter] // a counter goes into the figures of one start alone
 	errs.Store(measure.NewErrorsLogged())
 	level := slogx.Setup(slogx.Options{Output: stderr, Format: format, Errors: func(event string) { errs.Load().Inc(event) }})
-	if !known {
-		slog.Warn("settings.value.refused", "setting", keyLogFormat.String())
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	lifecycle.Begin(nil, "grelot", built())
+	if !known {
+		slog.Warn("settings.value.refused", "setting", keyLogFormat.String())
+	}
 	c, err := readConfig()
 	if err != nil {
 		slog.Error("app.start.failed", "stage", "settings", "error", err.Error())

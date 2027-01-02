@@ -120,10 +120,13 @@ func TestServe_doors(t *testing.T) {
 // "The server's version is the one that its image carries, else the one built in."
 func TestServe_environment(t *testing.T) {
 	dir, key := t.TempDir(), filepath.Join(t.TempDir(), "own", "a.key")
-	r := start(t, dir, "BUILD_VERSION=v3.2.1", "KEY_PATH="+key)
+	r := start(t, dir, "BUILD_VERSION=v3.2.1", "KEY_PATH="+key, "LOG_FORMAT=made-up")
 	got, err := r.on("one", "ann").send(t.Context(), "GET", "/api/version", nil)
 	if err != nil || got.header.Get("Grelot-Build") != "v3.2.1" {
 		t.Errorf("its build is %q, %v", got.header.Get("Grelot-Build"), err)
+	}
+	if first, rest, _ := strings.Cut(r.log.String(), "\n"); !strings.Contains(first, `"lifecycle.app.started"`) || !strings.Contains(rest, `"settings.value.refused","setting":"LOG_FORMAT"`) {
+		t.Errorf("the log begins with\n%s\n%s", first, rest)
 	}
 	if _, err := os.Stat(key); err != nil {
 		t.Errorf("its key is not where it should be: %v", err)
