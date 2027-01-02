@@ -69,8 +69,8 @@ var errStopped = errors.New("nobody knows whether the last save is on the disk: 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
 // watcher can wake. While nobody has an account, or nobody can tell, it does nothing of all that: the first save after it gives the
-// time back. Beside that the backups of the nights are made and the file of the store is kept small, also when nobody can tell: the
-// library writes down that all backups stay ([Server.KeepsBackups]) only while its nights run, and a restart would forget it.
+// time back. Beside that the file of the store is kept small and the backups of the nights are made, these also when nobody can tell:
+// the library writes down that all backups stay ([Server.KeepsBackups]) only while its nights run, and a restart would forget it.
 func (s *Server) Run(ctx context.Context) error {
 	t := time.NewTicker(s.beat)
 	defer t.Stop()
@@ -97,7 +97,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
-// runClosed is Run while the store or the accounts do not open: what is wrong is said, and a store that is open has its nights.
+// runClosed is Run while the store or the accounts do not open: what is wrong is said, and a store that is open has its backups.
 func (s *Server) runClosed(ctx context.Context, t *time.Ticker) error {
 	var nights nightWork
 	defer nights.end()
@@ -253,9 +253,16 @@ func rests(ctx context.Context, d time.Duration) bool {
 }
 
 // nights does the work of each night, and at once that of a night that was missed. When it fails, as with too little room for a
-// second copy of the file, nothing else does, and it comes again after a quarter of an hour.
+// second copy of the file, nothing else does, and it comes again after a quarter of an hour. It deletes old versions, so it waits too
+// while nobody can tell who has an account.
 func (s *Server) nights(ctx context.Context) {
 	for ctx.Err() == nil {
+		if s.people == nil || s.unread.Load() {
+			if !rests(ctx, again) {
+				return
+			}
+			continue
+		}
 		began := s.now()
 		_, err := s.store.Night(ctx)
 		if ctx.Err() != nil { // the server stops

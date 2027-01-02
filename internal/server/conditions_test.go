@@ -378,6 +378,8 @@ func TestRun_accountsLost(t *testing.T) {
 		l := newLabIn(t, t.TempDir(), true, slow)
 		defer l.end()
 		l.register("ann")
+		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
+		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{}) // so that a night has something to do
 		time.Sleep(2 * beat)
 		synctest.Wait()
 		accounts, err := l.on.files.DB(people.FileName)
@@ -388,7 +390,7 @@ func TestRun_accountsLost(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(50 * time.Hour)
 		synctest.Wait()
-		if got := l.told("condition.state.began", "agents.name.ended", "backup.removed"); !slices.Contains(got, "condition.state.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.state.began") }) {
+		if got := l.told("condition.state.began", "agents.name.ended", "backup.removed", "store.rewrite.done"); !slices.Contains(got, "condition.state.began accounts_not_open") || slices.ContainsFunc(got, func(s string) bool { return !strings.HasPrefix(s, "condition.state.began") }) {
 			t.Errorf("without the accounts it says %v", got)
 		}
 		if code, says := l.health(); code != http.StatusServiceUnavailable || !strings.Contains(says, "account") {
@@ -398,7 +400,7 @@ func TestRun_accountsLost(t *testing.T) {
 		l.log.Reset()
 		time.Sleep(20 * time.Hour)
 		synctest.Wait()
-		if got := l.told("condition.state.ended", "agents.name.ended"); !slices.Contains(got, "condition.state.ended accounts_not_open") || slices.Contains(got, "agents.name.ended") {
+		if got := l.told("condition.state.ended", "agents.name.ended", "store.rewrite.done"); !slices.Contains(got, "condition.state.ended accounts_not_open") || !slices.Contains(got, "store.rewrite.done") || slices.Contains(got, "agents.name.ended") {
 			t.Errorf("with the accounts again it says %v", got)
 		}
 		if code, says := l.health(); code != http.StatusOK {
