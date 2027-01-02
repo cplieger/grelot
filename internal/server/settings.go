@@ -137,7 +137,7 @@ var settingsSay = map[string]string{
 	"settings.store.save": explained(" It is one:", "`max_mb`: how large the store may become, in MB. From 80 percent on the server warns, and from 90 percent on agents post nothing new and change no text. All else goes on, and so do the words of the user. 100 to 1000000, or null for no limit. 2048 at first."),
 	"settings.backups.save": explained(" Only a person who has just signed in changes them. With fewer than before, the next backup removes the older ones. They are:",
 		"`hour`: the hour of the backup of the night, 2 at first.",
-		"`nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.",
+		"`nightly`, `by_hand`, `by_key`: how many of each kind stay, 7, 7 and 3 at first. 0 makes none, and those that are there stay.",
 	),
 	"settings.paths.save": explained(" It is one:", "`root`: the path in which all repositories lie, as every agent names it, `/workspace` at first. It can be changed while no path is stored. The program takes it from the server."),
 	"settings.log.save":   explained(" It is one:", "`level`: `debug`, `info`, `warn` or `error`, `info` at first."),

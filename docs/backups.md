@@ -6,13 +6,22 @@ This page is for whoever runs the grelot server. It says what a backup holds, wh
 
 The server makes a backup each night at 2:00, once you have made your account, in the time zone of the settings. It keeps the newest 7 of these, 7 that you made by hand and 3 that a machine asked for with its key. The hour, the time zone and the numbers are [settings](settings.md). A server that was off at that hour makes the backup at its next start.
 
+While the accounts cannot be read or the key file is missing, nobody can sign in. The backups go on then, and none is removed until a day after you can sign in again.
+
 The backups lie in `/data/backups`. Each one is two files, whose names carry the day and the time in UTC: `grelot-20261230T020000Z.db` for what was written, and `grelot-accounts-20261230T020000Z.db` for your account and the keys.
 
 - Save this folder with your own backup program, and copy it to another machine. Leave out names that begin with `.partial-`, because such a file is not finished.
 - Leave `/data/sqlite-live` out of your backup program. A copy of these files from a running server cannot be restored.
 - Save `/data/keys/grelot.key` once, apart from the backups. No backup contains it, and [Hardening](hardening.md#when-you-cannot-sign-in) says what it is for.
 
-To have the backups on another disk, mount a folder of it below `/backups`, such as `- "/mnt/disk2/grelot:/backups/disk2"`, and call `POST /api/backups/move`. `GET /api/backups/folders` lists what is mounted there.
+To have the backups on another disk, mount a folder of it below `/backups`, such as `- "/mnt/disk2/grelot:/backups/disk2"`. Sign in as [Settings](settings.md#sign-in-from-a-terminal) shows. The first call lists the folders that are mounted there, and the second one chooses one of them by its name:
+
+```sh
+ask $url/api/backups/folders
+ask -H "Account-Expect: $me" -d '{"folder": "disk2"}' $url/api/backups/move
+```
+
+The next backup goes there. The ones that you have already stay in the old folder. `{"folder": ""}` leads back to `/data/backups`.
 
 ## What a backup holds
 

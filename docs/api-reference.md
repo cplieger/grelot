@@ -6300,7 +6300,7 @@ Save the settings Backups
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one. Only a person who has just signed in changes them. With fewer than before, the next backup removes the older ones. They are\:
 
 - `hour`\: the hour of the backup of the night, 2 at first.
-- `nightly`, `by_hand`, `by_key`\: how many of each kind stay, 7, 7 and 3 at first. 0 makes none.
+- `nightly`, `by_hand`, `by_key`\: how many of each kind stay, 7, 7 and 3 at first. 0 makes none, and those that are there stay.
 
 Access\: a signed-in session with scope `use`, after a recent full sign-in, a person's own session and never an API key
 
